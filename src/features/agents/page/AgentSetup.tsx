@@ -1,9 +1,9 @@
 import { useT } from '@verbaly/react';
 import { MessageCircle, PanelRight, SlidersHorizontal } from 'lucide-react';
-import { useRef, useState } from 'react';
 import { Face } from '@lacrax/components/who/Face';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
 import { SheetHeader } from '@lacrax/components/page/SheetHeader';
+import { useAside } from '@lacrax/components/page/useAside';
 import { Thread } from '@lacrax/components/talk/Thread';
 import { Button } from '@lacrax/components/ui/Button';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
@@ -26,8 +26,7 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
   const { id, is_draft } = agent;
   const { data, error } = useAgentPage(id);
   // Where it would cover the conversation, it opens only when it is asked for.
-  const [isOpen, setOpen] = useState(useMedia(ROOMY));
-  const button = useRef<HTMLButtonElement>(null);
+  const { isOpen, setOpen, button, close } = useAside(useMedia(ROOMY));
   const last = data?.talk.at(-1);
   const builder = useBuilder(last?.by);
   const name = agentName(t, { ...agent, name: data?.name ?? agent.name });
@@ -86,16 +85,7 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
           </Thread>
           <AgentBox agent={agent} hasProposal={!!data?.suggestion} builder={builder} />
         </div>
-        {isOpen && (
-          <AgentPanel
-            agent={agent}
-            page={data}
-            onClose={() => {
-              setOpen(false);
-              button.current?.focus();
-            }}
-          />
-        )}
+        {isOpen && <AgentPanel agent={agent} page={data} onClose={close} />}
       </div>
     </main>
   );

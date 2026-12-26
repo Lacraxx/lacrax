@@ -8,6 +8,7 @@ import { Face } from '@lacrax/components/who/Face';
 import { Aside } from '@lacrax/components/page/Aside';
 import { SheetHeader } from '@lacrax/components/page/SheetHeader';
 import { StartPage } from '@lacrax/components/page/StartPage';
+import { useAside } from '@lacrax/components/page/useAside';
 import { Button } from '@lacrax/components/ui/Button';
 import { BuiltBy } from '@lacrax/features/agents/Builder';
 import { Works } from '@lacrax/features/agents/sheet/AgentOptions';
@@ -26,8 +27,7 @@ export function NewAgent() {
   const t = useT();
   const making = useNewAgent();
   const { prompt, own, how, ask, build, busy, error } = making;
-  const [isOpen, setOpen] = useState(useMedia(ROOMY));
-  const button = useRef<HTMLButtonElement>(null);
+  const { isOpen, setOpen, button, close } = useAside(useMedia(ROOMY));
   const box = useRef<HTMLDivElement>(null);
   const { seen } = app.settings;
   const isKnown = seen.includes(EXPLAINED);
@@ -104,13 +104,7 @@ export function NewAgent() {
           />
         </StartPage>
         {isOpen && (
-          <Aside
-            title={t`How it is`}
-            onClose={() => {
-              setOpen(false);
-              button.current?.focus();
-            }}
-          >
+          <Aside title={t`How it is`} onClose={close}>
             <AgentSheet
               id={own.face}
               ai={how.ai}
