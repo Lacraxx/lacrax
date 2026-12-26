@@ -9,34 +9,26 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { nothingAsked, useBuilder } from '@lacrax/features/agents/Builder';
 import { AgentPanel } from '@lacrax/features/agents/sheet/AgentPanel';
-import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
-import { useLoad } from '@lacrax/hooks/useLoad';
 import { useMedia } from '@lacrax/hooks/useMedia';
-import { type Agent, api } from '@lacrax/lib/api';
+import { type Agent, type AgentPage, api } from '@lacrax/lib/api';
 import { agentName, ROOMY } from '@lacrax/utils/agents';
 import { classes } from '@lacrax/utils/classes';
-import { explain } from '@lacrax/utils/problems';
+import { explain, type Problem } from '@lacrax/utils/problems';
 import { AgentBox } from './AgentBox';
 import { AgentDecision } from './AgentDecision';
 import { AgentTalk } from './AgentTalk';
+import { useAgentPage } from './useAgentPage';
 import styles from './AgentSetup.module.css';
 
 // The conversation where an agent is built and changed, and next to it how it is becoming.
 export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void }) {
   const t = useT();
   const { id, is_draft } = agent;
-  const page = useLoad(id, () => api.agentPage(id), 'agent');
-  const { data } = page;
-  useBackendEvent('tasks', () => void page.refresh());
-  // While its AI writes, each piece is there as soon as it is whole.
-  useBackendEvent<string>('conversation', (of) => {
-    if (of === id) void page.refresh();
-  });
+  const { data, error } = useAgentPage(id);
   // Where it would cover the conversation, it opens only when it is asked for.
   const [isOpen, setOpen] = useState(useMedia(ROOMY));
   const button = useRef<HTMLButtonElement>(null);
-  const talk = data?.talk ?? [];
-  const last = talk.at(-1);
+  const last = data?.talk.at(-1);
   const builder = useBuilder(last?.by);
   const name = agentName(t, { ...agent, name: data?.name ?? agent.name });
   const problem = agent.builder ? null : data?.problem;
@@ -92,21 +84,7 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
               )
             }
           >
-            {page.error ? (
-              <p className="red" role="alert">
-                {explain(t, page.error)}
-              </p>
-            ) : !data ? (
-              <Skeleton name={t`Loading the conversation…`}>
-                <Lines of={4} />
-              </Skeleton>
-            ) : talk.length ? (
-              <AgentTalk talk={talk} isDraft={is_draft} />
-            ) : (
-              !data.suggestion && (
-                <p className="muted">{t`You have not asked anything of it yet.`}</p>
-              )
-            )}
+            <Said page={data} error={error} isDraft={is_draft} />
           </Thread>
           <AgentBox agent={agent} hasProposal={!!data?.suggestion} builder={builder} />
         </div>
@@ -123,4 +101,25 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
       </div>
     </main>
   );
+}
+
+// What was asked of it so far, or that it was nothing: only once it is known.
+function Said({ page, error, isDraft }: { page?: AgentPage; error?: Problem; isDraft: boolean }) {
+  const t = useT();
+  if (error)
+    return (
+      <p className="red" role="alert">
+        {explain(t, error)}
+      </p>
+    );
+  if (!page)
+    return (
+      <Skeleton name={t`Loading the conversation…`}>
+        <Lines of={4} />
+      </Skeleton>
+    );
+  if (page.talk.length) return <AgentTalk talk={page.talk} isDraft={isDraft} />;
+  // What a plugin brings is proposed with nobody asking for it.
+  if (page.suggestion) return null;
+  return <p className="muted">{t`You have not asked anything of it yet.`}</p>;
 }
