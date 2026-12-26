@@ -2,7 +2,7 @@
 
 use super::{LONGEST, made::Made, made::Stage, with};
 use crate::{
-    ai::{Ai, permissions::diff_lines},
+    ai::{Ai, diff_lines},
     claude::{Piece, PieceKind, plugin, plugin::Files},
     common::{Problem, Reason, Res},
     db::{Agent, AgentTurn, Attached, Proposal},

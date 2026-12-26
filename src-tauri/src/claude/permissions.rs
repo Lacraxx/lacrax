@@ -1,8 +1,8 @@
 //! The hook: Claude Code runs it for each permission, and does what it writes.
 
 use crate::ai::{
-    Run,
-    permissions::{Answer, PermissionRequest, RequestKind, ask, diff_lines},
+    Run, diff_lines,
+    permissions::{Answer, PermissionRequest, RequestKind, ask},
     relative_path,
 };
 use serde_json::{Value, json};

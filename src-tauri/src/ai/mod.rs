@@ -1,17 +1,21 @@
 //! What every AI has in common, and which ones there are: `claude/` and `codex/`.
 
 mod account;
+mod diff;
 mod messages;
 pub mod permissions;
 mod process;
 mod reader;
+mod rules;
 mod run;
 pub mod said;
 
 pub use account::*;
+pub(crate) use diff::diff_lines;
 pub use messages::*;
 pub use process::*;
 pub use reader::*;
+pub use rules::*;
 pub use run::Run;
 
 use crate::{
