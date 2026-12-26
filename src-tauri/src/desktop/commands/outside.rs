@@ -20,7 +20,7 @@ pub(crate) fn open_editor(engine: Backend, task: String) -> Res<()> {
 #[tauri::command(async)]
 pub(crate) fn open_folder(app: AppHandle, engine: Backend, task: String) -> Res<()> {
     let folder = engine.db().task(&task)?.folder;
-    app.opener().open_path(folder, None::<&str>).map_err(|e| Reason::LinkFailed.with(e))
+    open_in_the_system(&app, folder)
 }
 
 /// The folder of the person, and not the copy of a task.
@@ -34,7 +34,7 @@ pub(crate) fn open_project(engine: Backend, project: String) -> Res<()> {
 #[tauri::command(async)]
 pub(crate) fn open_project_folder(app: AppHandle, engine: Backend, project: String) -> Res<()> {
     let folder = engine.db().project(&project)?.path;
-    app.opener().open_path(folder, None::<&str>).map_err(|e| Reason::LinkFailed.with(e))
+    open_in_the_system(&app, folder)
 }
 
 /// One file of an agent, for the person to change it by hand.
@@ -55,15 +55,18 @@ pub(crate) fn open_project_file(engine: Backend, project: String, file: String) 
     open_in_editor(&engine, &Path::new(&folder).join(file).to_string_lossy())
 }
 
-fn open_in_editor(engine: &Engine, folder: &str) -> Res<()> {
-    let editor = engine.db().settings().editor;
-    let program = match editor.as_str() {
-        "cursor" => "cursor.cmd",
-        _ => "code.cmd",
+/// A folder, or one file.
+fn open_in_editor(engine: &Engine, path: &str) -> Res<()> {
+    let (program, name) = match engine.db().settings().editor.as_str() {
+        "cursor" => ("cursor.cmd", "Cursor"),
+        _ => ("code.cmd", "VS Code"),
     };
-    no_window(&mut Command::new(program)).arg(folder).spawn().map(drop).map_err(|_| {
-        Reason::EditorMissing.with(if editor == "cursor" { "Cursor" } else { "VS Code" })
-    })
+    let opened = no_window(&mut Command::new(program)).arg(path).spawn();
+    opened.map(drop).map_err(|_| Reason::EditorMissing.with(name))
+}
+
+fn open_in_the_system(app: &AppHandle, folder: String) -> Res<()> {
+    app.opener().open_path(folder, None::<&str>).map_err(|e| Reason::LinkFailed.with(e))
 }
 
 #[tauri::command(async)]

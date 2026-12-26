@@ -197,13 +197,12 @@ fn in_the_way(repo: &Path, before: &str, after: &str) -> Res<Vec<String>> {
 
 /// Where the work of the agent starts, once it has brought to its branch what others did.
 pub fn moved_base(repo: &Path, copy: &Path, base: &str, started_from: &str) -> String {
-    let ask = |folder: &Path, args: &[&str]| ask(folder, args).ok();
     let mut base = base.to_owned();
     let from = format!("refs/heads/{started_from}");
-    for other in [ask(repo, &["rev-parse", "HEAD"]), Some(from)].into_iter().flatten() {
-        let Some(shared) = ask(copy, &["merge-base", "HEAD", &other]) else { continue };
+    for other in [ask(repo, &["rev-parse", "HEAD"]).ok(), Some(from)].into_iter().flatten() {
+        let Ok(shared) = ask(copy, &["merge-base", "HEAD", &other]) else { continue };
         // Never back: the person may have an older branch open.
-        if shared != base && ask(copy, &["merge-base", "--is-ancestor", &base, &shared]).is_some() {
+        if shared != base && ask(copy, &["merge-base", "--is-ancestor", &base, &shared]).is_ok() {
             base = shared;
         }
     }

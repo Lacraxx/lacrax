@@ -3,19 +3,19 @@
 mod agents;
 mod ais;
 mod github;
+mod lacrax;
 mod outside;
 mod projects;
 mod tasks;
-mod window;
 mod work;
 
 pub(crate) use agents::*;
 pub(crate) use ais::*;
 pub(crate) use github::*;
+pub(crate) use lacrax::*;
 pub(crate) use outside::*;
 pub(crate) use projects::*;
 pub(crate) use tasks::*;
-pub(crate) use window::*;
 pub(crate) use work::*;
 
 use crate::engine::Engine;

@@ -30,7 +30,7 @@ fn types() -> String {
         engine::AiAccount,
         engine::SpentLimit,
         engine::ImageAttachment,
-        db::Attached,
+        ai::Attached,
         engine::Looked,
         engine::Prompt,
         engine::Said,

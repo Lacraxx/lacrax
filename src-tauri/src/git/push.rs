@@ -14,12 +14,11 @@ pub struct GithubRemote {
 
 /// The one that a branch would go to, if its project is on GitHub.
 pub fn github_remote(repo: &Path, branch: &str) -> Option<GithubRemote> {
-    let ask = |args: &[&str]| ask(repo, args).ok();
     // The one that its branch follows, which may not be "origin".
-    let followed = ask(&["config", "--get", &format!("branch.{branch}.remote")]);
+    let followed = ask(repo, &["config", "--get", &format!("branch.{branch}.remote")]).ok();
     let mut remotes = followed.into_iter().chain(["origin".to_owned()]);
     remotes.find_map(|name| {
-        let repo = on_github(&ask(&["remote", "get-url", &name])?)?;
+        let repo = on_github(&ask(repo, &["remote", "get-url", &name]).ok()?)?;
         Some(GithubRemote { name, repo })
     })
 }
