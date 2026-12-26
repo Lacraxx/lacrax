@@ -3,28 +3,30 @@
 use super::bridge::Job;
 use crate::{
     ai::{self, Launch},
-    common::{self, Reason, Res, no_window, open_console},
+    common::{Program, Reason, Res, drop_variables, find, no_window},
 };
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 
+const PROGRAM: Program = Program {
+    missing: Reason::CodexMissing,
+    moved: Reason::CodexMoved,
+    not_opened: Reason::CodexNotOpened,
+    silent: Reason::CodexSilent,
+    version_at: 1,
+};
 const NAMES: &[&str] = if cfg!(windows) { &["codex.exe", "codex.cmd"] } else { &["codex"] };
 
-/// The path chosen in settings or, without one, the first found on this machine.
 pub fn locate(chosen: &str) -> Res<PathBuf> {
-    if !chosen.is_empty() {
-        let p = PathBuf::from(chosen);
-        return if p.is_file() { Ok(p) } else { Err(Reason::CodexMoved.into()) };
-    }
     let own = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs/OpenAI/Codex/bin"))
     } else {
         std::env::home_dir().map(|h| h.join(".local/bin"))
     };
-    common::find(NAMES, own).or_else(of_its_app).ok_or(Reason::CodexMissing.into())
+    PROGRAM.locate(chosen, || find(NAMES, own).or_else(of_its_app))
 }
 
 /// The one inside the Codex app of the Microsoft Store, whose folder changes with each version.
@@ -65,31 +67,16 @@ fn of_its_app() -> Option<PathBuf> {
 pub(super) fn command(codex: &Path) -> Command {
     let mut c = Command::new(codex);
     no_window(&mut c);
-    // When Lacrax was opened from a Codex session, its variables are not inherited.
-    for (k, _) in std::env::vars_os() {
-        let n = k.to_string_lossy().to_uppercase();
-        if n.starts_with("CODEX_") && n != "CODEX_HOME" {
-            c.env_remove(k);
-        }
-    }
+    drop_variables(&mut c, |n| n.starts_with("CODEX_") && n != "CODEX_HOME");
     c
 }
 
 pub fn version(codex: &Path) -> Res<String> {
-    let s = command(codex)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Reason::CodexNotOpened.with(e))?;
-    // "codex-cli 0.180.0"
-    let t = String::from_utf8_lossy(&s.stdout);
-    t.split_whitespace().nth(1).map(str::to_owned).ok_or(Reason::CodexSilent.into())
+    PROGRAM.version(&mut command(codex))
 }
 
-/// The sign-in is of Codex, in a window of its own: Lacrax neither sees it nor takes part.
 pub fn sign_in(codex: &Path) -> Res<()> {
-    let opened = open_console(command(codex).arg("login"));
-    opened.map_err(|e| Reason::CodexNotOpened.with(e))
+    PROGRAM.sign_in(command(codex).arg("login"))
 }
 
 /// How an agent is told what it knows to do: here a skill is a file to open.

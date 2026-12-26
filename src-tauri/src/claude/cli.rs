@@ -2,7 +2,7 @@
 
 use crate::{
     ai::{self, Launch, RULES, Run},
-    common::{self, Reason, Res, no_window, open_console},
+    common::{Program, Reason, Res, drop_variables, find, no_window},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde_json::json;
@@ -13,29 +13,26 @@ use std::{
     process::{Command, Stdio},
 };
 
+const PROGRAM: Program = Program {
+    missing: Reason::ClaudeMissing,
+    moved: Reason::ClaudeMoved,
+    not_opened: Reason::ClaudeNotOpened,
+    silent: Reason::ClaudeSilent,
+    version_at: 0,
+};
 const NAMES: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
 
-/// The path chosen in settings or, without one, the first found on this machine.
 pub fn locate(chosen: &str) -> Res<PathBuf> {
-    if !chosen.is_empty() {
-        let p = PathBuf::from(chosen);
-        return if p.is_file() { Ok(p) } else { Err(Reason::ClaudeMoved.into()) };
-    }
     let own = std::env::home_dir().map(|h| h.join(".local/bin"));
-    common::find(NAMES, own).ok_or(Reason::ClaudeMissing.into())
+    PROGRAM.locate(chosen, || find(NAMES, own))
 }
 
 pub fn command(claude: &Path) -> Command {
     let mut c = Command::new(claude);
     no_window(&mut c);
-    // When Lacrax was opened from a Claude session, its variables are not inherited.
+    // Out of a session, they are how the person has set it up.
     if std::env::var_os("CLAUDECODE").is_some() {
-        for (k, _) in std::env::vars_os() {
-            let n = k.to_string_lossy().to_uppercase();
-            if n.starts_with("CLAUDE") || n.starts_with("ANTHROPIC") {
-                c.env_remove(k);
-            }
-        }
+        drop_variables(&mut c, |n| n.starts_with("CLAUDE") || n.starts_with("ANTHROPIC"));
     }
     c
 }
@@ -147,10 +144,12 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     ai::open(&mut c).map_err(|e| Reason::ClaudeNotOpened.with(e))
 }
 
-/// The sign-in is of Claude Code, in a window of its own: Lacrax neither sees it nor takes part.
+pub fn version(claude: &Path) -> Res<String> {
+    PROGRAM.version(&mut command(claude))
+}
+
 pub fn sign_in(claude: &Path) -> Res<()> {
-    let opened = open_console(command(claude).args(["auth", "login"]));
-    opened.map_err(|e| Reason::ClaudeNotOpened.with(e))
+    PROGRAM.sign_in(command(claude).args(["auth", "login"]))
 }
 
 /// It brings its own new versions, but not when it only works for others, as it does for Lacrax.
@@ -167,16 +166,6 @@ pub fn update(claude: &Path, folder: &Path) -> Res<()> {
     let said = [&s.stderr, &s.stdout].map(|t| String::from_utf8_lossy(t).trim().to_owned());
     let said = said.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
     Err(Reason::ClaudeNotUpdated.with(ai::truncate_text(&said, 400)))
-}
-
-pub fn version(claude: &Path) -> Res<String> {
-    let s = command(claude)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Reason::ClaudeNotOpened.with(e))?;
-    let t = String::from_utf8_lossy(&s.stdout);
-    t.split_whitespace().next().map(str::to_owned).ok_or(Reason::ClaudeSilent.into())
 }
 
 #[cfg(test)]

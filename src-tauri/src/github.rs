@@ -1,6 +1,6 @@
 //! GitHub, through its official program: it has the session of the person, that Lacrax never sees.
 
-use crate::common::{self, Problem, Reason, Res, no_window, open_console};
+use crate::common::{Problem, Program, Reason, Res, find, no_window};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -10,6 +10,16 @@ use std::{
 };
 
 const HOST: &str = "github.com";
+
+const PROGRAM: Program = Program {
+    missing: Reason::GithubMissing,
+    // The window says the same of the three: that it is not here, and where to get it.
+    moved: Reason::GithubMissing,
+    not_opened: Reason::GithubMissing,
+    silent: Reason::GithubSilent,
+    // "gh version 2.102.0 (2026-11-05)"
+    version_at: 2,
+};
 
 /// Everything a pull request needs to know, in one trip.
 const LOOK: &str = "query($owner: String!, $name: String!, $base: String!, $head: String!) {
@@ -67,21 +77,15 @@ pub enum PullState {
     Merged,
 }
 
-/// The one chosen or, without it, the first found on this machine.
 pub fn locate(chosen: &str) -> Res<PathBuf> {
     // Its own folder too: installed while Lacrax is open, the PATH does not have it yet.
     let own = std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("GitHub CLI"));
     let name = if cfg!(windows) { "gh.exe" } else { "gh" };
-    let found = if chosen.is_empty() { common::find(&[name], own) } else { Some(chosen.into()) };
-    found.filter(|p: &PathBuf| p.is_file()).ok_or(Reason::GithubMissing.into())
+    PROGRAM.locate(chosen, || find(&[name], own))
 }
 
-/// Without going out to the network.
 pub fn version(gh: &Path) -> Res<String> {
-    let said = no_window(&mut Command::new(gh)).arg("--version").stdin(Stdio::null()).output();
-    let said = said.map_err(|e| Reason::GithubMissing.with(e))?.stdout;
-    let version = String::from_utf8_lossy(&said).split_whitespace().nth(2).map(str::to_owned);
-    version.ok_or(Reason::GithubSilent.into())
+    PROGRAM.version(no_window(&mut Command::new(gh)))
 }
 
 /// Asks GitHub for something. Opened in a folder of Lacrax: in a project it would read its git.
@@ -201,14 +205,12 @@ pub fn pull_state(gh: &Path, folder: &Path, url: &str) -> Res<PullState> {
     })
 }
 
-/// The sign-in is of GitHub, in its page: Lacrax neither sees it nor takes part.
 pub fn sign_in(gh: &Path, folder: &Path) -> Res<()> {
     let mut c = Command::new(gh);
     c.args(["auth", "login", "--hostname", HOST]).current_dir(folder);
     // Otherwise it first offers to change the git of the person, which nobody needs here.
     c.env("GH_PROMPT_DISABLED", "1");
-    let opened = open_console(c.args(["--git-protocol", "https", "--web"]));
-    opened.map_err(|e| Reason::GithubMissing.with(e))
+    PROGRAM.sign_in(c.args(["--git-protocol", "https", "--web"]))
 }
 
 #[cfg(test)]
