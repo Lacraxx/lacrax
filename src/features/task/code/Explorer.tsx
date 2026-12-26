@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import styles from './Explorer.module.css';
 
 // The files on the left, and next to them the one that is open.
@@ -36,3 +37,10 @@ export function Explorer({
     </>
   );
 }
+
+// The shape of the list while it is read.
+export const ComingNames = ({ name, of }: { name: string; of: number }) => (
+  <Skeleton name={name} className={styles.coming}>
+    <Lines of={of} />
+  </Skeleton>
+);
