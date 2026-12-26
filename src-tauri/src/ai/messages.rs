@@ -1,7 +1,6 @@
 //! What is said in a conversation, whichever AI says it.
 
 use super::permissions::Denier;
-use crate::db::Attached;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Clone, Copy, Default, Debug, PartialEq)]
@@ -60,6 +59,24 @@ pub struct Message {
     /// How much the turn had said before it.
     #[serde(skip)]
     pub at: u64,
+}
+
+/// A file or a folder that the person gave with a message.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Attached {
+    pub name: String,
+    /// Where it was. What is read of a file is the copy that went with its message.
+    pub path: String,
+    pub is_folder: bool,
+}
+
+impl Message {
+    /// An action that begins: how it goes is said later, by its id.
+    pub(crate) fn begins(id: &str, verb: Verb, text: String) -> Self {
+        let (kind, verb) = (MessageKind::Action, Some(verb));
+        Self { kind, text, verb, id: id.into(), live: true, ..Default::default() }
+    }
 }
 
 /// What an agent is on, in one line.

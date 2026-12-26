@@ -1,24 +1,20 @@
-//! What the events of a turn of Codex mean. The ones named `lacrax/` are written by `bridge.rs`.
+//! What the events of a turn of Codex mean. The ones named `lacrax/` are written by `bridge/`.
 
 use super::{account::read_limits, reads};
 use crate::{
     ai::{
-        Ai, EventReader, Finish, Message, MessageKind, Verb, permissions, relative_path,
+        Ai, EventReader, Finish, Message, MessageKind, Verb, permissions, relative_path, said_in,
         truncate_text,
     },
-    common::Reason,
+    common::{Reason, as_list, as_text},
 };
 use serde_json::Value;
 
-fn text(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_owned()
-}
-
 pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
-    let (method, p) = (e["method"].as_str().unwrap_or_default(), &e["params"]);
+    let (method, p) = (as_text(&e["method"]), &e["params"]);
     if method == "lacrax/opened" {
-        (r.session, r.model) = (text(&p["threadId"]), text(&p["model"]));
-        r.agent = text(&p["agent"]);
+        (r.session, r.model) = (as_text(&p["threadId"]).into(), as_text(&p["model"]).into());
+        r.agent = as_text(&p["agent"]).into();
         return;
     }
     // What its helpers do, each in a conversation of its own, stays out of this one.
@@ -29,7 +25,7 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
         "turn/started" => r.initialized = true,
         "item/agentMessage/delta" => {
             r.answered = true;
-            r.partial.push_str(p["delta"].as_str().unwrap_or_default());
+            r.partial.push_str(as_text(&p["delta"]));
         }
         "item/started" => start(r, &p["item"]),
         "item/completed" => complete(r, &p["item"]),
@@ -52,7 +48,7 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
             r.answered |= !r.messages.is_empty();
             r.finish = Some(Finish {
                 error: true,
-                text: text(&p["message"]),
+                text: as_text(&p["message"]).into(),
                 limit: None,
                 reason: is_unguarded.then_some(Reason::CodexUnguarded),
             });
@@ -68,7 +64,8 @@ fn finish(r: &mut EventReader, turn: &Value) {
     let is_spent = turn["error"]["codexErrorInfo"] == "usageLimitExceeded";
     let limit = (error && is_spent).then(|| r.spent.take().unwrap_or_default());
     let said = r.messages.iter().rfind(|m| m.kind == MessageKind::Text).map(|m| m.text.clone());
-    let text = if error { text(&turn["error"]["message"]) } else { said.unwrap_or_default() };
+    let why = as_text(&turn["error"]["message"]);
+    let text = if error { why.into() } else { said.unwrap_or_default() };
     let is_out = error && turn["error"]["codexErrorInfo"] == "unauthorized";
     let reason = is_out.then(|| Ai::Codex.signed_out());
     r.answered |= !r.messages.is_empty();
@@ -79,28 +76,16 @@ fn start(r: &mut EventReader, item: &Value) {
     if item["type"] == "agentMessage" {
         r.partial.clear();
     }
-    for (verb, text) in actions(&r.folder, &r.agent, item) {
-        r.messages.push(Message {
-            kind: MessageKind::Action,
-            text,
-            verb: Some(verb),
-            id: item["id"].as_str().unwrap_or_default().into(),
-            live: true,
-            ..Default::default()
-        });
-    }
+    let id = as_text(&item["id"]);
+    let actions = actions(&r.folder, &r.agent, item).into_iter();
+    r.messages.extend(actions.map(|(verb, what)| Message::begins(id, verb, what)));
 }
 
 fn complete(r: &mut EventReader, item: &Value) {
     if matches!(item["type"].as_str(), Some("agentMessage" | "plan")) {
-        r.partial.clear();
-        let text = text(&item["text"]).trim().to_owned();
-        if !text.is_empty() {
-            r.messages.push(Message { text, ..Default::default() });
-        }
-        return;
+        return r.says(as_text(&item["text"]));
     }
-    let id = item["id"].as_str().unwrap_or_default();
+    let id = as_text(&item["id"]);
     // Some only say that they ended.
     if !r.messages.iter().any(|m| m.id == id && m.kind == MessageKind::Action) {
         start(r, item);
@@ -132,7 +117,8 @@ pub(crate) fn is_about(asked: &Value, action: &Message) -> bool {
     match p["itemId"].as_str() {
         Some(id) => action.id == id,
         None => {
-            let tool = format!("{} {}", text(&p["serverName"]), text(&p["_meta"]["tool_name"]));
+            let tool =
+                format!("{} {}", as_text(&p["serverName"]), as_text(&p["_meta"]["tool_name"]));
             action.verb == Some(Verb::Use) && action.text == tool
         }
     }
@@ -141,47 +127,44 @@ pub(crate) fn is_about(asked: &Value, action: &Message) -> bool {
 /// What an item does: nothing when it only thinks, and several things when it is of several files.
 fn actions(folder: &str, agent: &str, item: &Value) -> Vec<(Verb, String)> {
     let one = |verb: Verb, text: String| vec![(verb, text)];
-    match item["type"].as_str().unwrap_or_default() {
+    match as_text(&item["type"]) {
         "commandExecution" => {
-            let line = text(&item["command"]);
+            let line = as_text(&item["command"]);
             let from = item["cwd"].as_str().unwrap_or(folder);
-            match reads::looked_at(&line, from, folder, agent) {
+            match reads::looked_at(line, from, folder, agent) {
                 looks if !looks.is_empty() => looks,
-                _ => one(Verb::Run, reads::script(&line).unwrap_or(line)),
+                _ => one(Verb::Run, reads::script(line).unwrap_or_else(|| line.into())),
             }
         }
         "fileChange" => {
-            let changes = item["changes"].as_array().into_iter().flatten();
             let read = |c: &Value| {
                 let verb = match c["kind"]["type"].as_str() {
                     Some("add") => Verb::Write,
                     Some("delete") => Verb::Delete,
                     _ => Verb::Edit,
                 };
-                (verb, relative_path(folder, c["path"].as_str().unwrap_or_default()))
+                (verb, relative_path(folder, as_text(&c["path"])))
             };
-            changes.map(read).collect()
+            as_list(&item["changes"]).map(read).collect()
         }
         "mcpToolCall" => {
-            one(Verb::Use, format!("{} {}", text(&item["server"]), text(&item["tool"])))
+            one(Verb::Use, format!("{} {}", as_text(&item["server"]), as_text(&item["tool"])))
         }
-        "dynamicToolCall" => one(Verb::Use, text(&item["tool"])),
-        "webSearch" => one(Verb::Search, text(&item["query"])),
-        "imageView" => one(Verb::Read, relative_path(folder, &text(&item["path"]))),
+        "dynamicToolCall" => one(Verb::Use, as_text(&item["tool"]).into()),
+        "webSearch" => one(Verb::Search, as_text(&item["query"]).into()),
+        "imageView" => one(Verb::Read, relative_path(folder, as_text(&item["path"]))),
         "collabAgentToolCall" if item["tool"] == "spawnAgent" => {
-            one(Verb::Delegate, text(&item["prompt"]))
+            one(Verb::Delegate, as_text(&item["prompt"]).into())
         }
         _ => Vec::new(),
     }
 }
 
 fn result_of(item: &Value) -> String {
-    let said = item["result"]["content"].as_array().into_iter().flatten();
-    let said: Vec<_> = said.map(|c| c["text"].as_str().unwrap_or("[image]")).collect();
     [&item["aggregatedOutput"], &item["error"]["message"]]
         .into_iter()
         .find_map(Value::as_str)
-        .map_or_else(|| said.join("\n"), str::to_owned)
+        .map_or_else(|| said_in(&item["result"]["content"]), str::to_owned)
 }
 
 #[cfg(test)]

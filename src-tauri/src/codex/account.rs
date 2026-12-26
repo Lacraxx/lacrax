@@ -3,7 +3,7 @@
 use super::server::Server;
 use crate::{
     ai::{Account, Limit, Model},
-    common::Res,
+    common::{Res, as_list, as_text},
 };
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio};
@@ -20,36 +20,32 @@ pub fn account(codex: &Path, folder: &Path) -> Res<(Account, Vec<Limit>)> {
     Ok((account, read_all_limits(&limits)))
 }
 
-fn text(v: &Value, key: &str) -> String {
-    v[key].as_str().unwrap_or_default().to_owned()
-}
-
 fn read_account(answer: &Value) -> Account {
     let a = &answer["account"];
     Account {
         // Another provider needs no account of OpenAI.
         signed_in: a.is_object() || answer["requiresOpenaiAuth"] == false,
-        email: text(a, "email"),
-        plan: text(a, "planType"),
+        email: as_text(&a["email"]).into(),
+        plan: as_text(&a["planType"]).into(),
         models: Vec::new(),
     }
 }
 
 /// The one Codex would choose goes first.
 fn read_models(answer: &Value) -> Vec<Model> {
-    let mut all: Vec<&Value> = answer["data"].as_array().into_iter().flatten().collect();
+    let mut all: Vec<_> = as_list(&answer["data"]).collect();
     all.sort_by_key(|v| v["isDefault"] != true);
-    let read = |v: &&Value| {
-        let efforts = v["supportedReasoningEfforts"].as_array().into_iter().flatten();
+    let read = |v: &Value| {
+        let efforts = as_list(&v["supportedReasoningEfforts"]);
         Model {
-            id: text(v, "model"),
-            name: text(v, "displayName"),
-            note: text(v, "description"),
-            efforts: efforts.map(|e| text(e, "reasoningEffort")).collect(),
-            default_effort: text(v, "defaultReasoningEffort"),
+            id: as_text(&v["model"]).into(),
+            name: as_text(&v["displayName"]).into(),
+            note: as_text(&v["description"]).into(),
+            efforts: efforts.map(|e| as_text(&e["reasoningEffort"]).into()).collect(),
+            default_effort: as_text(&v["defaultReasoningEffort"]).into(),
         }
     };
-    all.iter().map(read).collect()
+    all.into_iter().map(read).collect()
 }
 
 /// Those of the account and, if there are, those of a single model.
@@ -62,7 +58,7 @@ fn read_all_limits(answer: &Value) -> Vec<Limit> {
 
 /// How many there are, and how long each one lasts, depends on the plan.
 pub(super) fn read_limits(all: &Value) -> Vec<Limit> {
-    let scope = if all["limitId"] == "codex" { String::new() } else { text(all, "limitName") };
+    let scope = if all["limitId"] == "codex" { "" } else { as_text(&all["limitName"]) };
     let window = |v: &Value| {
         let minutes = v["windowDurationMins"].as_u64().unwrap_or(0);
         let kind = match minutes {
@@ -73,7 +69,7 @@ pub(super) fn read_limits(all: &Value) -> Vec<Limit> {
         let days = if kind == "window" { (minutes / 1440) as u32 } else { 0 };
         let resets_at = v["resetsAt"].as_i64().unwrap_or(0) * 1000;
         let limit = Limit::new(kind, v["usedPercent"].as_f64()?, resets_at);
-        Some(Limit { scope: scope.clone(), days, ..limit })
+        Some(Limit { scope: scope.into(), days, ..limit })
     };
     [&all["primary"], &all["secondary"]].into_iter().filter_map(window).collect()
 }

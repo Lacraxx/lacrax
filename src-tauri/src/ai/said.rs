@@ -1,7 +1,7 @@
 //! What the person writes while a turn works: it waits on disk until its agent reads it.
 
 use super::Run;
-use crate::common::now;
+use crate::common::{as_list, as_text, now};
 use serde_json::Value;
 use std::{fs, path::PathBuf};
 use uuid::Uuid;
@@ -47,8 +47,8 @@ pub fn heard(run: &Run) -> Vec<(u64, String)> {
 pub fn take(run: &Run) -> Vec<(String, String)> {
     let (mut told, mut room) = (Vec::new(), MOST);
     for (id, said) in waiting(run) {
-        let has_files = said["attached"].as_array().is_some_and(|all| !all.is_empty());
-        let text = said["text"].as_str().unwrap_or_default().to_owned();
+        let has_files = as_list(&said["attached"]).next().is_some();
+        let text = as_text(&said["text"]).to_owned();
         let length = text.chars().count();
         // What goes with files is told when it ends, and the ones after it do not go before.
         if said["images"].as_u64() > Some(0) || has_files || length > room {

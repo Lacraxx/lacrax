@@ -1,7 +1,7 @@
 //! Reads what the agent of a turn writes, in parts: only what is new since last time.
 
 use super::{Ai, Doing, Limit, Message, MessageKind, Run, permissions, truncate_text};
-use crate::common::Reason;
+use crate::common::{Reason, as_list};
 use serde_json::Value;
 use std::{
     fs::File,
@@ -49,6 +49,12 @@ pub struct EventReader {
     is_marked: bool,
 }
 
+/// What an action answered, which can be in parts.
+pub(crate) fn said_in(content: &Value) -> String {
+    let parts = as_list(content).map(|c| c["text"].as_str().unwrap_or("[image]"));
+    parts.collect::<Vec<_>>().join("\n")
+}
+
 impl EventReader {
     pub fn new(ai: Ai, folder: &str) -> Self {
         Self { ai, folder: folder.to_owned(), ..Default::default() }
@@ -79,6 +85,15 @@ impl EventReader {
             at += l.len() as u64;
         }
         true
+    }
+
+    /// Its words, whole: what was half written goes away.
+    pub(crate) fn says(&mut self, words: &str) {
+        self.partial.clear();
+        let text = words.trim().to_owned();
+        if !text.is_empty() {
+            self.messages.push(Message { text, ..Default::default() });
+        }
     }
 
     /// Marks what the person let through. Of a turn that is over, it is read from disk only once.

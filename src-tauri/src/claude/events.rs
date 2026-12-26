@@ -1,8 +1,11 @@
 //! What the events of a turn of Claude Code mean.
 
-use crate::ai::{
-    Ai, EventReader, Finish, Limit, Message, MessageKind, Verb, permissions, relative_path,
-    truncate_text,
+use crate::{
+    ai::{
+        Ai, EventReader, Finish, Limit, Message, Verb, permissions, relative_path, said_in,
+        truncate_text,
+    },
+    common::{as_list, as_text},
 };
 use serde_json::Value;
 use std::path::Path;
@@ -12,10 +15,10 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
     if e["parent_tool_use_id"].is_string() {
         return;
     }
-    match e["type"].as_str().unwrap_or_default() {
+    match as_text(&e["type"]) {
         "system" if e["subtype"] == "init" => {
             r.initialized = true;
-            r.model = e["model"].as_str().unwrap_or_default().into();
+            r.model = as_text(&e["model"]).into();
         }
         "stream_event" => {
             if let Some(t) = e["event"]["delta"]["text"].as_str() {
@@ -25,92 +28,75 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
         }
         // Said by the program and not by its AI: the window tells it with its own words.
         "assistant" if e["error"] == "authentication_failed" => r.signed_out = true,
-        "assistant" => {
-            r.answered |= e["error"].is_null();
-            let says_so = |c: &Value| c["text"].as_str().is_some_and(|t| t.contains("hit your"));
-            let mut said = e["message"]["content"].as_array().into_iter().flatten();
-            // Of the server in a hurry it says the same error, and that one is not of the plan.
-            if e["error"] == "rate_limit" && r.spent.is_none() && said.any(says_so) {
-                r.spent = Some(Limit::default());
-            }
-            for c in e["message"]["content"].as_array().into_iter().flatten() {
-                match c["type"].as_str() {
-                    Some("text") => {
-                        r.partial.clear();
-                        let text = c["text"].as_str().unwrap_or_default().trim().to_owned();
-                        if !text.is_empty() {
-                            r.messages.push(Message { text, ..Default::default() });
-                        }
-                    }
-                    Some("tool_use") => {
-                        let (verb, text) = describe_action(
-                            &r.folder,
-                            c["name"].as_str().unwrap_or_default(),
-                            &c["input"],
-                        );
-                        let id = c["id"].as_str().unwrap_or_default().into();
-                        r.messages.push(Message {
-                            kind: MessageKind::Action,
-                            text,
-                            verb: Some(verb),
-                            id,
-                            live: true,
-                            ..Default::default()
-                        });
-                    }
-                    _ => {}
-                }
-            }
-        }
+        "assistant" => hear(r, e),
         "user" => {
-            for c in e["message"]["content"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|c| c["type"] == "tool_result")
-            {
-                if let Some(m) =
-                    r.messages.iter_mut().rev().find(|m| c["tool_use_id"] == m.id.as_str())
-                {
-                    m.live = false;
-                    m.error = c["is_error"] == true;
-                    let result = text_of(&c["content"]);
-                    let denial = permissions::denial(&result).filter(|_| m.error);
-                    m.denied = denial.map(|(who, _)| who);
-                    let text = denial.map_or(result.as_str(), |(_, asked)| asked);
-                    m.result = truncate_text(text, 4000);
-                }
-            }
+            let said = as_list(&e["message"]["content"]);
+            said.filter(|c| c["type"] == "tool_result").for_each(|c| end_action(r, c));
         }
-        "rate_limit_event" => {
-            let info = &e["rate_limit_info"];
-            let window = |(key, kind): (&str, &str)| {
-                let v = &info["unifiedWindows"][key];
-                Some(Limit::new(kind, v["utilization"].as_f64()? * 100.0, moment(v)))
-            };
-            let known = [("five_hour", "session"), ("seven_day", "weekly_all")];
-            r.limits = known.into_iter().filter_map(window).collect();
-            r.spent = (info["status"] == "rejected").then(|| {
-                let resets_at = moment(info);
-                let which = r.limits.iter().find(|l| resets_at > 0 && l.resets_at == resets_at);
-                Limit::new(which.map_or("", |l| &l.kind), 100.0, resets_at)
-            });
-        }
-        "result" => {
-            let u = |k: &str| e["usage"][k].as_u64().unwrap_or(0);
-            r.tokens += u("input_tokens") + u("cache_creation_input_tokens") + u("output_tokens");
-            r.partial.clear();
-            let errors = e["errors"]
-                .as_array()
-                .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"));
-            let text = e["result"].as_str().map(str::to_owned).or(errors).unwrap_or_default();
-            let error = e["is_error"] == true || e["subtype"] != "success";
-            let limit = r.spent.take().filter(|_| error);
-            let reason = (error && r.signed_out).then(|| Ai::Claude.signed_out());
-            r.finish = Some(Finish { error, text, limit, reason });
-        }
+        "rate_limit_event" => know_limits(r, &e["rate_limit_info"]),
+        "result" => finish(r, e),
         _ => {}
     }
+}
+
+/// Its words, and the actions that it begins.
+fn hear(r: &mut EventReader, e: &Value) {
+    r.answered |= e["error"].is_null();
+    let content = &e["message"]["content"];
+    let is_of_the_plan = |c: &Value| as_text(&c["text"]).contains("hit your");
+    // Of the server in a hurry it says the same error, and that one is not of the plan.
+    if e["error"] == "rate_limit" && r.spent.is_none() && as_list(content).any(is_of_the_plan) {
+        r.spent = Some(Limit::default());
+    }
+    for c in as_list(content) {
+        match as_text(&c["type"]) {
+            "text" => r.says(as_text(&c["text"])),
+            "tool_use" => {
+                let (verb, what) = describe_action(&r.folder, as_text(&c["name"]), &c["input"]);
+                r.messages.push(Message::begins(as_text(&c["id"]), verb, what));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How one of them went, or who did not allow it.
+fn end_action(r: &mut EventReader, c: &Value) {
+    // Without one it is of no action: a text has none either, and is not taken for it.
+    let id = &c["tool_use_id"];
+    let Some(m) = r.messages.iter_mut().rfind(|m| *id == *m.id) else { return };
+    m.live = false;
+    m.error = c["is_error"] == true;
+    let result = text_of(&c["content"]);
+    let denial = permissions::denial(&result).filter(|_| m.error);
+    m.denied = denial.map(|(who, _)| who);
+    m.result = truncate_text(denial.map_or(result.as_str(), |(_, asked)| asked), 4000);
+}
+
+fn know_limits(r: &mut EventReader, info: &Value) {
+    let window = |(key, kind): (&str, &str)| {
+        let v = &info["unifiedWindows"][key];
+        Some(Limit::new(kind, v["utilization"].as_f64()? * 100.0, moment(v)))
+    };
+    let known = [("five_hour", "session"), ("seven_day", "weekly_all")];
+    r.limits = known.into_iter().filter_map(window).collect();
+    r.spent = (info["status"] == "rejected").then(|| {
+        let resets_at = moment(info);
+        let which = r.limits.iter().find(|l| resets_at > 0 && l.resets_at == resets_at);
+        Limit::new(which.map_or("", |l| &l.kind), 100.0, resets_at)
+    });
+}
+
+fn finish(r: &mut EventReader, e: &Value) {
+    let used = |k: &str| e["usage"][k].as_u64().unwrap_or(0);
+    r.tokens += used("input_tokens") + used("cache_creation_input_tokens") + used("output_tokens");
+    r.partial.clear();
+    let errors: Vec<_> = as_list(&e["errors"]).filter_map(Value::as_str).collect();
+    let text = e["result"].as_str().map_or_else(|| errors.join("\n"), str::to_owned);
+    let error = e["is_error"] == true || e["subtype"] != "success";
+    let limit = r.spent.take().filter(|_| error);
+    let reason = (error && r.signed_out).then(|| Ai::Claude.signed_out());
+    r.finish = Some(Finish { error, text, limit, reason });
 }
 
 /// In its copy, or in the skills of its own agent, which is next to the copies.
@@ -126,13 +112,12 @@ fn place(folder: &str, path: &str) -> String {
 
 /// Claude Code does not say for which one it asks, but it says what it is.
 pub(crate) fn is_about(asked: &Value, folder: &str, action: &Message) -> bool {
-    let name = asked["tool_name"].as_str().unwrap_or_default();
-    let (verb, text) = describe_action(folder, name, &asked["tool_input"]);
+    let (verb, text) = describe_action(folder, as_text(&asked["tool_name"]), &asked["tool_input"]);
     action.verb == Some(verb) && action.text == text
 }
 
 fn describe_action(folder: &str, name: &str, e: &Value) -> (Verb, String) {
-    let t = |k: &str| e[k].as_str().unwrap_or_default().to_owned();
+    let t = |k: &str| as_text(&e[k]).to_owned();
     let path = |k: &str| place(folder, &t(k));
     match name {
         "Read" => (Verb::Read, path("file_path")),
@@ -158,10 +143,7 @@ fn moment(v: &Value) -> i64 {
 fn text_of(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
-        Value::Array(a) => {
-            a.iter().map(|c| c["text"].as_str().unwrap_or("[image]")).collect::<Vec<_>>().join("\n")
-        }
-        _ => String::new(),
+        parts => said_in(parts),
     }
 }
 

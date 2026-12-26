@@ -1,6 +1,7 @@
 //! What the history keeps, as the rest of Lacrax and the window see it.
 
 use super::Decision;
+pub use crate::ai::Attached;
 use crate::{
     ai::{Ai, Doing},
     common::Problem,
@@ -212,16 +213,6 @@ pub struct SavedTask {
     pub ai: Ai,
     /// Empty: that AI, as it comes.
     pub agent: String,
-}
-
-/// A file or a folder that the person gave with a message.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Attached {
-    pub name: String,
-    /// Where it was. What is read of a file is the copy that went with its message.
-    pub path: String,
-    pub is_folder: bool,
 }
 
 #[derive(Clone, Debug, Default)]

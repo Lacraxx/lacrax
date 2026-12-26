@@ -1,5 +1,6 @@
 //! What Claude Code reads of a folder, piece by piece: the same for an agent and for a project.
 
+use crate::common::{as_list, as_text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{fs, path::Path};
@@ -43,6 +44,23 @@ pub struct Doc {
     pub text: String,
 }
 
+impl Piece {
+    /// With nothing else said of it yet, and on, as all of them but some hooks.
+    pub(super) fn new(kind: PieceKind, name: String, file: &str) -> Self {
+        Self {
+            kind,
+            name,
+            file: file.into(),
+            when: String::new(),
+            tools: String::new(),
+            text: String::new(),
+            docs: Vec::new(),
+            hook: String::new(),
+            is_on: true,
+        }
+    }
+}
+
 /// The keys of a header, in order, and what comes after it.
 pub(super) type Header<'a> = (Vec<(String, String)>, &'a str);
 
@@ -54,46 +72,49 @@ pub(super) fn split_header(text: &str) -> Result<Header<'_>, ()> {
     if !opening.trim().is_empty() {
         return Err(());
     }
-    let mut keys: Vec<(String, String)> = Vec::new();
+    let mut keys = Vec::new();
     loop {
         let (line, after) = rest.split_once('\n').unwrap_or((rest, ""));
         // To the letter: one that only we take for its end would hide what comes after.
         if line == "---" {
             return Ok((keys, after));
         }
-        let line = line.trim_end();
         if after.is_empty() {
             return Err(());
         }
+        read_line(line.trim_end(), &mut keys)?;
         rest = after;
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if line.starts_with([' ', '\t', '-']) {
-            let (_, value) = keys.last_mut().ok_or(())?;
-            let (glue, more) = match line.trim().strip_prefix("- ") {
-                Some(item) => (", ", unquoted(item.trim())),
-                None => (" ", line.trim()),
-            };
-            if !value.is_empty() {
-                value.push_str(glue);
-            }
-            value.push_str(more);
-            continue;
-        }
-        let (key, value) = line.split_once(':').ok_or(())?;
-        let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
-        if key.is_empty()
-            || !key.chars().all(is_plain)
-            || !(value.is_empty() || value.starts_with(' '))
-        {
-            return Err(());
-        }
-        // How a text of several lines starts says nothing to who reads it.
-        let value = value.trim();
-        let opens_text = value.starts_with(['|', '>']) && value.len() <= 2;
-        keys.push((key.into(), if opens_text { String::new() } else { unquoted(value).into() }));
     }
+}
+
+/// One more key, or more of what the last one says.
+fn read_line(line: &str, keys: &mut Vec<(String, String)>) -> Result<(), ()> {
+    if line.is_empty() || line.starts_with('#') {
+        return Ok(());
+    }
+    if line.starts_with([' ', '\t', '-']) {
+        let (_, value) = keys.last_mut().ok_or(())?;
+        let (glue, more) = match line.trim().strip_prefix("- ") {
+            Some(item) => (", ", unquoted(item.trim())),
+            None => (" ", line.trim()),
+        };
+        if !value.is_empty() {
+            value.push_str(glue);
+        }
+        value.push_str(more);
+        return Ok(());
+    }
+    let (key, value) = line.split_once(':').ok_or(())?;
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+    if key.is_empty() || !key.chars().all(is_plain) || !(value.is_empty() || value.starts_with(' '))
+    {
+        return Err(());
+    }
+    // How a text of several lines starts says nothing to who reads it.
+    let value = value.trim();
+    let opens_text = value.starts_with(['|', '>']) && value.len() <= 2;
+    keys.push((key.into(), if opens_text { String::new() } else { unquoted(value).into() }));
+    Ok(())
 }
 
 fn unquoted(value: &str) -> &str {
@@ -115,79 +136,54 @@ pub(super) fn written(kind: PieceKind, file: &str, otherwise: &str, text: &str) 
         None => (named.unwrap_or_else(|| otherwise.into()), body),
     };
     let when = value_of(&keys, if kind == PieceKind::Rule { "paths" } else { "description" });
-    Piece {
-        kind,
-        name,
-        file: file.into(),
-        when,
-        tools: String::new(),
-        text: body.into(),
-        docs: Vec::new(),
-        hook: String::new(),
-        is_on: true,
-    }
+    Piece { when, text: body.into(), ..Piece::new(kind, name, file) }
+}
+
+/// A program or an address, with what it is given.
+fn line(command: &str, args: &Value) -> String {
+    let args = as_list(args).filter_map(Value::as_str);
+    std::iter::once(command).chain(args).collect::<Vec<_>>().join(" ")
 }
 
 /// Every hook of a file of settings, of whatever kind it is: what it cannot say, it shows.
 pub(super) fn hooks_in(file: &str, all: &Value) -> Vec<Piece> {
-    let events = all["hooks"].as_object().into_iter().flatten();
-    let groups = events.flat_map(|(event, groups)| {
-        groups.as_array().into_iter().flatten().map(move |group| (event, group))
-    });
-    let hooks = groups.flat_map(|(event, group)| {
-        let tools = group["matcher"].as_str().unwrap_or_default().trim_matches('*').to_owned();
-        group["hooks"].as_array().into_iter().flatten().map(move |h| (event, tools.clone(), h))
-    });
-    hooks
-        .map(|(event, tools, h)| {
-            let args = h["args"].as_array().into_iter().flatten().filter_map(Value::as_str);
-            let text = match h["command"].as_str() {
-                Some(command) => std::iter::once(command).chain(args).collect::<Vec<_>>().join(" "),
-                None => h.to_string(),
-            };
-            let name = h["statusMessage"].as_str().map_or_else(|| text.clone(), str::to_owned);
-            Piece {
-                kind: PieceKind::Hook,
-                name,
-                file: file.into(),
-                when: event.clone(),
-                hook: format!("{event} {tools} {text}"),
-                tools,
-                text,
-                docs: Vec::new(),
-                is_on: true,
-            }
-        })
-        .collect()
+    let mut found = Vec::new();
+    for (event, groups) in all["hooks"].as_object().into_iter().flatten() {
+        for group in as_list(groups) {
+            let hooks = as_list(&group["hooks"]);
+            found.extend(hooks.map(|h| hook(file, event, &group["matcher"], h)));
+        }
+    }
+    found
+}
+
+pub(super) fn hook(file: &str, event: &str, matcher: &Value, h: &Value) -> Piece {
+    let tools = as_text(matcher).trim_matches('*');
+    let text = h["command"].as_str().map_or_else(|| h.to_string(), |c| line(c, &h["args"]));
+    let name = h["statusMessage"].as_str().unwrap_or(&text).to_owned();
+    Piece {
+        when: event.into(),
+        tools: tools.into(),
+        // The history keeps it when the person turns one off: written another way, it would run.
+        hook: format!("{event} {tools} {text}"),
+        text,
+        ..Piece::new(PieceKind::Hook, name, file)
+    }
 }
 
 /// The programs and the addresses that give it more tools.
 pub(super) fn servers_in(file: &str, all: &Value, shows_values: bool) -> Vec<Piece> {
-    let servers = all["mcpServers"].as_object().into_iter().flatten();
-    servers
-        .map(|(name, s)| {
-            let args = s["args"].as_array().into_iter().flatten().filter_map(Value::as_str);
-            let command = s["command"].as_str().or(s["url"].as_str()).unwrap_or_default();
-            let mut text = std::iter::once(command).chain(args).collect::<Vec<_>>().join(" ");
-            // What it is given changes what it does, and a header can be a key: they are seen too.
-            for (key, value) in ["env", "headers"].iter().flat_map(|k| s[k].as_object()).flatten() {
-                let value = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-                let value = if shows_values { value } else { "…".into() };
-                text.push_str(&format!("\n{key}={value}"));
-            }
-            Piece {
-                kind: PieceKind::Server,
-                name: name.clone(),
-                file: file.into(),
-                when: String::new(),
-                tools: String::new(),
-                text,
-                docs: Vec::new(),
-                hook: String::new(),
-                is_on: true,
-            }
-        })
-        .collect()
+    let server = |(name, s): (&String, &Value)| {
+        let mut text = line(s["command"].as_str().unwrap_or(as_text(&s["url"])), &s["args"]);
+        // What it is given changes what it does, and a header can be a key: they are seen too.
+        for (key, value) in ["env", "headers"].iter().flat_map(|k| s[k].as_object()).flatten() {
+            let value = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+            let value = if shows_values { value } else { "…".into() };
+            text.push_str(&format!("\n{key}={value}"));
+        }
+        Piece { text, ..Piece::new(PieceKind::Server, name.clone(), file) }
+    };
+    all["mcpServers"].as_object().into_iter().flatten().map(server).collect()
 }
 
 /// Enough for any text a person wrote. What is longer is not something to read here.
@@ -229,7 +225,7 @@ pub fn of_project(root: &Path) -> Vec<Piece> {
     let general = ["CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md"];
     let general = general.iter().find_map(|path| {
         let text = read(root, path)?;
-        Some(Piece { name: String::new(), text, ..written(PieceKind::Instructions, path, "", "") })
+        Some(Piece { text, ..Piece::new(PieceKind::Instructions, String::new(), path) })
     });
     let mut all: Vec<Piece> = general.into_iter().collect();
     let rules = texts_in(root, ".claude/rules", 3);
@@ -245,11 +241,13 @@ pub fn of_project(root: &Path) -> Vec<Piece> {
     }
     let helpers = texts_in(root, ".claude/agents", 2);
     all.extend(helpers.into_iter().filter_map(|path| one(PieceKind::Helper, path)));
-    let json = |path: &str| serde_json::from_str::<Value>(&read(root, path)?).ok();
-    let settings = ".claude/settings.json";
-    all.extend(json(settings).iter().flat_map(|v| hooks_in(settings, v)));
+    let json = |path: &str| -> Value {
+        read(root, path).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    };
+    let (settings, servers) = (".claude/settings.json", ".mcp.json");
+    all.extend(hooks_in(settings, &json(settings)));
     // Here nobody approves them, and what they are given can be a key.
-    all.extend(json(".mcp.json").iter().flat_map(|v| servers_in(".mcp.json", v, false)));
+    all.extend(servers_in(servers, &json(servers), false));
     all
 }
 

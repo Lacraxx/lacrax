@@ -1,6 +1,9 @@
 //! The folder of a turn, where Lacrax, its agent and the programs between them leave their files.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 /// Each file has its name only here. An agent that was at work before an update goes on with them.
 #[derive(Clone, Debug)]
@@ -43,6 +46,14 @@ impl Run {
     /// The images that the person gave: 1.png, 2.jpg...
     pub fn attachments(&self) -> PathBuf {
         self.0.join("attachments")
+    }
+
+    /// Those images, as the person put them: 1.png, 2.png and 10.png.
+    pub(crate) fn images(&self) -> Vec<PathBuf> {
+        let all = fs::read_dir(self.attachments()).into_iter().flatten().flatten();
+        let mut images: Vec<_> = all.map(|e| e.path()).collect();
+        images.sort_by_key(|p| p.file_stem().and_then(|n| n.to_str()?.parse::<u32>().ok()));
+        images
     }
 
     /// The files that the person gave, as they were then.

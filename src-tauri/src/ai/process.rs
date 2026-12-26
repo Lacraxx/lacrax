@@ -6,31 +6,13 @@ use crate::common::no_window;
 #[cfg(unix)]
 use crate::common::{own_session, see_off};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{File, OpenOptions},
     io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 #[cfg(not(target_os = "linux"))]
 use sysinfo::{Pid, ProcessesToUpdate, System};
-
-/// What every agent is told, before what the person asks for.
-pub const RULES: &str = "Nobody is in front of you while you work. If you need a decision from the person to go on, do not \
-assume it: end your turn, and write its last line as plain text, with no code block and no bold, exactly like this: \
-QUESTION: {\"question\": \"...\", \"options\": [\"...\", \"...\"]} \
-Give 2 to 4 options, in the person's language. You work in a worktree of the repo with its own branch: \
-do not switch branches or publish anything unless the person asks for it. \
-It brings the .env files that git ignores, and nothing else that is not in git: install the dependencies if you \
-need them, and when another file seems to be missing, say that your copy may not have it, not that the project lacks it. \
-Answer what the person writes, and only that: a greeting or a question gets its answer, without looking in the project \
-for work that nobody asked for.";
-
-/// The same, in a chat: the person is there, and there is no project.
-pub const CHAT: &str = "You are in a conversation with a person, who reads your answers in an app, as in any chat. Answer what \
-they write, in their language, and only that. If something is not clear, ask them in plain text. There is no project here: \
-your folder is empty, and only of this conversation. If they want work done in a project of theirs, tell them to choose it \
-when they start a new chat, where it is done on a copy. If you write a file, say its name. Do not mention any of this \
-unless it matters for the answer.";
 
 pub struct Launch<'a> {
     pub run: &'a Run,
@@ -58,14 +40,6 @@ pub fn write_to_files(c: &mut Command, run: &Run) -> io::Result<()> {
         .stdout(Stdio::from(append_to(run.events())?))
         .stderr(Stdio::from(append_to(run.errors())?));
     Ok(())
-}
-
-/// The images of a turn: 1.png, 2.png and 10.png, as the person put them.
-pub fn images_of(run: &Run) -> Vec<PathBuf> {
-    let all = fs::read_dir(run.attachments()).into_iter().flatten().flatten();
-    let mut images: Vec<_> = all.map(|e| e.path()).collect();
-    images.sort_by_key(|p| p.file_stem().and_then(|n| n.to_str()?.parse::<u32>().ok()));
-    images
 }
 
 /// Its pid and start time.

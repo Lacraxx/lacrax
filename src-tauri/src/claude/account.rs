@@ -3,25 +3,21 @@
 use super::control::Control;
 use crate::{
     ai::{Account, Limit, Model},
-    common::{Reason, Res},
+    common::{Reason, Res, as_list, as_text},
 };
 use serde_json::{Value, json};
 use std::path::Path;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-fn text(v: &Value, key: &str) -> String {
-    v[key].as_str().unwrap_or_default().to_owned()
-}
-
 fn read_model(v: &Value) -> Model {
-    let efforts = v["supportedEffortLevels"].as_array().into_iter().flatten();
-    let efforts: Vec<_> = efforts.filter_map(|e| e.as_str().map(str::to_owned)).collect();
+    let efforts = as_list(&v["supportedEffortLevels"]).filter_map(Value::as_str);
+    let efforts: Vec<_> = efforts.map(str::to_owned).collect();
     // It does not say which: this is the one of today's models, by its documentation.
     let default_effort = efforts.iter().find(|e| *e == "medium").cloned().unwrap_or_default();
     Model {
-        id: text(v, "value"),
-        name: text(v, "displayName"),
-        note: text(v, "description"),
+        id: as_text(&v["value"]).into(),
+        name: as_text(&v["displayName"]).into(),
+        note: as_text(&v["description"]).into(),
         efforts,
         default_effort,
     }
@@ -29,8 +25,7 @@ fn read_model(v: &Value) -> Model {
 
 fn read_account(answer: &Value) -> Account {
     let a = &answer["account"];
-    let models: Vec<_> =
-        answer["models"].as_array().into_iter().flatten().map(read_model).collect();
+    let models: Vec<_> = as_list(&answer["models"]).map(read_model).collect();
     // "opus" is always the newest Opus: the older ones, by their whole name, would only confuse.
     let is_current = |m: &&Model| m.id != "default" && !m.id.starts_with("claude-");
     let current: Vec<_> = models.iter().filter(is_current).cloned().collect();
@@ -40,26 +35,25 @@ fn read_account(answer: &Value) -> Account {
         && !a["email"].is_string()
         && (a["apiKeySource"].is_null() || says("apiKeySource", "none"))
         && (a["apiProvider"].is_null() || says("apiProvider", "firstParty"));
-    let plan = text(a, "subscriptionType");
+    let plan = as_text(&a["subscriptionType"]);
     Account {
         signed_in: !signed_out,
-        email: text(a, "email"),
-        plan: plan.strip_prefix("Claude ").unwrap_or(&plan).to_owned(),
+        email: as_text(&a["email"]).into(),
+        plan: plan.strip_prefix("Claude ").unwrap_or(plan).to_owned(),
         models: if current.is_empty() { models } else { current },
     }
 }
 
 fn read_limits(report: &Value) -> Vec<Limit> {
-    let limits = report["rate_limits"]["limits"].as_array().into_iter().flatten();
     let moment = |v: &Value| {
         let at = OffsetDateTime::parse(v["resets_at"].as_str()?, &Rfc3339).ok()?;
         i64::try_from(at.unix_timestamp_nanos() / 1_000_000).ok()
     };
-    limits
+    as_list(&report["rate_limits"]["limits"])
         .filter_map(|v| {
             Some(Limit {
                 kind: v["kind"].as_str()?.into(),
-                scope: text(&v["scope"]["model"], "display_name"),
+                scope: as_text(&v["scope"]["model"]["display_name"]).into(),
                 used: v["percent"].as_f64()?,
                 resets_at: moment(v).unwrap_or(0),
                 days: 0,
@@ -70,7 +64,7 @@ fn read_limits(report: &Value) -> Vec<Limit> {
 
 /// Opens a Claude that is asked for nothing: no turn, no history, and none of its hooks.
 pub fn account(claude: &Path, folder: &Path) -> Res<(Account, Vec<Limit>)> {
-    let mut control = Control::open(claude, folder, &[])?;
+    let control = Control::open(claude, folder, &[])?;
     control.say(
         &json!({"type": "control_request", "request_id": "account", "request": {"subtype": "initialize"}}),
     );
