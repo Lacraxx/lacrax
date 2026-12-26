@@ -1,12 +1,12 @@
 //! The copy of a task: made, saved in its branch, taken away and put back.
 
-use super::{branch_exists, git, same_folder};
+use super::{ask, branch_exists, git, same_folder};
 use crate::common::{Problem, Reason, Res};
 use std::{fs, path::Path, thread, time::Duration};
 
 /// Creates the worktree with its branch and returns the commit it starts from.
 pub fn create_worktree(repo: &Path, target: &Path, branch: &str) -> Res<String> {
-    let base = git(repo, &["rev-parse", "HEAD"])?.trim().to_owned();
+    let base = ask(repo, &["rev-parse", "HEAD"])?;
     // On its own, so that what is undone below is only what was made here.
     git(repo, &["branch", "--no-track", branch, &base])
         .map_err(|e| Reason::WorktreeFailed.with(e.detail))?;
@@ -85,7 +85,7 @@ pub(super) fn is_ignored(folder: &Path, path: &str) -> bool {
 
 /// Leaves in the branch what the copy has now. No other branch moves, wherever the agent went.
 pub fn save(repo: &Path, copy: &Path, branch: &str, message: &str) -> Res<()> {
-    let ask = |args: &[&str]| git(copy, args).map(|s| s.trim().to_owned());
+    let ask = |args: &[&str]| ask(copy, args);
     // Git names another repository inside without keeping it, or refuses: it stays out.
     let inside: Vec<String> =
         repos_inside(copy)?.iter().map(|p| format!(":(top,exclude,literal){p}")).collect();
@@ -136,8 +136,8 @@ pub fn save(repo: &Path, copy: &Path, branch: &str, message: &str) -> Res<()> {
 
 /// A git that was stopped halfway leaves its lock, and nobody else would ever take it off.
 fn unlock(copy: &Path) -> bool {
-    let lock = git(copy, &["rev-parse", "--git-path", "index.lock"]).unwrap_or_default();
-    let lock = copy.join(lock.trim());
+    let lock = ask(copy, &["rev-parse", "--git-path", "index.lock"]).unwrap_or_default();
+    let lock = copy.join(lock);
     let age = lock.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
     age.is_some_and(|age| age > Duration::from_secs(60)) && fs::remove_file(lock).is_ok()
 }

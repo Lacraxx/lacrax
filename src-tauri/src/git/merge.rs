@@ -1,6 +1,6 @@
 //! Brings the work of a task to the folder of the person, who reads it before making the commit.
 
-use super::{call, git, open_in, same_folder};
+use super::{ask, call, git, open_in, same_folder};
 use crate::common::{Reason, Res};
 use serde::Serialize;
 use std::{collections::HashSet, fs, path::Path};
@@ -36,8 +36,7 @@ pub struct MergeCheck {
 
 /// The branch open in a folder, if there is one.
 pub fn current_branch(folder: &Path) -> Option<String> {
-    let name = git(folder, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()?;
-    Some(name.trim().to_owned())
+    ask(folder, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()
 }
 
 pub fn check_merge(repo: &Path, branch: &str) -> Res<MergeCheck> {
@@ -121,8 +120,7 @@ fn look(repo: &Path, branch: &str) -> Res<(MergeCheck, Trees)> {
     if git(repo, &["rev-parse", "--verify", "--quiet", &tip]).is_err() {
         return Err(Reason::BranchMissing.with(branch));
     }
-    let tree = |of: &str| git(repo, &["rev-parse", of]).map(|s| s.trim().to_owned());
-    let before = tree("HEAD^{tree}")?;
+    let before = ask(repo, &["rev-parse", "HEAD^{tree}"])?;
     // It only writes objects: neither the folder nor a branch.
     let args = ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", "HEAD", &tip];
     let merged = call(repo, &args)?;
@@ -199,7 +197,7 @@ fn in_the_way(repo: &Path, before: &str, after: &str) -> Res<Vec<String>> {
 
 /// Where the work of the agent starts, once it has brought to its branch what others did.
 pub fn moved_base(repo: &Path, copy: &Path, base: &str, started_from: &str) -> String {
-    let ask = |folder: &Path, args: &[&str]| git(folder, args).ok().map(|s| s.trim().to_owned());
+    let ask = |folder: &Path, args: &[&str]| ask(folder, args).ok();
     let mut base = base.to_owned();
     let from = format!("refs/heads/{started_from}");
     for other in [ask(repo, &["rev-parse", "HEAD"]), Some(from)].into_iter().flatten() {

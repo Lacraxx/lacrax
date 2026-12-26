@@ -46,17 +46,22 @@ fn git(folder: &Path, args: &[&str]) -> Res<String> {
     output(folder, args).map(|s| String::from_utf8_lossy(&s).into_owned())
 }
 
+/// The same, without the end of its line: a commit, a branch or a path.
+fn ask(folder: &Path, args: &[&str]) -> Res<String> {
+    git(folder, args).map(|said| said.trim().to_owned())
+}
+
 /// "2.56.0.windows.1"
 pub fn version() -> Res<String> {
-    let said = git(&std::env::temp_dir(), &["--version"])?;
-    Ok(said.trim().trim_start_matches("git version ").to_owned())
+    let said = ask(&std::env::temp_dir(), &["--version"])?;
+    Ok(said.trim_start_matches("git version ").to_owned())
 }
 
 /// The root of the repo that holds the folder.
 pub fn root(folder: &Path) -> Res<String> {
-    let r = git(folder, &["rev-parse", "--show-toplevel"]).map_err(|_| Reason::NotARepo)?;
+    let top = ask(folder, &["rev-parse", "--show-toplevel"]).map_err(|_| Reason::NotARepo)?;
     git(folder, &["rev-parse", "--verify", "HEAD"]).map_err(|_| Reason::RepoWithoutCommits)?;
-    Ok(r.trim().to_owned())
+    Ok(top)
 }
 
 pub fn branch_exists(repo: &Path, branch: &str) -> bool {
@@ -69,6 +74,6 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// Whether the folder is a working tree of its own: in any other, git would use the one around it.
 pub fn is_worktree(folder: &Path) -> bool {
-    let top = git(folder, &["rev-parse", "--show-toplevel"]);
-    top.is_ok_and(|top| same_folder(Path::new(top.trim()), folder))
+    let top = ask(folder, &["rev-parse", "--show-toplevel"]);
+    top.is_ok_and(|top| same_folder(Path::new(&top), folder))
 }
