@@ -2,15 +2,13 @@ import { useT } from '@verbaly/react';
 import { FileText } from 'lucide-react';
 import { EmptyState } from '@lacrax/components/ui/EmptyState';
 import { Option } from '@lacrax/components/ui/Option';
-import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { fileName } from '@lacrax/utils/format';
 import { explain, type Problem } from '@lacrax/utils/problems';
 import { ChangeCount } from './ChangeCount';
-import { CodeLines } from './CodeLines';
-import { Explorer } from './Explorer';
-import styles from './Changes.module.css';
+import { ComingNames, Explorer } from './Explorer';
+import { OpenFile } from './OpenFile';
 
 export function Changes({
   task,
@@ -44,11 +42,7 @@ export function Changes({
         listName={t`Changed files`}
         name={t`Changes in the file`}
         note=""
-        list={
-          <Skeleton name={t`Looking for changes…`} className={styles.names}>
-            <Lines of={3} />
-          </Skeleton>
-        }
+        list={<ComingNames name={t`Looking for changes…`} of={3} />}
       />
     );
   if (!current)
@@ -79,15 +73,7 @@ export function Changes({
         </Option>
       ))}
     >
-      {diff.error ? (
-        <EmptyState>{explain(t, diff.error)}</EmptyState>
-      ) : diff.data ? (
-        <CodeLines lines={diff.data} path={current.path} diff />
-      ) : (
-        <Skeleton name={t`Loading…`} className={styles.code}>
-          <Lines of={9} />
-        </Skeleton>
-      )}
+      <OpenFile lines={diff.data} error={diff.error} path={current.path} diff />
     </Explorer>
   );
 }

@@ -30,22 +30,7 @@ export function Decision({
   changes?: FileChange[];
   openChanges: (path?: string) => void;
 }) {
-  const card: Parts['card'] = (title, about, actions, label) => (
-    <DecisionCard
-      title={title}
-      about={
-        <>
-          {about}
-          {actions && <div className={styles.actions}>{actions}</div>}
-        </>
-      }
-      waits={!label}
-      label={label}
-      busy={answer.busy}
-      settled={answer.settled}
-    />
-  );
-  const parts = { task, answer, card };
+  const parts = { task, answer };
   if (waitsForLimit(task) || task.status === 'limit') return <Limit {...parts} />;
   if (task.status === 'permission') return <Permission {...parts} />;
   if (task.status === 'question') return <Question {...parts} />;
@@ -58,19 +43,76 @@ export function Decision({
 interface Parts {
   task: Task;
   answer: Answer;
-  // With a label it waits for something else, and not for the person.
-  card: (title: ReactNode, about: ReactNode, actions: ReactNode, label?: string) => ReactNode;
+}
+
+// The same one for all: what is asked, what it takes to decide and the buttons that do it.
+function Card({
+  answer: { busy, settled },
+  title,
+  actions,
+  label,
+  children,
+}: {
+  answer: Answer;
+  title?: ReactNode;
+  actions?: ReactNode;
+  // With it, it waits for something else, and not for the person.
+  label?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <DecisionCard
+      title={title}
+      about={
+        <>
+          {children}
+          {actions && <div className={styles.actions}>{actions}</div>}
+        </>
+      }
+      waits={!label}
+      label={label}
+      busy={busy}
+      settled={settled}
+    />
+  );
 }
 
 // All that is asked for. Allowing is not in orange: it should not be what calls the most.
-function Permission({ task, answer: { busy, allow, deny }, card }: Parts) {
+function Permission({ task, answer }: Parts) {
   const app = useApp();
   const t = useT();
+  const { busy, allow, deny } = answer;
   const d = task.decision ?? {};
   const project = app.project(task.project)?.name;
-  return card(
-    requestTitle(t, d, whoDoes(app, task)),
-    <>
+  return (
+    <Card
+      answer={answer}
+      title={requestTitle(t, d, whoDoes(app, task))}
+      actions={
+        <>
+          <Button variant="primary" disabled={busy} onClick={() => allow()}>
+            {t`Allow`}
+          </Button>
+          <Button disabled={busy} onClick={deny}>
+            {t`Deny`}
+          </Button>
+          {d.command && (
+            <Button
+              variant="quiet"
+              disabled={busy}
+              tip={
+                isChat(task)
+                  ? t`Only this exact command`
+                  : t`Only this exact command, in ${project}`
+              }
+              onClick={() => allow(true)}
+            >
+              {t`Always allow`}
+            </Button>
+          )}
+        </>
+      }
+    >
       {d.everywhere && (
         <p className={styles.scope}>{t`It changes every match in the file, not only one.`}</p>
       )}
@@ -90,42 +132,26 @@ function Permission({ task, answer: { busy, allow, deny }, card }: Parts) {
           : d.code}
       </div>
       {d.detail && <p className={classes(styles.detail, 'muted selectable')}>{d.detail}</p>}
-    </>,
-    <>
-      <Button variant="primary" disabled={busy} onClick={() => allow()}>
-        {t`Allow`}
-      </Button>
-      <Button disabled={busy} onClick={deny}>
-        {t`Deny`}
-      </Button>
-      {d.command && (
-        <Button
-          variant="quiet"
-          disabled={busy}
-          tip={
-            isChat(task) ? t`Only this exact command` : t`Only this exact command, in ${project}`
-          }
-          onClick={() => allow(true)}
-        >
-          {t`Always allow`}
-        </Button>
-      )}
-    </>,
+    </Card>
   );
 }
 
-function Question({ task, answer: { busy, reply }, card }: Parts) {
-  const { question, options } = task.decision ?? {};
-  return card(
-    question,
-    null,
-    options?.length
-      ? options.map((text) => (
+function Question({ task, answer }: Parts) {
+  const { busy, reply } = answer;
+  const { question, options = [] } = task.decision ?? {};
+  return (
+    <Card
+      answer={answer}
+      title={question}
+      actions={
+        options.length > 0 &&
+        options.map((text) => (
           <Button key={text} disabled={busy} onClick={() => reply(text)}>
             {text}
           </Button>
         ))
-      : null,
+      }
+    />
   );
 }
 
@@ -133,120 +159,148 @@ const SHOWN = 6;
 
 function Finished({
   task,
-  answer: { busy, close },
-  card,
+  answer,
   changes,
   openChanges,
 }: Parts & { changes?: FileChange[]; openChanges: (path?: string) => void }) {
   const t = useT();
+  const { busy, close } = answer;
   // Their place is there before they come: they would push the buttons from under a click.
   const many = changes?.length ?? task.files;
   const more = many - SHOWN;
-  return card(
-    t`It finished. Do you take it as good?`,
-    many > 0 && (
-      <ul className={styles.files} aria-busy={!changes}>
-        {changes
-          ? changes.slice(0, SHOWN).map(({ path, added, removed }) => (
-              <li key={path}>
-                <button type="button" className="code truncate" onClick={() => openChanges(path)}>
-                  {path}
-                </button>
-                <ChangeCount added={added} removed={removed} />
-              </li>
-            ))
-          : Array.from({ length: Math.min(many, SHOWN) }, (_, i) => (
-              <li key={i}>
-                <Bone width={180} />
-              </li>
-            ))}
-        {more > 0 && <li className="muted">{t`{${more} | one: # file | other: # files} more`}</li>}
-      </ul>
-    ),
-    <>
-      <Button variant="decide" disabled={busy} onClick={() => close(true)}>
-        {t`Mark as done`}
-      </Button>
-      {(many || task.files) > 0 && (
-        <Button onClick={() => openChanges()}>{t`See the changes`}</Button>
+  return (
+    <Card
+      answer={answer}
+      title={t`It finished. Do you take it as good?`}
+      actions={
+        <>
+          <Button variant="decide" disabled={busy} onClick={() => close(true)}>
+            {t`Mark as done`}
+          </Button>
+          {(many || task.files) > 0 && (
+            <Button onClick={() => openChanges()}>{t`See the changes`}</Button>
+          )}
+        </>
+      }
+    >
+      {many > 0 && (
+        <ul className={styles.files} aria-busy={!changes}>
+          {changes
+            ? changes.slice(0, SHOWN).map(({ path, added, removed }) => (
+                <li key={path}>
+                  <button type="button" className="code truncate" onClick={() => openChanges(path)}>
+                    {path}
+                  </button>
+                  <ChangeCount added={added} removed={removed} />
+                </li>
+              ))
+            : Array.from({ length: Math.min(many, SHOWN) }, (_, i) => (
+                <li key={i}>
+                  <Bone width={180} />
+                </li>
+              ))}
+          {more > 0 && (
+            <li className="muted">{t`{${more} | one: # file | other: # files} more`}</li>
+          )}
+        </ul>
       )}
-    </>,
+    </Card>
   );
 }
 
-function Stopped({ task, answer: { busy, resume, close }, card }: Parts) {
+function Stopped({ task, answer }: Parts) {
   const app = useApp();
   const t = useT();
+  const { busy, resume } = answer;
   const isOut = isSignedOut(task);
   const name = aiNames[task.ai];
-  return card(
-    isOut ? t`Your ${name} session expired` : t`The task stopped`,
-    <p className={styles.reason}>
-      {isOut
-        ? t`Sign in again and Lacrax sends your message by itself. Nothing was lost.`
-        : explain(t, toProblem(task.decision ?? {}))}
-    </p>,
-    <>
-      {isOut && (
-        <Button variant="primary" onClick={() => void app.run(() => api.signIn(task.ai))}>
-          {t`Sign in`}
-        </Button>
-      )}
-      <Button variant={isOut ? undefined : 'primary'} disabled={busy} onClick={resume}>
-        {t`Resume`}
-      </Button>
-      {!isChat(task) && (
-        <Button variant="quiet" disabled={busy} onClick={() => close(false)}>
-          {t`Cancel task`}
-        </Button>
-      )}
-    </>,
+  return (
+    <Card
+      answer={answer}
+      title={isOut ? t`Your ${name} session expired` : t`The task stopped`}
+      actions={
+        <>
+          {isOut && (
+            <Button variant="primary" onClick={() => void app.run(() => api.signIn(task.ai))}>
+              {t`Sign in`}
+            </Button>
+          )}
+          <Button variant={isOut ? undefined : 'primary'} disabled={busy} onClick={resume}>
+            {t`Resume`}
+          </Button>
+          <CancelTask task={task} answer={answer} />
+        </>
+      }
+    >
+      <p className={styles.reason}>
+        {isOut
+          ? t`Sign in again and Lacrax sends your message by itself. Nothing was lost.`
+          : explain(t, toProblem(task.decision ?? {}))}
+      </p>
+    </Card>
   );
 }
 
 // Its AI has no plan left: the task waits for it by itself, or the person goes on another way.
-function Limit({ task, answer: { busy, wait, resume, close, stop }, card }: Parts) {
+function Limit({ task, answer }: Parts) {
   const t = useT();
   const now = useNow(60000);
+  const { busy, wait, resume, stop } = answer;
   const name = aiNames[task.ai];
   const limit = task.decision?.limit;
   const resets_at = limit?.resets_at ?? 0;
   const [back, start] = [formatMoment(resets_at), formatMoment(task.starts_at)];
   if (waitsForLimit(task))
-    return card(
-      null,
-      <p className="muted">
-        {t`${name} has no plan left until ${start}. Then the task goes on by itself or, if Lacrax is closed, as soon as you open it.`}
-      </p>,
-      <Button onClick={stop}>{t`Stop waiting`}</Button>,
-      t`Waiting for its plan`,
+    return (
+      <Card
+        answer={answer}
+        label={t`Waiting for its plan`}
+        actions={<Button onClick={stop}>{t`Stop waiting`}</Button>}
+      >
+        <p className="muted">
+          {t`${name} has no plan left until ${start}. Then the task goes on by itself or, if Lacrax is closed, as soon as you open it.`}
+        </p>
+      </Card>
     );
   const canWait = resets_at > now;
-  return card(
-    limitTitle(t, task.ai, limit),
-    <p className={styles.reason}>
-      {canWait
-        ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
-        : t`What it did is saved. You can go on now, or try with another model.`}
-    </p>,
-    <>
-      {canWait && (
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => wait(t`The task goes on by itself when ${name} is back.`)}
-        >
-          {t`Wait until ${back}`}
-        </Button>
-      )}
-      <Button variant={canWait ? undefined : 'primary'} disabled={busy} onClick={resume}>
-        {canWait ? t`Try now` : t`Resume`}
-      </Button>
-      {!isChat(task) && (
-        <Button variant="quiet" disabled={busy} onClick={() => close(false)}>
-          {t`Cancel task`}
-        </Button>
-      )}
-    </>,
+  return (
+    <Card
+      answer={answer}
+      title={limitTitle(t, task.ai, limit)}
+      actions={
+        <>
+          {canWait && (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => wait(t`The task goes on by itself when ${name} is back.`)}
+            >
+              {t`Wait until ${back}`}
+            </Button>
+          )}
+          <Button variant={canWait ? undefined : 'primary'} disabled={busy} onClick={resume}>
+            {canWait ? t`Try now` : t`Resume`}
+          </Button>
+          <CancelTask task={task} answer={answer} />
+        </>
+      }
+    >
+      <p className={styles.reason}>
+        {canWait
+          ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
+          : t`What it did is saved. You can go on now, or try with another model.`}
+      </p>
+    </Card>
+  );
+}
+
+// A chat has nothing to close: it is left there.
+function CancelTask({ task, answer: { busy, close } }: Parts) {
+  const t = useT();
+  if (isChat(task)) return null;
+  return (
+    <Button variant="quiet" disabled={busy} onClick={() => close(false)}>
+      {t`Cancel task`}
+    </Button>
   );
 }

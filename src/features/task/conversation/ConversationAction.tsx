@@ -44,6 +44,14 @@ const saidOf = (t: T, step: Step) =>
       ? t`You allowed`
       : verbFor(t, step);
 
+// All there is to read of it: what was asked for, if it has many lines, and what came back.
+function outputOf(t: T, { text, result, live, unfinished }: Step) {
+  const came =
+    result ||
+    (live ? t`No result yet.` : unfinished ? t`It was stopped before it ended.` : t`No output.`);
+  return [text.includes('\n') && text, came].filter(Boolean).join('\n\n');
+}
+
 // What the agent did, on what and how it ended. It opens to tell the whole of it.
 export function ConversationAction({
   step,
@@ -60,7 +68,7 @@ export function ConversationAction({
   onOpenFile?: () => void;
 }) {
   const t = useT();
-  const { verb, text, result, denied, error, live, unfinished } = step;
+  const { verb, text, denied, error } = step;
   const kind = verb ?? 'use';
   const Icon = denied ? Ban : ICONS[kind];
   const [line = ''] = text.split('\n');
@@ -77,19 +85,7 @@ export function ConversationAction({
         {name}
       </span>
       <span className={classes(styles.end, 'truncate')}>
-        {asks ? (
-          <b className="brand-text">{t`Waits for your permission`}</b>
-        ) : live ? (
-          <LoaderCircle size={14} className="spin" aria-label={t`Running`} />
-        ) : unfinished ? (
-          t`It did not finish`
-        ) : denied ? (
-          denied === 'time' && t`Denied`
-        ) : error ? (
-          <b className="red">{t`Failed`}</b>
-        ) : (
-          kind === 'run' && end
-        )}
+        <HowItEnded step={step} asks={asks} end={end} />
       </span>
     </>
   );
@@ -98,13 +94,7 @@ export function ConversationAction({
     return (
       <>
         <div className={styles.line}>{inside}</div>
-        {isToldNext ? null : denied === 'time' ? (
-          <p className={classes(styles.note, 'muted')}>
-            {t`Nobody answered in time, so it was denied.`}
-          </p>
-        ) : (
-          result && <p className={classes(styles.reply, 'selectable')}>{result}</p>
-        )}
+        {!isToldNext && <WhyDenied step={step} />}
       </>
     );
   if (isChange(step) && onOpenFile)
@@ -117,23 +107,33 @@ export function ConversationAction({
     <>
       <details>
         <summary className={styles.line}>{inside}</summary>
-        <pre className={classes(styles.output, 'code selectable')}>
-          {[
-            text.includes('\n') ? text : '',
-            result ||
-              (live
-                ? t`No result yet.`
-                : unfinished
-                  ? t`It was stopped before it ended.`
-                  : t`No output.`),
-          ]
-            .filter(Boolean)
-            .join('\n\n')}
-        </pre>
+        <pre className={classes(styles.output, 'code selectable')}>{outputOf(t, step)}</pre>
       </details>
       {error && end && <p className={classes(styles.why, 'code selectable')}>{end}</p>}
     </>
   );
+}
+
+// At the end of its line. What went well says nothing there, except for a command.
+function HowItEnded({ step, asks, end }: { step: Step; asks: boolean; end: string }) {
+  const t = useT();
+  if (asks) return <b className="brand-text">{t`Waits for your permission`}</b>;
+  if (step.live) return <LoaderCircle size={14} className="spin" aria-label={t`Running`} />;
+  if (step.unfinished) return t`It did not finish`;
+  if (step.denied) return step.denied === 'time' && t`Denied`;
+  if (step.error) return <b className="red">{t`Failed`}</b>;
+  return step.verb === 'run' && end;
+}
+
+function WhyDenied({ step: { denied, result } }: { step: Step }) {
+  const t = useT();
+  if (denied === 'time')
+    return (
+      <p className={classes(styles.note, 'muted')}>
+        {t`Nobody answered in time, so it was denied.`}
+      </p>
+    );
+  return result && <p className={classes(styles.reply, 'selectable')}>{result}</p>;
 }
 
 // What it read or searched in a row, in one line that opens.

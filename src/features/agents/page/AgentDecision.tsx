@@ -4,7 +4,7 @@ import { DecisionCard } from '@lacrax/components/talk/DecisionCard';
 import { Face } from '@lacrax/components/who/Face';
 import { Button } from '@lacrax/components/ui/Button';
 import { useSettled } from '@lacrax/hooks/useSettled';
-import { type Agent, type AgentPage, api, type Piece } from '@lacrax/lib/api';
+import { type Agent, type AgentPage, api, type Piece, type Suggestion } from '@lacrax/lib/api';
 import { agentName } from '@lacrax/utils/agents';
 import { nearChanges, whenRuns } from '@lacrax/utils/pieces';
 import { explain, type Problem } from '@lacrax/utils/problems';
@@ -14,13 +14,11 @@ import styles from './AgentDecision.module.css';
 export function AgentDecision({
   agent,
   page,
-  problem,
   onAgain,
   onCreated,
 }: {
   agent: Agent;
   page: AgentPage;
-  problem?: Problem | null;
   // Asks once more for what got no answer. Nothing: there is nothing like that.
   onAgain?: () => Promise<unknown>;
   onCreated: () => void;
@@ -28,7 +26,7 @@ export function AgentDecision({
   const app = useApp();
   const t = useT();
   const { id, is_draft } = agent;
-  const { suggestion, to_approve, seen, is_changed } = page;
+  const { suggestion, to_approve, seen, is_changed, problem } = page;
   const { busy, settled, settle } = useSettled(`${suggestion?.id} ${seen}`, app.run);
   const name = agentName(t, { ...agent, name: page.name });
   const own = { busy, settled, face: <Face ai={agent.ai} seed={agent.face} size={24} /> };
@@ -44,13 +42,7 @@ export function AgentDecision({
       is_draft ? t`Discarded. Nothing was created.` : t`Discarded. It stays as it was.`,
       () => {},
     );
-  // Of a task it is said that its work is kept, and of this nothing is.
-  const isStopped = problem?.reason === 'stopped_by_person';
-  const trouble = problem && (
-    <p className={isStopped ? 'muted' : styles.problem} role="alert">
-      {isStopped ? t`You stopped it. Nothing of this was kept.` : explain(t, problem)}
-    </p>
-  );
+  const trouble = problem && <Trouble problem={problem} />;
   const again = onAgain && (
     <Button disabled={busy} onClick={() => void settle(onAgain, '', () => {})}>
       {t`Ask for it again`}
@@ -82,24 +74,7 @@ export function AgentDecision({
                   : t`This is what the plugin brings. With your yes it can take tasks.`}
               </p>
             ) : (
-              <div className={styles.edits} tabIndex={0} role="region" aria-label={t`What changes`}>
-                {edits.map(({ file, lines }) => (
-                  <div key={file} className="code selectable">
-                    <b>
-                      {!file
-                        ? t`Its name and what it does`
-                        : file === 'instructions.md'
-                          ? t`How it works`
-                          : file}
-                    </b>
-                    {nearChanges(lines).map((line, i) => (
-                      <div key={i} className={{ '+': styles.added, '-': styles.removed }[line[0]!]}>
-                        {line || '\u00a0'}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
+              <Edits edits={edits} />
             )}
             <ActsAlone pieces={to_approve} />
           </>
@@ -144,6 +119,42 @@ export function AgentDecision({
         </div>
       )}
     </DecisionCard>
+  );
+}
+
+function Trouble({ problem }: { problem: Problem }) {
+  const t = useT();
+  // Of a task it is said that its work is kept, and of this nothing is.
+  const isStopped = problem.reason === 'stopped_by_person';
+  return (
+    <p className={isStopped ? 'muted' : styles.problem} role="alert">
+      {isStopped ? t`You stopped it. Nothing of this was kept.` : explain(t, problem)}
+    </p>
+  );
+}
+
+// File by file, what is taken away and what is put in its place.
+function Edits({ edits }: { edits: Suggestion['edits'] }) {
+  const t = useT();
+  return (
+    <div className={styles.edits} tabIndex={0} role="region" aria-label={t`What changes`}>
+      {edits.map(({ file, lines }) => (
+        <div key={file} className="code selectable">
+          <b>
+            {!file
+              ? t`Its name and what it does`
+              : file === 'instructions.md'
+                ? t`How it works`
+                : file}
+          </b>
+          {nearChanges(lines).map((line, i) => (
+            <div key={i} className={{ '+': styles.added, '-': styles.removed }[line[0]!]}>
+              {line || '\u00a0'}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 

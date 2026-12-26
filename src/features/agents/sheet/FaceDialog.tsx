@@ -1,13 +1,13 @@
 import { useT } from '@verbaly/react';
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Face } from '@lacrax/components/who/Face';
 import { Button } from '@lacrax/components/ui/Button';
 import { Dialog } from '@lacrax/components/ui/Dialog';
 import { Stepper } from '@lacrax/components/ui/Stepper';
 import type { Ai } from '@lacrax/lib/api';
-import { partsOf } from '@lacrax/lib/faces';
-import { offeredFaces, type Part, PARTS, readFace, writeFace } from '@lacrax/utils/looks';
+import { offeredFaces, type Part, PARTS } from '@lacrax/utils/looks';
+import { useFace } from './useFace';
 import styles from './FaceDialog.module.css';
 
 // Another face for it: one of those that are offered, or made piece by piece.
@@ -26,25 +26,9 @@ export function FaceDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const [face, setFace] = useState(before);
+  const { face, setFace, known, step } = useFace(before);
   const [page, setPage] = useState(0);
-  const [known, setKnown] = useState<Awaited<ReturnType<typeof partsOf>>>();
-  useEffect(() => {
-    let isHere = true;
-    void partsOf(face).then((parts) => isHere && setKnown(parts));
-    return () => {
-      isHere = false;
-    };
-  }, [face]);
   const names: Record<Part, string> = { hair: t`Hair`, glasses: t`Glasses`, beard: t`Beard` };
-  const step = (part: Part, by: number) => {
-    if (!known) return;
-    // Nobody is without hair by choice: that one starts at the first.
-    const [first, last] = [part === 'hair' ? 1 : 0, known.many[part]];
-    const many = last - first + 1;
-    const next = first + ((known.parts[part] - first + by + many) % many);
-    setFace(writeFace(readFace(face).seed, { ...known.parts, [part]: next }));
-  };
   return (
     <Dialog
       name={t`Change its face`}

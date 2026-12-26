@@ -31,7 +31,6 @@ export function ProjectDetails({
   const app = useApp();
   const t = useT();
   const [at, choose] = useState<number>();
-  const editor = editorName(app.settings);
   const pieces = data?.pieces ?? [];
   const piece = at === undefined ? undefined : pieces[at];
   const general = t`What every session should know`;
@@ -50,36 +49,8 @@ export function ProjectDetails({
   return (
     <Aside title={t`Details`} onClose={onClose}>
       <div className={styles.details}>
-        <section>
-          <h3>{t`On your PC`}</h3>
-          <p className="code selectable">{path}</p>
-          <div className={styles.actions}>
-            <Button onClick={() => void app.run(() => api.openProject(id))}>
-              <CodeXml size={16} aria-hidden />
-              {t`Open in ${editor}`}
-            </Button>
-            <Button onClick={() => void app.run(() => api.openProjectFolder(id))}>
-              <FolderOpen size={16} aria-hidden />
-              {t`Open the folder`}
-            </Button>
-          </div>
-        </section>
-        {repo !== undefined && (
-          <section>
-            <h3>{t`On GitHub`}</h3>
-            {repo ? (
-              <Button
-                variant="faint"
-                className={styles.repo}
-                onClick={() => void app.run(() => api.openLink(`https://github.com/${repo}`))}
-              >
-                {repo}
-              </Button>
-            ) : (
-              <p>{t`It is not there. It lives only on this PC.`}</p>
-            )}
-          </section>
-        )}
+        <OnThisPc id={id} path={path} />
+        {repo !== undefined && <OnGithub repo={repo} />}
         <section>
           <h3>{t`What whoever works here already knows`}</h3>
           {error ? (
@@ -109,5 +80,48 @@ export function ProjectDetails({
         </section>
       </div>
     </Aside>
+  );
+}
+
+function OnThisPc({ id, path }: Pick<Project, 'id' | 'path'>) {
+  const app = useApp();
+  const t = useT();
+  const editor = editorName(app.settings);
+  return (
+    <section>
+      <h3>{t`On your PC`}</h3>
+      <p className="code selectable">{path}</p>
+      <div className={styles.actions}>
+        <Button onClick={() => void app.run(() => api.openProject(id))}>
+          <CodeXml size={16} aria-hidden />
+          {t`Open in ${editor}`}
+        </Button>
+        <Button onClick={() => void app.run(() => api.openProjectFolder(id))}>
+          <FolderOpen size={16} aria-hidden />
+          {t`Open the folder`}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function OnGithub({ repo }: { repo: string }) {
+  const app = useApp();
+  const t = useT();
+  return (
+    <section>
+      <h3>{t`On GitHub`}</h3>
+      {repo ? (
+        <Button
+          variant="faint"
+          className={styles.repo}
+          onClick={() => void app.run(() => api.openLink(`https://github.com/${repo}`))}
+        >
+          {repo}
+        </Button>
+      ) : (
+        <p>{t`It is not there. It lives only on this PC.`}</p>
+      )}
+    </section>
   );
 }
