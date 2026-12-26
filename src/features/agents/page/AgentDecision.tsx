@@ -14,13 +14,11 @@ import styles from './AgentDecision.module.css';
 export function AgentDecision({
   agent,
   page,
-  problem,
   onAgain,
   onCreated,
 }: {
   agent: Agent;
   page: AgentPage;
-  problem?: Problem | null;
   // Asks once more for what got no answer. Nothing: there is nothing like that.
   onAgain?: () => Promise<unknown>;
   onCreated: () => void;
@@ -28,7 +26,7 @@ export function AgentDecision({
   const app = useApp();
   const t = useT();
   const { id, is_draft } = agent;
-  const { suggestion, to_approve, seen, is_changed } = page;
+  const { suggestion, to_approve, seen, is_changed, problem } = page;
   const { busy, settled, settle } = useSettled(`${suggestion?.id} ${seen}`, app.run);
   const name = agentName(t, { ...agent, name: page.name });
   const own = { busy, settled, face: <Face ai={agent.ai} seed={agent.face} size={24} /> };

@@ -16,7 +16,7 @@ import styles from './MergeOffer.module.css';
 export function MergeOffer({ task }: { task: Task }) {
   const app = useApp();
   const t = useT();
-  const { standing, refresh } = useStanding(task);
+  const { standing, isConnected, refresh } = useStanding(task);
   const [busy, setBusy] = useState(false);
   const [isPublishing, setPublishing] = useState(false);
   const { pull_request } = task;
@@ -35,13 +35,11 @@ export function MergeOffer({ task }: { task: Task }) {
     const text = t`${into} changed while you worked, and your branch clashes with it in ${files}. Merge ${into} into your branch, solve it keeping what both sides wanted, and commit it.`;
     return run(() => api.send(task.id, { ...emptyPrompt(task), text }), t`Message sent.`);
   };
-  const { github, openDialog } = app;
-  const isConnected = !github.info || github.info.state === 'ready';
   const publish = (what: string) => (
     <Button
       variant={pull_request ? undefined : 'quiet'}
       disabled={busy}
-      onClick={() => (isConnected ? setPublishing(true) : openDialog('connections'))}
+      onClick={() => (isConnected ? setPublishing(true) : app.openDialog('connections'))}
     >
       <GitPullRequest size={14} aria-hidden />
       {isConnected ? what : t`Connect GitHub`}

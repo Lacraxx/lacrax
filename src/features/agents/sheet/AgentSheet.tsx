@@ -52,7 +52,7 @@ export function AgentSheet({
       <AgentLook
         ai={ai}
         look={look}
-        isNamed={!!pieces}
+        isNameNeeded={!!pieces}
         onFace={() => setDressing(true)}
         onLook={onLook}
       />
@@ -66,7 +66,7 @@ export function AgentSheet({
       </section>
       {pieces ? (
         <>
-          <HowItWorks instructions={of('instructions')[0]} isComing={isComing} onOpen={onOpen} />
+          <Instructions piece={of('instructions')[0]} isComing={isComing} onOpen={onOpen} />
           <WhatItKnows pieces={of('skill', 'helper')} isComing={isComing} />
           {!isComing && <OnItsOwn pieces={of('hook', 'server')} onTurn={onTurn} />}
         </>
@@ -92,17 +92,17 @@ export function AgentSheet({
   );
 }
 
-function HowItWorks({
-  instructions,
+function Instructions({
+  piece,
   isComing,
   onOpen,
 }: {
-  instructions?: Piece;
+  piece?: Piece;
   isComing: boolean;
   onOpen?: (piece: Piece) => void;
 }) {
   const t = useT();
-  const { lines, hasMore } = sentencesOf(instructions?.text ?? '');
+  const { lines, hasMore } = sentencesOf(piece?.text ?? '');
   const more = lines.length - SHOWN;
   return (
     <section aria-label={t`How it works`}>
@@ -121,8 +121,8 @@ function HowItWorks({
       ) : (
         <p className="muted">{t`It says nothing yet.`}</p>
       )}
-      {instructions && (more > 0 || hasMore) && onOpen && (
-        <Button variant="faint" className={styles.more} onClick={() => onOpen(instructions)}>
+      {piece && (more > 0 || hasMore) && onOpen && (
+        <Button variant="faint" className={styles.more} onClick={() => onOpen(piece)}>
           {more > 0 ? t`{${more} | one: # line | other: # lines} more` : t`Read it whole`}
         </Button>
       )}

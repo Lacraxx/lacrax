@@ -21,6 +21,9 @@ export interface Standing {
 // It is already in the folder of the person.
 export const isIn = (check: MergeCheck) => check.fit === 'merged' || check.fit === 'placed';
 
+// Its project is there, so a PR has where to go.
+export const isOnGithub = (pull?: PullOffer) => !!pull?.repo;
+
 function toldOfFolder(t: T, task: Task, { fit, into, files: found }: MergeCheck): Told {
   const { branch, started_from } = task;
   const files = fileList(t, found);
@@ -69,18 +72,16 @@ export function offersOf(t: T, task: Task, { check, pull, pullState, error }: St
   const seeIt = !!pull_request && 'see_pull';
   if (!check)
     return { line: error ? explain(t, error) : t`Its work is in ${branch}.`, offers: those(seeIt) };
-  const canPublish = !!pull?.repo;
-  const [ofFolder, toMerge] = toldOfFolder(t, task, check);
-  if (isIn(check) || !pull_request) {
-    const isNew = canPublish && !pull_request && !isIn(check);
-    return { line: ofFolder, offers: those(toMerge, isNew && 'new_pull', seeIt) };
-  }
+  const [ofFolder, inFolder] = toldOfFolder(t, task, check);
+  if (isIn(check)) return { line: ofFolder, offers: those(inFolder, seeIt) };
+  const canPublish = isOnGithub(pull);
+  if (!pull_request) return { line: ofFolder, offers: those(inFolder, canPublish && 'new_pull') };
   const isBehind = !!pull?.is_behind;
-  const [ofPull, toUpload] = toldOfPull(t, pull_request, pullState, isBehind);
+  const [ofPull, onGithub] = toldOfPull(t, pull_request, pullState, isBehind);
   // All of it is there: merging it here too would clash with it later.
   if (pullState === 'merged' && !isBehind) return { line: ofPull, offers: those(seeIt) };
   return {
     line: check.fit === 'ready' ? ofPull : `${ofPull} ${ofFolder}`,
-    offers: those(canPublish && toUpload, toMerge, seeIt),
+    offers: those(canPublish && onGithub, inFolder, seeIt),
   };
 }

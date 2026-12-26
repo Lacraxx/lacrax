@@ -3,7 +3,7 @@ import { useApp } from '@lacrax/state/context';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { useOnFocus } from '@lacrax/hooks/useOnFocus';
 import { api, type Task } from '@lacrax/lib/api';
-import { isIn, type Standing } from './offers';
+import { isIn, isOnGithub, type Standing } from './offers';
 
 // Where the work of a closed task is, looked at again each time the person comes back.
 export function useStanding(task: Task) {
@@ -18,8 +18,9 @@ export function useStanding(task: Task) {
     itsUrl ? api.pullState(task.id) : Promise.resolve(null),
   );
   const isAsked = !!github.info || !!github.error || github.running;
-  const canPublish = !!pull?.repo;
+  const canPublish = isOnGithub(pull);
   const { refresh: askGithub } = github;
+  // Its session is asked for only when there is a PR to offer.
   useEffect(() => {
     if (canPublish && !isAsked) void askGithub();
   }, [canPublish, isAsked, askGithub]);
@@ -29,5 +30,6 @@ export function useStanding(task: Task) {
     void lookAtPull();
   });
   const standing: Standing = { check, pull, pullState, error };
-  return { standing, refresh };
+  const isConnected = !github.info || github.info.state === 'ready';
+  return { standing, isConnected, refresh };
 }

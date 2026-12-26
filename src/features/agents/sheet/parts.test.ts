@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Part, Parts } from '@lacrax/utils/looks';
-import { stepped } from './useFace';
+import { stepped } from './parts';
 
 const many = { hair: 3, glasses: 2, beard: 1 };
 const after = (part: Part, now: number, by: number) =>

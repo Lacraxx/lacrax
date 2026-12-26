@@ -24,7 +24,8 @@ import styles from './NewAgent.module.css';
 export function NewAgent() {
   const app = useApp();
   const t = useT();
-  const { prompt, own, how, change, chooseBuilder, error, ...agent } = useNewAgent();
+  const making = useNewAgent();
+  const { prompt, own, how, ask, build, busy, error } = making;
   const [isOpen, setOpen] = useState(useMedia(ROOMY));
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -46,7 +47,7 @@ export function NewAgent() {
           <CircleQuestionMark size={16} aria-hidden />
           {t`How agents work`}
         </Button>
-        <Button variant="quiet" disabled={agent.busy} onClick={() => void agent.bring()}>
+        <Button variant="quiet" disabled={busy} onClick={() => void making.bring()}>
           {t`Bring a plugin…`}
         </Button>
         <Button ref={button} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
@@ -75,13 +76,13 @@ export function NewAgent() {
               tall
               folder={t`Only its README, its instructions and the names of its files`}
               prompt={prompt}
-              onChange={(next) => change({ prompt: next })}
-              send={agent.build}
+              onChange={ask}
+              send={build}
               label={t`What you want it for`}
               placeholder={t`To answer the questions of customers with what our documentation says`}
-              tools={<BuiltBy prompt={prompt} choose={chooseBuilder} />}
+              tools={<BuiltBy prompt={prompt} choose={making.chooseBuilder} />}
               after={
-                <Button variant="primary" disabled={!agent.canBuild} onClick={agent.build}>
+                <Button variant="primary" disabled={!making.canBuild} onClick={build}>
                   {t`Build the agent`}
                 </Button>
               }
@@ -97,7 +98,7 @@ export function NewAgent() {
           </p>
           <Examples
             onChoose={(text) => {
-              change({ prompt: { ...prompt, text } });
+              ask({ ...prompt, text });
               toBox();
             }}
           />
@@ -114,15 +115,8 @@ export function NewAgent() {
               id={own.face}
               ai={how.ai}
               look={own}
-              works={
-                <Works
-                  prompt={how}
-                  onChange={({ ai, model, effort, permissions }) =>
-                    change({ works: { ai, model, effort, permissions } })
-                  }
-                />
-              }
-              onLook={(look) => change({ own: { ...own, ...look } })}
+              works={<Works prompt={how} onChange={making.workWith} />}
+              onLook={making.dress}
             />
           </Aside>
         )}

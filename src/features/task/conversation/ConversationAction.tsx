@@ -46,12 +46,10 @@ const saidOf = (t: T, step: Step) =>
 
 // All there is to read of it: what was asked for, if it has many lines, and what came back.
 function outputOf(t: T, { text, result, live, unfinished }: Step) {
-  const nothing = live
-    ? t`No result yet.`
-    : unfinished
-      ? t`It was stopped before it ended.`
-      : t`No output.`;
-  return [text.includes('\n') && text, result || nothing].filter(Boolean).join('\n\n');
+  const came =
+    result ||
+    (live ? t`No result yet.` : unfinished ? t`It was stopped before it ended.` : t`No output.`);
+  return [text.includes('\n') && text, came].filter(Boolean).join('\n\n');
 }
 
 // What the agent did, on what and how it ended. It opens to tell the whole of it.
@@ -87,7 +85,7 @@ export function ConversationAction({
         {name}
       </span>
       <span className={classes(styles.end, 'truncate')}>
-        <HowItEnded step={step} asks={asks} />
+        <HowItEnded step={step} asks={asks} end={end} />
       </span>
     </>
   );
@@ -117,14 +115,14 @@ export function ConversationAction({
 }
 
 // At the end of its line. What went well says nothing there, except for a command.
-function HowItEnded({ step, asks }: { step: Step; asks: boolean }) {
+function HowItEnded({ step, asks, end }: { step: Step; asks: boolean; end: string }) {
   const t = useT();
   if (asks) return <b className="brand-text">{t`Waits for your permission`}</b>;
   if (step.live) return <LoaderCircle size={14} className="spin" aria-label={t`Running`} />;
   if (step.unfinished) return t`It did not finish`;
   if (step.denied) return step.denied === 'time' && t`Denied`;
   if (step.error) return <b className="red">{t`Failed`}</b>;
-  return step.verb === 'run' && lastLine(step);
+  return step.verb === 'run' && end;
 }
 
 function WhyDenied({ step: { denied, result } }: { step: Step }) {

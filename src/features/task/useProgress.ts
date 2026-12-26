@@ -4,7 +4,7 @@ import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Task } from '@lacrax/lib/api';
 import { isChat } from '@lacrax/utils/tasks';
 
-// They come from git: once every couple of seconds is enough.
+// Changes come from git: once every couple of seconds is enough.
 const PAUSE = 2000;
 
 // What was said in a task and what it changed, read again as its agent goes on.

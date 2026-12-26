@@ -29,11 +29,7 @@ export function AiCard({ ai }: { ai: AiInfo }) {
   const t = useT();
   const now = useNow(60000);
   const { id, account, program } = ai;
-  const [name, company, programName] = [
-    aiNames[id],
-    { claude: 'Anthropic', codex: 'OpenAI' }[id],
-    programNames[id],
-  ];
+  const name = aiNames[id];
   const lack = lackOf(ai);
   const problem = program?.error ?? ai.error;
   const note =
@@ -41,7 +37,7 @@ export function AiCard({ ai }: { ai: AiInfo }) {
       ? t`Not connected`
       : lack === 'session'
         ? t`Without a session`
-        : account?.email || (account ? t`It pays by use, with a key.` : programName);
+        : account?.email || (account ? t`It pays by use, with a key.` : programNames[id]);
   return (
     <article className={styles.card} aria-label={name}>
       <header>
@@ -60,17 +56,10 @@ export function AiCard({ ai }: { ai: AiInfo }) {
           </Skeleton>
         )}
         {!lack && ai.limits.map((x) => <LimitMeter key={x.kind + x.scope} limit={x} />)}
-        {lack === 'install' ? (
-          <p>{t`Install ${programName} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
-        ) : (
-          problem && (
-            <p className="red selectable" role="alert">
-              {explain(t, problem)}
-            </p>
-          )
-        )}
-        {lack === 'session' && (
-          <p>{t`You sign in with ${programName}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
+        {problem && lack !== 'install' && (
+          <p className="red selectable" role="alert">
+            {explain(t, problem)}
+          </p>
         )}
         {lack && <Connect ai={ai} lack={lack} />}
       </div>
@@ -79,33 +68,42 @@ export function AiCard({ ai }: { ai: AiInfo }) {
   );
 }
 
+// What it takes to give it tasks: signing in, or having its program here.
 function Connect({ ai: { id, find }, lack }: { ai: AiInfo; lack: Lack }) {
   const app = useApp();
   const t = useT();
   const programName = programNames[id];
-  if (lack === 'session')
+  if (lack === 'session') {
+    const company = { claude: 'Anthropic', codex: 'OpenAI' }[id];
     return (
-      <div className={styles.actions}>
-        <Button variant="primary" onClick={() => void app.run(() => api.signIn(id))}>
-          {t`Sign in`}
-        </Button>
-      </div>
+      <>
+        <p>{t`You sign in with ${programName}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
+        <div className={styles.actions}>
+          <Button variant="primary" onClick={() => void app.run(() => api.signIn(id))}>
+            {t`Sign in`}
+          </Button>
+        </div>
+      </>
     );
+  }
+  const isNew = lack === 'install';
   return (
-    <div className={styles.actions}>
-      {lack === 'install' && (
-        <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
-          {t`How to install ${programName}`}
-        </Button>
+    <>
+      {isNew && (
+        <p>{t`Install ${programName} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
       )}
-      <Button
-        variant={lack === 'install' ? undefined : 'primary'}
-        onClick={() => app.openDialog('settings')}
-      >
-        {t`Open settings`}
-      </Button>
-      <Button onClick={find}>{t`Look for it again`}</Button>
-    </div>
+      <div className={styles.actions}>
+        {isNew && (
+          <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
+            {t`How to install ${programName}`}
+          </Button>
+        )}
+        <Button variant={isNew ? undefined : 'primary'} onClick={() => app.openDialog('settings')}>
+          {t`Open settings`}
+        </Button>
+        <Button onClick={find}>{t`Look for it again`}</Button>
+      </div>
+    </>
   );
 }
 

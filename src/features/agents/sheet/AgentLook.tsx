@@ -3,30 +3,26 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Face } from '@lacrax/components/who/Face';
 import { Input } from '@lacrax/components/ui/Input';
-import type { Ai } from '@lacrax/lib/api';
+import type { Ai, NewAgent } from '@lacrax/lib/api';
 import styles from './AgentLook.module.css';
 
 const LONGEST = 40;
 
-export interface Look {
-  name: string;
-  job: string;
-  face: string;
-}
+export type Look = Pick<NewAgent, 'name' | 'job' | 'face'>;
 export type OnLook = (change: Partial<Look>) => Promise<unknown> | void;
 
 // Its face, its name and what it does: they are of the person, who changes them right here.
 export function AgentLook({
   ai,
   look,
-  isNamed,
+  isNameNeeded,
   onFace,
   onLook,
 }: {
   ai: Ai;
   look: Look;
-  // It has a name already, and is not left without one.
-  isNamed: boolean;
+  // Once it was asked for, it is not left without a name.
+  isNameNeeded: boolean;
   // To choose another face.
   onFace: () => void;
   onLook: OnLook;
@@ -52,7 +48,7 @@ export function AgentLook({
           label={t`Name`}
           placeholder={t`Name: its AI gives it one`}
           value={look.name}
-          isNeeded={isNamed}
+          isNeeded={isNameNeeded}
           onSave={(name) => onLook({ name })}
         />
         <Field

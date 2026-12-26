@@ -52,15 +52,9 @@ export function AgentPanel({
     label: t`Not with ${ai}`,
     note: t`${ai} does not run it. It is back when ${name} works with ${whole}.`,
   };
-  // One panel for the three: with another one each time, the focus would jump to it.
-  const [title, onBack] = piece
-    ? [piece.name || general, () => go('files')]
-    : at === 'sheet'
-      ? [t`How it is`]
-      : [t`Its files`, () => go('sheet')];
-  return (
-    <Aside title={title} onBack={onBack} onClose={onClose}>
-      {piece ? (
+  if (piece)
+    return (
+      <Aside title={piece.name || general} onBack={() => go('files')} onClose={onClose}>
         <PieceText
           piece={piece}
           general={general}
@@ -69,19 +63,25 @@ export function AgentPanel({
           onEdit={onEdit}
           onTurn={onTurn}
         />
-      ) : at !== 'sheet' ? (
-        <>
-          <div className={styles.files}>
-            <PieceList
-              pieces={pieces}
-              general={general}
-              idle={idle}
-              onChoose={(i) => go(pieces[i]!)}
-            />
-          </div>
-          <GuideMenu pieces={pieces} />
-        </>
-      ) : page ? (
+      </Aside>
+    );
+  if (at !== 'sheet')
+    return (
+      <Aside title={t`Its files`} onBack={() => go('sheet')} onClose={onClose}>
+        <div className={styles.files}>
+          <PieceList
+            pieces={pieces}
+            general={general}
+            idle={idle}
+            onChoose={(i) => go(pieces[i]!)}
+          />
+        </div>
+        <GuideMenu pieces={pieces} />
+      </Aside>
+    );
+  return (
+    <Aside title={t`How it is`} onClose={onClose}>
+      {page ? (
         <HowItIs
           agent={agent}
           page={page}

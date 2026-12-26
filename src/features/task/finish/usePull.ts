@@ -44,10 +44,11 @@ export function usePull(task: Task, onClose: () => void) {
   };
   return {
     check,
+    isOpen,
     problem: refused ?? error,
     title,
     text,
-    write: (change: typeof draft) => write({ ...draft, ...change }),
+    change: (words: typeof draft) => write({ ...draft, ...words }),
     busy,
     canPublish,
     publish,

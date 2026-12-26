@@ -20,9 +20,8 @@ export function PullDialog({ task, onClose }: { task: Task; onClose: () => void 
   const app = useApp();
   const t = useT();
   const pull = usePull(task, onClose);
-  const { check, problem, title, text, write, busy, close } = pull;
+  const { check, isOpen, problem, title, text, change, busy, close } = pull;
   const about = useId();
-  const isOpen = !!check?.target.url;
   const isUnconnected =
     problem?.reason === 'github_missing' || problem?.reason === 'github_signed_out';
   // Once it goes up nothing takes it back: closing is not cancelling.
@@ -76,11 +75,15 @@ export function PullDialog({ task, onClose }: { task: Task; onClose: () => void 
                   autoFocus
                   maxLength={256}
                   value={title}
-                  onChange={(e) => write({ title: e.target.value })}
+                  onChange={(e) => change({ title: e.target.value })}
                 />
               </FormField>
               <FormField label={t`Text, from what the agent said at the end`}>
-                <TextArea rows={8} value={text} onChange={(e) => write({ text: e.target.value })} />
+                <TextArea
+                  rows={8}
+                  value={text}
+                  onChange={(e) => change({ text: e.target.value })}
+                />
               </FormField>
             </>
           )}

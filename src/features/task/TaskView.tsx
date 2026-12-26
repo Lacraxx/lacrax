@@ -4,7 +4,7 @@ import { type TabName, useApp } from '@lacrax/state/context';
 import { panelOf, Tabs } from '@lacrax/components/ui/Tabs';
 import type { Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
-import { isBlocked, isChat } from '@lacrax/utils/tasks';
+import { isBlocked, isChat, isFinished } from '@lacrax/utils/tasks';
 import { Changes } from '@lacrax/features/task/code/Changes';
 import { Conversation } from '@lacrax/features/task/conversation/Conversation';
 import { Decision } from '@lacrax/features/task/decide/Decision';
@@ -40,7 +40,7 @@ export function TaskView({ task }: { task: Task }) {
   };
   const openChanges = (path?: string) => goTo('changes', path);
   // In another part of it, what it waits for is out of sight.
-  const isAway = !inChat && tab !== 'conversation' && (isBlocked(task) || task.status === 'review');
+  const isAway = !inChat && tab !== 'conversation' && (isBlocked(task) || isFinished(task));
 
   return (
     <main className={classes(styles.task, 'arrives')}>

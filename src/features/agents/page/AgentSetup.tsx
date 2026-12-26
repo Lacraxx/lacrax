@@ -31,7 +31,6 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
   const last = data?.talk.at(-1);
   const builder = useBuilder(last?.by);
   const name = agentName(t, { ...agent, name: data?.name ?? agent.name });
-  const problem = agent.builder ? null : data?.problem;
   const waits = !agent.builder && (!!data?.suggestion || !!data?.is_changed);
   const isUnanswered = !!last && !last.answer && !last.made.length;
   const again = () => api.askAgentAgain(id, builder.asked(nothingAsked(agent)));
@@ -77,8 +76,7 @@ export function AgentSetup({ agent, onBack }: { agent: Agent; onBack: () => void
                   key={`${data.suggestion?.id} ${data.seen}`}
                   agent={agent}
                   page={data}
-                  problem={problem}
-                  onAgain={problem && isUnanswered ? again : undefined}
+                  onAgain={data.problem && isUnanswered ? again : undefined}
                   onCreated={onBack}
                 />
               )

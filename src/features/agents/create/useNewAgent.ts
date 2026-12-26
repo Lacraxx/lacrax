@@ -3,6 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { nothingAsked, useBuilder } from '@lacrax/features/agents/Builder';
+import type { Look } from '@lacrax/features/agents/sheet/AgentLook';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { api, type NewAgent, type Prompt } from '@lacrax/lib/api';
 import { canWork } from '@lacrax/utils/ais';
@@ -57,7 +58,10 @@ export function useNewAgent() {
     prompt,
     own,
     how,
-    change: (part: Partial<typeof draft>) => write({ ...draft, ...part }),
+    ask: (prompt: Prompt) => write({ ...draft, prompt }),
+    dress: (look: Partial<Look>) => write({ ...draft, own: { ...own, ...look } }),
+    workWith: ({ ai, model, effort, permissions }: Prompt) =>
+      write({ ...draft, works: { ai, model, effort, permissions } }),
     chooseBuilder: builder.choose,
     busy,
     error,
