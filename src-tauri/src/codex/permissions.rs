@@ -14,7 +14,7 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).unwrap_or_default()
 }
 
-/// `asked` is what `bridge.rs` leaves on disk: the request and, for an edit, what it changes.
+/// `asked` is what `bridge/` leaves on disk: the request and, for an edit, what it changes.
 pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
     let p = &asked["params"];
     let t = |v: &Value| v.as_str().unwrap_or_default().to_owned();

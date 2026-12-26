@@ -1,4 +1,4 @@
-//! What the events of a turn of Codex mean. The ones named `lacrax/` are written by `bridge.rs`.
+//! What the events of a turn of Codex mean. The ones named `lacrax/` are written by `bridge/`.
 
 use super::{account::read_limits, reads};
 use crate::{
