@@ -463,3 +463,35 @@ fn said(why: &str) -> Option<String> {
         None => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_left_by_another_version_is_read_the_same() {
+        let run = Run::new("run");
+        let reads = [PathBuf::from("given")];
+        let launch = Launch {
+            run: &run,
+            folder: Path::new("copy"),
+            session: "a-session",
+            is_new: false,
+            model: "gpt",
+            effort: "low",
+            permissions: "plan",
+            seconds: 60,
+            rules: "Rules",
+            plugin: Some(Path::new("crew")),
+            reads: &reads,
+            only_answers: false,
+        };
+        let left = json!({"codex": "codex.exe", "folder": "copy", "session": "a-session",
+            "model": "gpt", "effort": "low", "permissions": "plan", "seconds": 60, "rules": "Rules",
+            "plugin": "crew", "reads": ["given"], "only_answers": false});
+        assert_eq!(json!(Job::of(Path::new("codex.exe"), &launch)), left);
+        // One that begins has no conversation to go back to, whatever name it was given.
+        let begins = Launch { is_new: true, ..launch };
+        assert_eq!(json!(Job::of(Path::new("codex.exe"), &begins))["session"], "");
+    }
+}

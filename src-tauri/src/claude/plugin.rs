@@ -668,4 +668,28 @@ mod tests {
         let plain = Files::from([(INSTRUCTIONS.into(), "x".into())]);
         assert_eq!(acts_alone(&plain), "");
     }
+
+    #[test]
+    fn what_was_approved_and_turned_off_before_an_update_still_is() {
+        // Both texts are in the history: with one letter changed, neither would be found.
+        let hooks = r#"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "npx cspell"}]}],
+            "PreToolUse": [{"matcher": "Bash|Edit", "hooks": [{"type": "command", "command": "node", "args": ["a.mjs", "--all"]}]}]}}"#;
+        let files = Files::from(
+            [
+                (INSTRUCTIONS, "One idea per text."),
+                ("skills/post/SKILL.md", SKILL),
+                (SERVERS, r#"{"mcpServers": {}}"#),
+                (HOOKS, r#"{"hooks": {}}"#),
+                ("hooks/b.mjs", "a\n\t\"ñ\""),
+                ("scripts/a.mjs", "x"),
+            ]
+            .map(|(path, text)| (path.into(), text.into())),
+        );
+        let approved = r#"{".mcp.json":"{\"mcpServers\": {}}","hooks/b.mjs":"a\n\t\"ñ\"","hooks/hooks.json":"{\"hooks\": {}}","scripts/a.mjs":"x"}"#;
+        assert_eq!(acts_alone(&files), approved);
+        let known: Vec<_> =
+            pieces(&agent(&[(HOOKS, hooks)]), &[]).into_iter().map(|p| p.hook).collect();
+        let off = ["PreToolUse Bash|Edit node a.mjs --all", "Stop  npx cspell"];
+        assert_eq!(known.iter().filter(|hook| !hook.is_empty()).collect::<Vec<_>>(), off);
+    }
 }
