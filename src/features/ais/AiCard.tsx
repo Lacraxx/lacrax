@@ -15,6 +15,14 @@ import { aiState, planName } from '@lacrax/utils/usage';
 import { LimitMeter } from './LimitMeter';
 import styles from './AiCard.module.css';
 
+// What it still needs to take tasks. One that was never here is not a failure: it can be added.
+type Lack = 'install' | 'program' | 'session';
+
+function lackOf({ program, account }: AiInfo): Lack | undefined {
+  if (program?.error) return program.error.reason === 'codex_missing' ? 'install' : 'program';
+  return account && !account.signed_in ? 'session' : undefined;
+}
+
 // One account: whose it is, how much of it is used and what it takes to connect it.
 export function AiCard({ ai }: { ai: AiInfo }) {
   const app = useApp();
@@ -26,16 +34,14 @@ export function AiCard({ ai }: { ai: AiInfo }) {
     { claude: 'Anthropic', codex: 'OpenAI' }[id],
     programNames[id],
   ];
-  const missing = program?.error;
-  const signedOut = !missing && account && !account.signed_in;
-  // One that was never here is not a failure: it can be added.
-  const isNew = missing?.reason === 'codex_missing';
-  const problem = missing ?? ai.error;
-  const note = isNew
-    ? t`Not connected`
-    : signedOut
-      ? t`Without a session`
-      : account?.email || (account ? t`It pays by use, with a key.` : programName);
+  const lack = lackOf(ai);
+  const problem = program?.error ?? ai.error;
+  const note =
+    lack === 'install'
+      ? t`Not connected`
+      : lack === 'session'
+        ? t`Without a session`
+        : account?.email || (account ? t`It pays by use, with a key.` : programName);
   return (
     <article className={styles.card} aria-label={name}>
       <header>
@@ -44,9 +50,7 @@ export function AiCard({ ai }: { ai: AiInfo }) {
           <h3>{name}</h3>
           <p className="muted truncate selectable">{note}</p>
         </div>
-        {account?.plan && !signedOut && !missing && (
-          <span className={styles.plan}>{planName(t, account.plan)}</span>
-        )}
+        {account?.plan && !lack && <span className={styles.plan}>{planName(t, account.plan)}</span>}
       </header>
       <div className={styles.body}>
         {!account && !problem && (
@@ -55,10 +59,8 @@ export function AiCard({ ai }: { ai: AiInfo }) {
             <Bone width="100%" height={5} />
           </Skeleton>
         )}
-        {!missing &&
-          !signedOut &&
-          ai.limits.map((x) => <LimitMeter key={x.kind + x.scope} limit={x} />)}
-        {isNew ? (
+        {!lack && ai.limits.map((x) => <LimitMeter key={x.kind + x.scope} limit={x} />)}
+        {lack === 'install' ? (
           <p>{t`Install ${programName} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
         ) : (
           problem && (
@@ -67,36 +69,43 @@ export function AiCard({ ai }: { ai: AiInfo }) {
             </p>
           )
         )}
-        {signedOut && (
+        {lack === 'session' && (
           <p>{t`You sign in with ${programName}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
         )}
-        {(missing || signedOut) && (
-          <div className={styles.actions}>
-            {isNew && (
-              <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
-                {t`How to install ${programName}`}
-              </Button>
-            )}
-            {signedOut ? (
-              <Button variant="primary" onClick={() => void app.run(() => api.signIn(id))}>
-                {t`Sign in`}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant={isNew ? undefined : 'primary'}
-                  onClick={() => app.openDialog('settings')}
-                >
-                  {t`Open settings`}
-                </Button>
-                <Button onClick={ai.find}>{t`Look for it again`}</Button>
-              </>
-            )}
-          </div>
-        )}
+        {lack && <Connect ai={ai} lack={lack} />}
       </div>
-      {!missing && <Foot ai={ai} />}
+      {!program?.error && <Foot ai={ai} />}
     </article>
+  );
+}
+
+function Connect({ ai: { id, find }, lack }: { ai: AiInfo; lack: Lack }) {
+  const app = useApp();
+  const t = useT();
+  const programName = programNames[id];
+  if (lack === 'session')
+    return (
+      <div className={styles.actions}>
+        <Button variant="primary" onClick={() => void app.run(() => api.signIn(id))}>
+          {t`Sign in`}
+        </Button>
+      </div>
+    );
+  return (
+    <div className={styles.actions}>
+      {lack === 'install' && (
+        <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
+          {t`How to install ${programName}`}
+        </Button>
+      )}
+      <Button
+        variant={lack === 'install' ? undefined : 'primary'}
+        onClick={() => app.openDialog('settings')}
+      >
+        {t`Open settings`}
+      </Button>
+      <Button onClick={find}>{t`Look for it again`}</Button>
+    </div>
   );
 }
 
