@@ -2,12 +2,9 @@
 
 use crate::{
     ai::Run,
-    common::{Reason, Res},
+    common::{Reason, Res, unreadable},
     db::{AgentTurn, Attached},
-    engine::{
-        ImageAttachment,
-        attached::{self, unreadable},
-    },
+    engine::{ImageAttachment, attached},
 };
 use std::{fs, path::Path};
 

@@ -1,6 +1,7 @@
 //! What every part uses: how a failure is told, the log, the clock and the programs of others.
 
 mod files;
+mod json;
 mod log;
 mod problem;
 mod program;
@@ -12,7 +13,8 @@ mod testing;
 #[cfg(unix)]
 mod unix;
 
-pub(crate) use files::write_whole;
+pub(crate) use files::{unreadable, write_whole};
+pub(crate) use json::{as_list, as_text};
 pub(crate) use log::Log;
 pub use problem::{Problem, Reason};
 pub(crate) use program::{Program, drop_variables, find, no_window};

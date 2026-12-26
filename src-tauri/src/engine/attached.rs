@@ -3,7 +3,7 @@
 use super::{Engine, ImageAttachment};
 use crate::{
     ai::Ai,
-    common::{Reason, Res},
+    common::{Reason, Res, unreadable},
     db::{Attached, Turn},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -27,10 +27,6 @@ const MOST_OF_A_FILE: u64 = 100 * 1024 * 1024;
 pub struct Looked {
     pub images: Vec<ImageAttachment>,
     pub attached: Vec<Attached>,
-}
-
-pub(super) fn unreadable(path: &Path) -> impl Fn(io::Error) -> crate::common::Problem {
-    move |e| Reason::FileUnreadable.with(format!("{}: {e}", path.display()))
 }
 
 fn mime_of(path: &Path) -> Option<&'static str> {

@@ -1,7 +1,8 @@
 //! What fits in an agent, and what is refused in it.
 
 use super::{
-    Files, HOOKS, INSTRUCTIONS, LONGEST, MANIFEST, MOST_FILES, SERVERS, invalid, is_unsafe,
+    Files, HOOKS, INSTRUCTIONS, LONGEST, MANIFEST, MOST_FILES, SERVERS, invalid, is_of_its_hooks,
+    is_unsafe,
 };
 use crate::{claude::pieces::split_header, common::Res};
 use serde_json::Value;
@@ -95,9 +96,8 @@ pub fn check(files: &Files) -> Res<()> {
         if path.starts_with("agents/") {
             check_header(path, text, &OF_A_HELPER)?;
         }
-        let is_run = path.starts_with("hooks/") || path.starts_with("scripts/");
         let allows = ALLOWS.iter().any(|word| text.contains(word));
-        if is_run && (allows || runs_what_can_change(text)) {
+        if is_of_its_hooks(path) && (allows || runs_what_can_change(text)) {
             return Err(is_unsafe(path));
         }
     }

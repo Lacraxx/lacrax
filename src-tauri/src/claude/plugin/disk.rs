@@ -5,7 +5,7 @@ use super::{
     check::{check_manifest, has_a_place},
     invalid, name_of,
 };
-use crate::common::{Reason, Res};
+use crate::common::{Reason, Res, as_text, unreadable};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -20,12 +20,11 @@ pub fn load(folder: &Path) -> Res<Files> {
 }
 
 fn walk(folder: &Path, above: &str, files: &mut Files) -> Res<()> {
-    let unreadable =
-        |e: std::io::Error| Reason::FileUnreadable.with(format!("{}: {e}", folder.display()));
-    for entry in fs::read_dir(folder).map_err(unreadable)? {
-        let entry = entry.map_err(unreadable)?;
+    let unreadable = unreadable(folder);
+    for entry in fs::read_dir(folder).map_err(&unreadable)? {
+        let entry = entry.map_err(&unreadable)?;
         let (kind, name) = (
-            entry.file_type().map_err(unreadable)?,
+            entry.file_type().map_err(&unreadable)?,
             entry.file_name().to_string_lossy().into_owned(),
         );
         let path = format!("{above}{name}");
@@ -47,11 +46,11 @@ fn walk(folder: &Path, above: &str, files: &mut Files) -> Res<()> {
             continue;
         }
         // Before it is read: the person can choose any folder, with anything in it.
-        let is_long = entry.metadata().map_err(unreadable)?.len() > LONGEST as u64;
+        let is_long = entry.metadata().map_err(&unreadable)?.len() > LONGEST as u64;
         if is_long || (path != MANIFEST && !has_a_place(&path)) {
             return Err(invalid(&path));
         }
-        let bytes = fs::read(entry.path()).map_err(unreadable)?;
+        let bytes = fs::read(entry.path()).map_err(&unreadable)?;
         let text = String::from_utf8(bytes).map_err(|_| invalid(&path))?.replace("\r\n", "\n");
         if path == MANIFEST {
             check_manifest(&text)?;
@@ -64,9 +63,9 @@ fn walk(folder: &Path, above: &str, files: &mut Files) -> Res<()> {
 
 /// What a plugin says of itself: its name, and what it is for.
 pub fn manifest(folder: &Path) -> (String, String) {
-    let text = fs::read_to_string(folder.join(MANIFEST)).unwrap_or_default();
-    let v: Value = serde_json::from_str(&text).unwrap_or_default();
-    let of = |key: &str| v[key].as_str().unwrap_or_default().trim().to_owned();
+    let said = fs::read_to_string(folder.join(MANIFEST)).unwrap_or_default();
+    let v: Value = serde_json::from_str(&said).unwrap_or_default();
+    let of = |key: &str| as_text(&v[key]).trim().to_owned();
     let shown = of("displayName");
     (if shown.is_empty() { of("name") } else { shown }, of("description"))
 }
@@ -103,7 +102,7 @@ pub fn save(folder: &Path, files: &Files, name: &str, about: &str) -> Res<()> {
         fs::write(&file, text).map_err(failed)?;
         // Its hooks open them, and out of Windows a file that is only written cannot be run.
         #[cfg(unix)]
-        if path.starts_with("hooks/") || path.starts_with("scripts/") {
+        if super::is_of_its_hooks(path) {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).map_err(failed)?;
         }

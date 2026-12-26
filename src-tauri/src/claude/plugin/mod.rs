@@ -7,7 +7,10 @@ mod shown;
 mod tests;
 
 use crate::common::{Problem, Reason};
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 pub use check::check;
 pub use disk::{load, manifest, recover, save};
@@ -30,6 +33,16 @@ fn invalid(path: &str) -> Problem {
 
 fn is_unsafe(path: &str) -> Problem {
     Reason::AgentUnsafe.with(path)
+}
+
+/// The list of its hooks, and the programs that they open.
+fn is_of_its_hooks(path: &str) -> bool {
+    path.starts_with("hooks/") || path.starts_with("scripts/")
+}
+
+/// Where its skills are, if it has any.
+pub(crate) fn skills(folder: &Path) -> Option<PathBuf> {
+    Some(folder.join("skills")).filter(|skills| skills.exists())
 }
 
 /// How Claude Code calls it: its skills go behind this name.
