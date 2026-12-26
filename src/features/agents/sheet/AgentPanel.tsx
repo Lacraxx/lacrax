@@ -11,7 +11,8 @@ import { agentName } from '@lacrax/utils/agents';
 import { aiNames } from '@lacrax/utils/ais';
 import { isLeftOut } from '@lacrax/utils/pieces';
 import { AgentOptions } from './AgentOptions';
-import { AgentSheet, type Look } from './AgentSheet';
+import type { Look } from './AgentLook';
+import { AgentSheet } from './AgentSheet';
 import { GuideMenu } from './GuideMenu';
 import styles from './AgentPanel.module.css';
 
