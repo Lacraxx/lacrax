@@ -2,7 +2,7 @@ import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { EffortChoice } from '@lacrax/components/write/EffortChoice';
-import { aiNames, canWork } from '@lacrax/utils/ais';
+import { aiNames, aiOf, offeredAis } from '@lacrax/utils/ais';
 import { effortFor, effortsOf, modelsOf } from '@lacrax/utils/models';
 import styles from './ModelSettings.module.css';
 
@@ -10,8 +10,8 @@ export function ModelSettings() {
   const app = useApp();
   const t = useT();
   const { model, effort } = app.settings;
-  const own = app.ais.find((ai) => ai.id === app.settings.ai) ?? app.ais[0]!;
-  const offered = app.ais.filter((ai) => ai === own || canWork(ai));
+  const own = aiOf(app.ais, app.settings.ai);
+  const offered = offeredAis(app.ais, own);
   return (
     <>
       <fieldset className={styles.models}>
