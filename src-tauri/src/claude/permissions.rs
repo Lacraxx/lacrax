@@ -1,9 +1,12 @@
 //! The hook: Claude Code runs it for each permission, and does what it writes.
 
-use crate::ai::{
-    Run, diff_lines,
-    permissions::{Answer, PermissionRequest, RequestKind, ask},
-    relative_path,
+use crate::{
+    ai::{
+        Run, diff_lines,
+        permissions::{Answer, PermissionRequest, RequestKind, ask},
+        relative_path,
+    },
+    common::as_text,
 };
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, time::Duration};
@@ -36,7 +39,7 @@ fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
 /// What it asks for, from what Claude Code gave to the hook.
 pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
     let (tool, e) = (asked["tool_name"].as_str().unwrap_or("tool"), &asked["tool_input"]);
-    let t = |k: &str| e[k].as_str().unwrap_or_default().to_owned();
+    let t = |k: &str| as_text(&e[k]).to_owned();
     let path = || relative_path(&worktree.to_string_lossy(), &t("file_path"));
     let (kind, code, detail) = match tool {
         "Bash" | "PowerShell" => (RequestKind::Command, t("command"), t("description")),

@@ -71,6 +71,14 @@ pub struct Attached {
     pub is_folder: bool,
 }
 
+impl Message {
+    /// An action that begins: how it goes is said later, by its id.
+    pub(crate) fn begins(id: &str, verb: Verb, text: String) -> Self {
+        let (kind, verb) = (MessageKind::Action, Some(verb));
+        Self { kind, text, verb, id: id.into(), live: true, ..Default::default() }
+    }
+}
+
 /// What an agent is on, in one line.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]

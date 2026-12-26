@@ -2,9 +2,9 @@
 
 use super::{job::Job, write};
 use crate::{
-    ai::{Run, images_of},
-    codex::server::Server,
-    common::{Reason, Res},
+    ai::Run,
+    codex::server::{Server, guarded, words},
+    common::{Reason, Res, as_list},
 };
 use serde_json::{Map, Value, json};
 
@@ -24,23 +24,15 @@ pub(super) fn open_thread(
     job: &Job,
     servers: &Map<String, Value>,
 ) -> Res<Value> {
-    let asking = if job.only_answers { "" } else { ASKING };
+    let asks = if job.only_answers { "" } else { ASKING };
     let plan = if job.permissions == "plan" { ONLY_PLAN } else { "" };
     // What is of its agent goes last: it is told that the rest goes before what it says.
     let (general, own) = match job.rules.split_once("\n\n") {
         Some((general, own)) => (general, format!("\n\n{own}")),
         None => (job.rules.as_str(), String::new()),
     };
-    let mut how = json!({
-        "cwd": job.folder,
-        "approvalPolicy": "untrusted",
-        "approvalsReviewer": "user",
-        // Another one trusts the person's repository for good, and leaves edits without an end.
-        "sandbox": "read-only",
-        "developerInstructions": format!("{general}{asking}{plan}{own}"),
-        // What the plugins and the apps bring does not always ask, and has no way to be told to.
-        "config": {"features": {"plugins": false, "apps": false}, "mcp_servers": servers},
-    });
+    let rules = format!("{general}{asks}{plan}{own}");
+    let mut how = guarded(&job.folder, &rules, &json!(servers));
     if !job.model.is_empty() {
         how["model"] = json!(job.model);
     }
@@ -62,9 +54,8 @@ pub(super) fn open_thread(
 }
 
 pub(super) fn input(run: &Run, text: &str) -> Vec<Value> {
-    let text = json!({"type": "text", "text": text, "text_elements": []});
-    let images = images_of(run).into_iter().map(|path| json!({"type": "localImage", "path": path}));
-    std::iter::once(text).chain(images).collect()
+    let images = run.images().into_iter().map(|path| json!({"type": "localImage", "path": path}));
+    std::iter::once(words(text)).chain(images).collect()
 }
 
 /// The name that Codex gives to it.
@@ -96,6 +87,6 @@ fn normal_effort(server: &mut Server, job: &Job) -> Value {
         return Value::Null;
     }
     let all = server.ask("model/list", json!({"includeHidden": true})).unwrap_or_default();
-    let known = all["data"].as_array().into_iter().flatten().find(|m| m["model"] == *job.model);
+    let known = as_list(&all["data"]).find(|m| m["model"] == *job.model);
     known.map_or(Value::Null, |m| m["defaultReasoningEffort"].clone())
 }

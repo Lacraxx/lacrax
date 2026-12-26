@@ -1,19 +1,21 @@
-//! What Lacrax leaves on disk for the program that stays with a turn.
+//! Opens the program that stays with a turn, and leaves on disk what it needs to know.
 
 use crate::{
-    ai::{Launch, Run},
-    common::write_whole,
+    ai::{self, Launch, Run},
+    claude::plugin,
+    common::{Reason, Res, no_window, write_whole},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
-    io,
+    fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 /// What a turn needs, left on disk for the program that stays with it.
 #[derive(Serialize, Deserialize)]
-pub(crate) struct Job {
+pub(super) struct Job {
     pub(super) codex: PathBuf,
     pub(super) folder: PathBuf,
     /// Empty when the conversation starts here.
@@ -31,7 +33,7 @@ pub(crate) struct Job {
 }
 
 impl Job {
-    pub(crate) fn of(codex: &Path, l: &Launch) -> Self {
+    fn of(codex: &Path, l: &Launch) -> Self {
         Self {
             codex: codex.into(),
             folder: l.folder.into(),
@@ -48,13 +50,29 @@ impl Job {
     }
 
     pub(super) fn skills(&self) -> Option<PathBuf> {
-        self.plugin.as_ref().map(|plugin| plugin.join("skills")).filter(|skills| skills.exists())
+        self.plugin.as_deref().and_then(plugin::skills)
     }
 
-    pub(crate) fn leave(&self, run: &Run) -> io::Result<()> {
-        write_whole(&run.job(), json!(self).to_string().as_bytes())
-            .map_err(|e| io::Error::other(e.detail))
+    fn leave(&self, run: &Run) -> Res<()> {
+        let left = write_whole(&run.job(), json!(self).to_string().as_bytes());
+        left.map_err(|e| Reason::TaskNotPrepared.with(e.detail))
     }
+
+    pub(super) fn left_in(run: &Run) -> Res<Self> {
+        let left = fs::read(run.job()).map_err(|e| Reason::TaskNotPrepared.with(e))?;
+        serde_json::from_slice(&left).map_err(|e| Reason::TaskNotPrepared.with(e))
+    }
+}
+
+/// Codex leaves as soon as nobody listens to it: `helper`, a copy of Lacrax, stays with it.
+pub fn launch(codex: &Path, helper: &Path, l: &Launch) -> Res<(u32, u64)> {
+    let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
+    fs::create_dir_all(l.run.permissions()).map_err(failed)?;
+    Job::of(codex, l).leave(l.run)?;
+    let mut c = Command::new(helper);
+    no_window(&mut c).arg("codex").arg(l.run.folder()).current_dir(l.folder);
+    ai::write_to_files(&mut c, l.run).map_err(failed)?;
+    ai::open(&mut c).map_err(failed)
 }
 
 #[cfg(test)]

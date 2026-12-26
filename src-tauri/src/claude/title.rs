@@ -8,7 +8,7 @@ use std::path::Path;
 /// In the language it is written in. Nothing while there is no subject yet, as in a greeting.
 pub fn title(claude: &Path, folder: &Path, said: &str) -> Res<Option<String>> {
     // With its smallest model, and nothing to act with.
-    let mut control = Control::open(claude, folder, &["--model", "haiku", "--tools", ""])?;
+    let control = Control::open(claude, folder, &["--model", "haiku", "--tools", ""])?;
     control.say(&json!({"type": "control_request", "request_id": "open",
         "request": {"subtype": "initialize"}}));
     control.say(&json!({"type": "control_request", "request_id": "title",

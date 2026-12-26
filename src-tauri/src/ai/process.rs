@@ -6,7 +6,7 @@ use crate::common::no_window;
 #[cfg(unix)]
 use crate::common::{own_session, see_off};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{File, OpenOptions},
     io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -40,14 +40,6 @@ pub fn write_to_files(c: &mut Command, run: &Run) -> io::Result<()> {
         .stdout(Stdio::from(append_to(run.events())?))
         .stderr(Stdio::from(append_to(run.errors())?));
     Ok(())
-}
-
-/// The images of a turn: 1.png, 2.png and 10.png, as the person put them.
-pub fn images_of(run: &Run) -> Vec<PathBuf> {
-    let all = fs::read_dir(run.attachments()).into_iter().flatten().flatten();
-    let mut images: Vec<_> = all.map(|e| e.path()).collect();
-    images.sort_by_key(|p| p.file_stem().and_then(|n| n.to_str()?.parse::<u32>().ok()));
-    images
 }
 
 /// Its pid and start time.

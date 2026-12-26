@@ -8,14 +8,15 @@ mod start;
 use super::{server::Server, servers};
 use crate::{
     ai::Run,
-    common::{Problem, Reason, Res},
+    common::{Problem, Reason, Res, as_text},
 };
-pub(super) use job::Job;
+use job::Job;
+pub use job::launch;
 use midway::Midway;
 use requests::Turn;
 use serde_json::{Map, Value, json};
 use start::{input, open_thread, start_turn};
-use std::{collections::HashMap, fs, io, process::Stdio, sync::Arc};
+use std::{io, process::Stdio};
 
 /// What the window reads of a turn. The rest is noise, and there is a lot of it.
 const SHOWN: [&str; 7] = [
@@ -43,10 +44,8 @@ pub fn run(run: Option<&String>) {
 }
 
 fn serve(run: &Run) -> Res<()> {
-    let broken = |e: &dyn std::fmt::Display| Reason::TaskNotPrepared.with(e);
-    let job = fs::read(run.job()).map_err(|e| broken(&e))?;
-    let job: Job = serde_json::from_slice(&job).map_err(|e| broken(&e))?;
-    let text = io::read_to_string(io::stdin()).map_err(|e| broken(&e))?;
+    let job = Job::left_in(run)?;
+    let words = io::read_to_string(io::stdin()).map_err(|e| Reason::TaskNotPrepared.with(e))?;
     let mut server = Server::open(&job.codex, &job.folder, Stdio::inherit())?;
     let mut servers = servers::of_the_person(&mut server, &job.folder)?;
     if let Some(plugin) = &job.plugin {
@@ -58,27 +57,32 @@ fn serve(run: &Run) -> Res<()> {
         server.ask("skills/extraRoots/set", json!({"extraRoots": [skills]}))?;
     }
     let thread = open_thread(&mut server, &job, &servers)?;
-    let id = start_turn(&mut server, &job, &thread, input(run, &text))?;
-    let midway = Midway::default();
+    let id = start_turn(&mut server, &job, &thread, input(run, &words))?;
+    let midway = Midway::new(run);
     if !job.only_answers {
-        midway.listen(run, &server.input, &thread, &id);
+        midway.listen(server.input(), &thread, &id);
     }
     // Now, before anything of this turn could have touched them.
     let given = skills.iter().chain(&job.reads).filter_map(|p| p.canonicalize().ok()).collect();
-    let mut turn = Turn {
-        run: run.clone(),
-        job: Arc::new(job),
-        given,
-        input: server.input.clone(),
-        changes: HashMap::new(),
-        gone: Arc::default(),
-        allowed: Arc::default(),
-    };
+    let turn = Turn::new(run, job, given, server.input());
+    let ended = follow(&mut server, turn, &midway, &thread, &servers);
+    midway.end();
+    ended
+}
+
+/// Until its turn ends. If it leaves before, who watches sees that nothing says how it went.
+fn follow(
+    server: &mut Server,
+    mut turn: Turn,
+    midway: &Midway,
+    thread: &Value,
+    servers: &Map<String, Value>,
+) -> Res<()> {
     while let Some(m) = server.next() {
-        let (method, p) = (m["method"].as_str().unwrap_or_default(), &m["params"]);
+        let (method, p) = (as_text(&m["method"]), &m["params"]);
         if !m["id"].is_null() {
             if method.is_empty() {
-                midway.on_answer(run, &m);
+                midway.on_answer(&m);
             } else {
                 turn.on_request(&m);
             }
@@ -86,20 +90,16 @@ fn serve(run: &Run) -> Res<()> {
         }
         turn.listen(method, p);
         // One that nobody told to ask first could act on its own.
-        if method == "mcpServer/startupStatus/updated" && !is_known(&servers, &p["name"]) {
-            midway.end(run);
-            return Err(Reason::CodexUnguarded.with(p["name"].as_str().unwrap_or_default()));
+        if method == "mcpServer/startupStatus/updated" && !is_known(servers, &p["name"]) {
+            return Err(Reason::CodexUnguarded.with(as_text(&p["name"])));
         }
         if SHOWN.contains(&method) {
             write(&m);
         }
-        if method == "turn/completed" && p["threadId"] == thread {
-            midway.end(run);
-            return Ok(());
+        if method == "turn/completed" && p["threadId"] == *thread {
+            break;
         }
     }
-    // It left before the end: who watches sees that nothing says how it went.
-    midway.end(run);
     Ok(())
 }
 

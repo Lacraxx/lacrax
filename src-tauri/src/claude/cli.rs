@@ -1,11 +1,12 @@
 //! Finds, launches and stops the `claude` installed on this machine.
 
+use super::plugin;
 use crate::{
     ai::{self, Launch, RULES, Run},
     common::{Program, Reason, Res, drop_variables, find, no_window},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     fs::{self, File},
     io,
@@ -23,8 +24,10 @@ const PROGRAM: Program = Program {
 const NAMES: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
 
 pub fn locate(chosen: &str) -> Res<PathBuf> {
-    let own = std::env::home_dir().map(|h| h.join(".local/bin"));
-    PROGRAM.locate(chosen, || find(NAMES, own))
+    PROGRAM.locate(chosen, || {
+        let own = std::env::home_dir().map(|h| h.join(".local/bin"));
+        find(NAMES, own)
+    })
 }
 
 pub fn command(claude: &Path) -> Command {
@@ -60,7 +63,7 @@ fn rules(tool: &str, folders: &[PathBuf]) -> Vec<String> {
 
 /// With no tools it cannot open them: they go inside of the message.
 fn with_images(run: &Run) -> io::Result<Option<File>> {
-    let images = ai::images_of(run);
+    let images = run.images();
     if images.is_empty() {
         return Ok(None);
     }
@@ -80,35 +83,37 @@ fn with_images(run: &Run) -> io::Result<Option<File>> {
     File::open(file).map(Some)
 }
 
-pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
+/// Its hooks, which are this same program, and what it reads without asking.
+fn settings(program: &Path, l: &Launch) -> Value {
+    if l.only_answers {
+        return json!({"disableAllHooks": true});
+    }
     let [program, run] = [program, l.run.folder()].map(|p| p.to_string_lossy().replace('\\', "/"));
     let hook = format!("\"{program}\" permission \"{run}\" {}", l.seconds);
     let told = format!("\"{program}\" told \"{run}\"");
-    let settings = l.run.settings();
-    let contents = if l.only_answers {
-        json!({"disableAllHooks": true})
-    } else {
-        let of = |tool: &str| rules(tool, l.reads);
-        json!({
-            "hooks": {
-                "PermissionRequest": [{"matcher": "*", "hooks": [
-                    // Leaves room for Lacrax to deny before Claude cuts the hook off.
-                    {"type": "command", "command": hook, "timeout": l.seconds + 60}
-                ]}],
-                "PostToolBatch": [{"hooks": [{"type": "command", "command": told, "timeout": 10}]}],
-            },
-            // What the person gave is only to be read, whatever their own settings allow.
-            "permissions": {"allow": of("Read"), "ask": of("Edit")},
-        })
-    };
+    let of = |tool: &str| rules(tool, l.reads);
+    json!({
+        "hooks": {
+            "PermissionRequest": [{"matcher": "*", "hooks": [
+                // Leaves room for Lacrax to deny before Claude cuts the hook off.
+                {"type": "command", "command": hook, "timeout": l.seconds + 60}
+            ]}],
+            "PostToolBatch": [{"hooks": [{"type": "command", "command": told, "timeout": 10}]}],
+        },
+        // What the person gave is only to be read, whatever their own settings allow.
+        "permissions": {"allow": of("Read"), "ask": of("Edit")},
+    })
+}
+
+pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
     fs::create_dir_all(l.run.permissions()).map_err(failed)?;
-    fs::write(&settings, contents.to_string()).map_err(failed)?;
+    fs::write(l.run.settings(), settings(program, l).to_string()).map_err(failed)?;
 
     let mut c = command(claude);
     c.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
         .args(["--permission-mode", l.permissions, "--settings"])
-        .arg(&settings);
+        .arg(l.run.settings());
     if l.rules == RULES {
         c.args(["--append-system-prompt", RULES]);
     } else {
@@ -123,10 +128,10 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     } else {
         c.args([if l.is_new { "--session-id" } else { "--resume" }, l.session]);
     }
-    if let Some(plugin) = l.plugin {
-        c.arg("--plugin-dir").arg(plugin);
+    if let Some(folder) = l.plugin {
+        c.arg("--plugin-dir").arg(folder);
         // Its skills open their documents. What acts by itself stays out of what it can touch.
-        let skills = Some(plugin.join("skills")).filter(|folder| folder.exists());
+        let skills = plugin::skills(folder);
         c.args(skills.iter().flat_map(|folder| ["--add-dir".as_ref(), folder.as_os_str()]));
     }
     if !l.model.is_empty() {

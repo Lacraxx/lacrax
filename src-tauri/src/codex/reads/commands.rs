@@ -23,6 +23,8 @@ pub(super) struct Reader {
     flags: &'static [(&'static str, Takes)],
     /// The first value without a flag, and the rest.
     values: Option<(Takes, Takes)>,
+    /// PowerShell takes a flag in any case, and `rg` and `git` do not: there, -C and -c differ.
+    is_exact: bool,
 }
 
 use Takes::{Name, Number, Path as Place, Revision, Text};
@@ -43,6 +45,7 @@ const SOURCES: &[Reader] = &[
             ("-encoding", Name),
         ],
         values: Some((Place, Place)),
+        is_exact: false,
     },
     Reader {
         names: &["get-childitem", "gci", "ls", "dir"],
@@ -56,6 +59,7 @@ const SOURCES: &[Reader] = &[
             ("-depth", Number),
         ],
         values: Some((Place, Place)),
+        is_exact: false,
     },
     Reader {
         names: &["select-string", "sls"],
@@ -67,19 +71,28 @@ const SOURCES: &[Reader] = &[
             ("-context", Number),
         ],
         values: Some((Text, Place)),
+        is_exact: false,
     },
     Reader {
         names: &["test-path"],
         switches: &[],
         flags: &[("-path", Place), ("-literalpath", Place), ("-pathtype", Name)],
         values: Some((Place, Place)),
+        is_exact: false,
     },
-    Reader { names: &["get-location", "pwd"], switches: &[], flags: &[], values: None },
+    Reader {
+        names: &["get-location", "pwd"],
+        switches: &[],
+        flags: &[],
+        values: None,
+        is_exact: false,
+    },
     Reader {
         names: &["write-output", "echo"],
         switches: &[],
         flags: &[],
         values: Some((Text, Text)),
+        is_exact: false,
     },
     Reader {
         names: &["rg"],
@@ -116,6 +129,7 @@ const SOURCES: &[Reader] = &[
             ("--type", Name),
         ],
         values: Some((Text, Place)),
+        is_exact: true,
     },
 ];
 
@@ -131,6 +145,7 @@ const RG_FILES: Reader = Reader {
         ("--max-depth", Number),
     ],
     values: Some((Place, Place)),
+    is_exact: true,
 };
 
 /// Of git, only what looks. Given a place outside the copy, `git diff` would read it.
@@ -162,6 +177,7 @@ const GIT: Reader = Reader {
     ],
     flags: &[("-n", Number)],
     values: Some((Revision, Revision)),
+    is_exact: true,
 };
 
 /// Those that only get what another one read.
@@ -177,33 +193,35 @@ const FILTERS: &[Reader] = &[
             ("-expandproperty", Name),
         ],
         values: Some((Name, Name)),
+        is_exact: false,
     },
     Reader {
         names: &["sort-object", "sort"],
         switches: &["-descending", "-unique"],
         flags: &[("-property", Name)],
         values: Some((Name, Name)),
+        is_exact: false,
     },
     Reader {
         names: &["measure-object", "measure"],
         switches: &["-line", "-word", "-character"],
         flags: &[],
         values: None,
+        is_exact: false,
     },
     Reader {
         names: &["select-string", "sls"],
         switches: &["-simplematch", "-casesensitive", "-list", "-allmatches", "-notmatch"],
         flags: &[("-pattern", Text), ("-context", Number)],
         values: Some((Text, Name)),
+        is_exact: false,
     },
 ];
 
 impl Reader {
     /// Each value, with what it has to be. Nothing if there is something that it does not know.
     pub(super) fn asked<'a>(&self, words: &'a [Token]) -> Option<Vec<(Takes, &'a str)>> {
-        // PowerShell takes a flag in any case, and `rg` and `git` do not: there, -C and -c differ.
-        let exact = matches!(self.names, ["rg"] | ["status", ..]);
-        let same = |a: &str, b: &str| a == b || (!exact && a.eq_ignore_ascii_case(b));
+        let same = |a: &str, b: &str| a == b || (!self.is_exact && a.eq_ignore_ascii_case(b));
         // With the pattern behind its flag, what goes loose is a place from the first one.
         let is_pattern =
             |w: &Token| matches!(w, Token::Word { text, quoted: false } if same(text, "-pattern"));
@@ -211,7 +229,7 @@ impl Reader {
         let (mut all, mut words) = (Vec::new(), words.iter());
         while let Some(Token::Word { text, quoted }) = words.next() {
             // PowerShell takes a quoted "-x" as a value. For a program, it is one more flag.
-            if text.starts_with('-') && (exact || !quoted) {
+            if text.starts_with('-') && (self.is_exact || !quoted) {
                 if self.switches.iter().any(|s| same(text, s)) {
                     continue;
                 }

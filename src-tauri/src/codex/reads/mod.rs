@@ -16,10 +16,9 @@ pub(super) use places::{Reach, is_inside};
 /// True for a command line that does nothing but read files that the task has.
 pub(super) fn only_reads(line: &str, reach: &Reach, with_git: bool) -> bool {
     // A shell that the agent could have left in its copy is not the one of Windows.
-    let is_own =
-        |words: Vec<String>| words.first().is_none_or(|p| is_inside(reach.copy, reach.from, p));
+    let is_of_the_system = |shell: &String| !is_inside(reach.copy, reach.from, shell);
     script(line).is_some_and(|s| is_plain_read(&s, reach, with_git))
-        && !split(line).is_none_or(is_own)
+        && split(line).is_some_and(|words| words.first().is_some_and(is_of_the_system))
 }
 
 fn is_plain_read(script: &str, reach: &Reach, with_git: bool) -> bool {

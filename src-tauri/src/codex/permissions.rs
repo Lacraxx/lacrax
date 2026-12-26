@@ -1,9 +1,12 @@
 //! What a request of Codex asks for, in the words that the window shows.
 
 use super::reads;
-use crate::ai::{
-    permissions::{PermissionRequest, RequestKind},
-    relative_path,
+use crate::{
+    ai::{
+        permissions::{PermissionRequest, RequestKind},
+        relative_path,
+    },
+    common::{as_list, as_text},
 };
 use serde_json::Value;
 use std::path::Path;
@@ -14,27 +17,28 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).unwrap_or_default()
 }
 
+/// Only if it is nothing else: it can also write to a running one, or open the network.
+pub(super) fn plain_command(p: &Value) -> Option<&str> {
+    let is_plain = p["kind"].is_null() || p["kind"] == "command";
+    p["command"].as_str().filter(|_| is_plain && p["networkApprovalContext"].is_null())
+}
+
 /// `asked` is what `bridge/` leaves on disk: the request and, for an edit, what it changes.
 pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
     let p = &asked["params"];
-    let t = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let copy = worktree.to_string_lossy();
-    match asked["method"].as_str().unwrap_or_default() {
-        CHANGE => describe_changes(id, asked["changes"].as_array(), &copy),
+    match as_text(&asked["method"]) {
+        CHANGE => describe_changes(id, &asked["changes"], &copy),
         "mcpServer/elicitation/request" => {
-            let tool = format!("{} {}", t(&p["serverName"]), t(&p["_meta"]["tool_name"]));
+            let tool =
+                format!("{} {}", as_text(&p["serverName"]), as_text(&p["_meta"]["tool_name"]));
             PermissionRequest::new(id, RequestKind::Tool, pretty(&p["_meta"]["tool_params"]), tool)
         }
-        // Only if it is nothing else: it can also write to a running one, or open the network.
-        "item/commandExecution/requestApproval"
-            if p["command"].is_string()
-                && (p["kind"].is_null() || p["kind"] == "command")
-                && p["networkApprovalContext"].is_null() =>
-        {
-            let line = t(&p["command"]);
-            let code = reads::script(&line).unwrap_or(line);
-            let mut r = PermissionRequest::new(id, RequestKind::Command, code, t(&p["reason"]));
-            let from = relative_path(&copy, &t(&p["cwd"]));
+        "item/commandExecution/requestApproval" if let Some(line) = plain_command(p) => {
+            let code = reads::script(line).unwrap_or_else(|| line.into());
+            let why = as_text(&p["reason"]).to_owned();
+            let mut r = PermissionRequest::new(id, RequestKind::Command, code, why);
+            let from = relative_path(&copy, as_text(&p["cwd"]));
             if p["cwd"].is_string() && from != "." {
                 // Elsewhere the same words do something else: it is said, and not remembered.
                 (r.outside, r.command) = (from, None);
@@ -45,10 +49,10 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
     }
 }
 
-fn describe_changes(id: String, changes: Option<&Vec<Value>>, copy: &str) -> PermissionRequest {
+fn describe_changes(id: String, changes: &Value, copy: &str) -> PermissionRequest {
     let read = |c: &Value| {
-        let path = relative_path(copy, c["path"].as_str().unwrap_or_default());
-        let diff = c["diff"].as_str().unwrap_or_default();
+        let path = relative_path(copy, as_text(&c["path"]));
+        let diff = as_text(&c["diff"]);
         let marked =
             |sign: &str| -> Vec<String> { diff.lines().map(|l| format!("{sign} {l}")).collect() };
         let (kind, lines) = match c["kind"]["type"].as_str() {
@@ -62,7 +66,7 @@ fn describe_changes(id: String, changes: Option<&Vec<Value>>, copy: &str) -> Per
         };
         (kind, name, lines.join("\n"))
     };
-    let mut all: Vec<_> = changes.into_iter().flatten().map(read).collect();
+    let mut all: Vec<_> = as_list(changes).map(read).collect();
     if all.len() == 1 {
         let (kind, name, code) = all.remove(0);
         return PermissionRequest::new(id, kind, code, name);

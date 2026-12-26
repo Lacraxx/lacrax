@@ -1,12 +1,7 @@
-//! Finds the Codex installed on this machine, and leaves a turn of it running.
+//! Finds the Codex installed on this machine, and says how an agent uses its skills with it.
 
-use super::bridge::Job;
-use crate::{
-    ai::{self, Launch},
-    common::{Program, Reason, Res, drop_variables, find, no_window},
-};
+use crate::common::{Program, Reason, Res, drop_variables, find, no_window};
 use std::{
-    fs,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -21,12 +16,15 @@ const PROGRAM: Program = Program {
 const NAMES: &[&str] = if cfg!(windows) { &["codex.exe", "codex.cmd"] } else { &["codex"] };
 
 pub fn locate(chosen: &str) -> Res<PathBuf> {
-    let own = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs/OpenAI/Codex/bin"))
-    } else {
-        std::env::home_dir().map(|h| h.join(".local/bin"))
-    };
-    PROGRAM.locate(chosen, || find(NAMES, own).or_else(of_its_app))
+    PROGRAM.locate(chosen, || {
+        let own = if cfg!(windows) {
+            let data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+            data.map(|d| d.join("Programs/OpenAI/Codex/bin"))
+        } else {
+            std::env::home_dir().map(|h| h.join(".local/bin"))
+        };
+        find(NAMES, own).or_else(of_its_app)
+    })
 }
 
 /// The one inside the Codex app of the Microsoft Store, whose folder changes with each version.
@@ -88,15 +86,4 @@ pub fn about_skills(_plugin: &str, own: &[&str], place: &str) -> String {
          below without saying where, is in the folder of that skill and not in the project.",
         files.join(", ")
     )
-}
-
-/// Codex leaves as soon as nobody listens to it: `helper`, a copy of Lacrax, stays with it.
-pub fn launch(codex: &Path, helper: &Path, l: &Launch) -> Res<(u32, u64)> {
-    let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
-    fs::create_dir_all(l.run.permissions()).map_err(failed)?;
-    Job::of(codex, l).leave(l.run).map_err(failed)?;
-    let mut c = Command::new(helper);
-    no_window(&mut c).arg("codex").arg(l.run.folder()).current_dir(l.folder);
-    ai::write_to_files(&mut c, l.run).map_err(failed)?;
-    ai::open(&mut c).map_err(failed)
 }

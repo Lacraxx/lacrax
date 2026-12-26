@@ -1,6 +1,6 @@
 //! GitHub, through its official program: it has the session of the person, that Lacrax never sees.
 
-use crate::common::{Problem, Program, Reason, Res, find, no_window};
+use crate::common::{Problem, Program, Reason, Res, as_list, as_text, find, no_window};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -78,10 +78,11 @@ pub enum PullState {
 }
 
 pub fn locate(chosen: &str) -> Res<PathBuf> {
-    // Its own folder too: installed while Lacrax is open, the PATH does not have it yet.
-    let own = std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("GitHub CLI"));
-    let name = if cfg!(windows) { "gh.exe" } else { "gh" };
-    PROGRAM.locate(chosen, || find(&[name], own))
+    PROGRAM.locate(chosen, || {
+        // Its own folder too: installed while Lacrax is open, the PATH does not have it yet.
+        let own = std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("GitHub CLI"));
+        find(&[if cfg!(windows) { "gh.exe" } else { "gh" }], own)
+    })
 }
 
 pub fn version(gh: &Path) -> Res<String> {
@@ -134,7 +135,7 @@ fn why(answer: &Value) -> Option<&str> {
 pub fn account(gh: &Path, folder: &Path) -> Res<Github> {
     let of = |state, login: &str| Github { state, login: login.to_owned() };
     match ask(gh, folder, "user", None) {
-        Ok(user) => Ok(of(Connection::Ready, user["login"].as_str().unwrap_or_default())),
+        Ok(user) => Ok(of(Connection::Ready, as_text(&user["login"]))),
         Err(Problem { reason: Reason::GithubSignedOut, .. }) => Ok(of(Connection::SignedOut, "")),
         Err(e) => Err(e),
     }
@@ -150,8 +151,8 @@ pub fn look(gh: &Path, folder: &Path, repo: &str, branch: &str, from: &str) -> R
 }
 
 fn read_target(answer: &Value, asked: &str) -> Res<PullTarget> {
-    let (there, text) = (&answer["data"]["repository"], |v: &Value| v.as_str().map(str::to_owned));
-    let Some(repo) = text(&there["nameWithOwner"]) else {
+    let there = &answer["data"]["repository"];
+    let Some(repo) = there["nameWithOwner"].as_str() else {
         // An organization that asks for one more step says so itself.
         return Err(match why(answer) {
             Some(e) if answer["errors"][0]["type"] != "NOT_FOUND" => Reason::GithubFailed.with(e),
@@ -162,17 +163,17 @@ fn read_target(answer: &Value, asked: &str) -> Res<PullTarget> {
         return Err(Reason::RepoReadOnly.with(repo));
     }
     // A branch that only the person has cannot receive it: then, the main one.
-    let base = text(&there["ref"]["name"]).or(text(&there["defaultBranchRef"]["name"]));
-    let mut open = there["pullRequests"]["nodes"].as_array().into_iter().flatten();
+    let base = there["ref"]["name"].as_str();
+    let base = base.unwrap_or(as_text(&there["defaultBranchRef"]["name"]));
     // Anybody can have a branch called the same in a copy of the repository.
-    let own = open.find(|p| p["isCrossRepository"] == false);
+    let own = as_list(&there["pullRequests"]["nodes"]).find(|p| p["isCrossRepository"] == false);
     Ok(PullTarget {
-        login: text(&answer["data"]["viewer"]["login"]).unwrap_or_default(),
-        repo,
+        login: as_text(&answer["data"]["viewer"]["login"]).into(),
+        repo: repo.into(),
         // In doubt, it is said to be public.
         is_public: there["visibility"].as_str().is_none_or(|v| v == "PUBLIC"),
-        base: base.unwrap_or_default(),
-        url: own.and_then(|p| text(&p["url"])).unwrap_or_default(),
+        base: base.into(),
+        url: own.map_or("", |p| as_text(&p["url"])).into(),
     })
 }
 

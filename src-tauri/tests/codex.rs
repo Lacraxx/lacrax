@@ -307,7 +307,7 @@ fn if_it_would_not_ask_for_everything_it_does_not_start() {
 fn what_it_did_before_being_cut_off_stays_in_the_conversation() {
     let m = bench();
     let t = m.wait_for(&create(&m, "surprise npm test").id, Status::Permission);
-    m.engine.answer(&t.id, asked(&t)["id"].as_str().unwrap(), true, None, false).unwrap();
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
     let t = m.wait_for(&t.id, Status::Stopped);
     assert_eq!(asked(&t)["reason"], "codex_unguarded");
     m.engine.resume(&t.id, Prompt { ai: Ai::Codex, ..Default::default() }, "Go on").unwrap();

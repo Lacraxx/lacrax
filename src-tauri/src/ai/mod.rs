@@ -4,6 +4,7 @@ mod account;
 mod diff;
 mod messages;
 pub mod permissions;
+pub(crate) mod pipe;
 mod process;
 mod reader;
 mod rules;

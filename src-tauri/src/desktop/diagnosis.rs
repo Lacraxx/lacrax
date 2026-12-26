@@ -2,7 +2,7 @@
 
 use crate::{
     ai::Ai,
-    common::{Problem, Reason, Res},
+    common::{Problem, Reason, Res, as_text},
     db::{Status, Task},
     engine::Engine,
     git, github,
@@ -74,7 +74,7 @@ fn count(tasks: &[Task]) -> String {
     let mut by_status = BTreeMap::new();
     for Task { status, .. } in tasks {
         let name = serde_json::to_value::<Status>(*status).unwrap_or_default();
-        *by_status.entry(name.as_str().unwrap_or_default().to_owned()).or_insert(0) += 1;
+        *by_status.entry(as_text(&name).to_owned()).or_insert(0) += 1;
     }
     let all: Vec<_> = by_status.iter().map(|(name, n)| format!("{n} {name}")).collect();
     if all.is_empty() { "none".into() } else { all.join(", ") }

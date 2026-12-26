@@ -1,7 +1,10 @@
 //! The servers that a turn has, of the person and of its agent: all of them ask first.
 
 use super::server::Server;
-use crate::common::{Reason, Res};
+use crate::{
+    claude::plugin::SERVERS,
+    common::{Reason, Res},
+};
 use serde_json::{Map, Value, json};
 use std::{env, fs, path::Path};
 
@@ -20,12 +23,11 @@ pub(super) fn none(server: &mut Server, folder: &Path) -> Res<Value> {
 
 /// Adds those of an agent, which wrote them for Claude Code. `plugin` is where its files are.
 pub(super) fn add_own(servers: &mut Map<String, Value>, plugin: &Path) -> Res<()> {
-    const FILE: &str = ".mcp.json";
-    let file = plugin.join(FILE);
+    let file = plugin.join(SERVERS);
     if !file.exists() {
         return Ok(());
     }
-    let broken = |e: &dyn std::fmt::Display| Reason::AgentInvalid.with(format!("{FILE}: {e}"));
+    let broken = |e: &dyn std::fmt::Display| Reason::AgentInvalid.with(format!("{SERVERS}: {e}"));
     let text = fs::read_to_string(file).map_err(|e| broken(&e))?;
     let read: Value = serde_json::from_str(&text).map_err(|e| broken(&e))?;
     for (name, server) in read["mcpServers"].as_object().into_iter().flatten() {

@@ -51,7 +51,12 @@ fn the_person_reads_what_runs_and_not_the_shell() {
     }
     assert_eq!(script("cmd.exe /c dir"), None);
     // One that is not of Windows is shown: it can be anything with that name.
-    for own in ["C:/copy/powershell.exe", "powershell.exe", "C:/Windows/../copy/pwsh.exe"] {
+    for own in [
+        "C:/copy/powershell.exe",
+        "powershell.exe",
+        "C:/Windows/../copy/pwsh.exe",
+        "'C:/Program Files/PowerShell/../../copy/pwsh.exe'",
+    ] {
         assert_eq!(script(&format!("{own} -Command 'npm test'")), None, "{own}");
     }
 }
@@ -135,6 +140,8 @@ fn whatever_could_do_something_else_waits() {
         "git branch new",
         "git checkout .",
         "git 'status'",
+        "git diff '--output=a.ts'",
+        "rg '--pre=run.bat' x",
         "Select-Object -First 1",
         "Get-Content '[s]rc/cart.ts'",
         "Select-String -Pattern KEY ../secret.txt",
@@ -280,6 +287,7 @@ fn a_reading_is_told_by_its_files_also_when_its_copy_is_gone() {
         ("Get-Content C:/Users/ana/.ssh/id_rsa", vec![]),
         ("Get-Content ~/.ssh/id_rsa", vec![]),
         ("Get-Location", vec![]),
+        ("Get-Location; Get-Content cart.ts", vec![]),
         ("node --test", vec![]),
     ] {
         assert_eq!(told(script), expected, "{script}");
@@ -292,6 +300,8 @@ fn a_shell_that_comes_from_the_copy_is_not_trusted() {
     let (_place, copy) = copy();
     let of_the_system = format!("{SHELL} -Command 'rg --files'");
     assert_eq!(alone(&of_the_system, &copy), cfg!(windows));
+    // With the system inside of the copy, its shell is one more file that the agent can change.
+    assert!(!alone(&of_the_system, Path::new("C:/Windows")));
     let own = copy.join("powershell.exe").display().to_string().replace('\\', "/");
     assert!(!alone(&format!("{own} -Command 'rg --files'"), &copy));
     assert!(!alone("powershell.exe -Command 'rg --files'", &copy));

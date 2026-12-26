@@ -1,9 +1,9 @@
 //! What the person writes to a Codex at work.
 
 use crate::{
-    ai::{Run, said},
-    codex::server::Input,
-    common::lock,
+    ai::{Run, pipe::Input, said},
+    codex::server::words,
+    common::{as_text, lock},
 };
 use serde_json::{Value, json};
 use std::{
@@ -17,12 +17,15 @@ use std::{
 pub(super) fn steer(id: &str, thread: &Value, turn: &Value, text: &str) -> Value {
     json!({"id": id, "method": "turn/steer", "params": {
         "threadId": thread, "expectedTurnId": turn,
-        "input": [{"type": "text", "text": text, "text_elements": []}]}})
+        "input": [words(text)]}})
 }
 
 /// What the person writes meanwhile, on its way to Codex.
-#[derive(Clone, Default)]
-pub(super) struct Midway(Arc<Mutex<Told>>);
+#[derive(Clone)]
+pub(super) struct Midway {
+    run: Run,
+    told: Arc<Mutex<Told>>,
+}
 
 #[derive(Default)]
 struct Told {
@@ -32,17 +35,21 @@ struct Told {
 }
 
 impl Midway {
-    pub(super) fn listen(&self, run: &Run, input: &Input, thread: &Value, turn: &Value) {
-        let (told, run, input) = (self.0.clone(), run.clone(), input.clone());
+    pub(super) fn new(run: &Run) -> Self {
+        Self { run: run.clone(), told: Arc::default() }
+    }
+
+    pub(super) fn listen(&self, input: &Input, thread: &Value, turn: &Value) {
+        let (own, input) = (self.clone(), input.clone());
         let (thread, turn) = (thread.clone(), turn.clone());
         thread::spawn(move || {
             loop {
                 {
-                    let mut told = lock(&told);
+                    let mut told = lock(&own.told);
                     if told.is_over {
                         return;
                     }
-                    for (id, text) in said::take(&run) {
+                    for (id, text) in said::take(&own.run) {
                         input.say(&steer(&id, &thread, &turn, &text));
                         told.asked.insert(id);
                     }
@@ -52,17 +59,17 @@ impl Midway {
         });
     }
 
-    pub(super) fn on_answer(&self, run: &Run, m: &Value) {
-        let id = m["id"].as_str().unwrap_or_default();
-        if lock(&self.0).asked.remove(id) && m["error"].is_object() {
-            said::give_back(run, id);
+    pub(super) fn on_answer(&self, m: &Value) {
+        let id = as_text(&m["id"]);
+        if lock(&self.told).asked.remove(id) && m["error"].is_object() {
+            said::give_back(&self.run, id);
         }
     }
 
     /// Without an answer, nobody read them.
-    pub(super) fn end(&self, run: &Run) {
-        let mut told = lock(&self.0);
+    pub(super) fn end(&self) {
+        let mut told = lock(&self.told);
         told.is_over = true;
-        told.asked.drain().for_each(|id| said::give_back(run, &id));
+        told.asked.drain().for_each(|id| said::give_back(&self.run, &id));
     }
 }

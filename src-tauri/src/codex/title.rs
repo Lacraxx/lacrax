@@ -1,7 +1,10 @@
 //! A name for a conversation. Codex gives none, so it is asked for one, in a turn of its own.
 
-use super::{server::Server, servers};
-use crate::common::{Reason, Res};
+use super::{
+    server::{Server, guarded, words},
+    servers,
+};
+use crate::common::{Reason, Res, as_text};
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio};
 
@@ -16,33 +19,23 @@ there?\" is NONE.";
 pub fn title(codex: &Path, folder: &Path, said: &str) -> Res<Option<String>> {
     let mut server = Server::open(codex, folder, Stdio::null())?;
     let servers = servers::none(&mut server, folder)?;
-    let opened = server.ask(
-        "thread/start",
-        json!({
-            "cwd": folder,
-            "ephemeral": true,
-            "approvalPolicy": "untrusted",
-            "approvalsReviewer": "user",
-            "sandbox": "read-only",
-            "developerInstructions": NAMING,
-            "config": {"features": {"plugins": false, "apps": false}, "mcp_servers": servers},
-        }),
-    )?;
+    let mut how = guarded(folder, NAMING, &servers);
+    how["ephemeral"] = json!(true);
+    let opened = server.ask("thread/start", how)?;
     if opened["approvalPolicy"] != "untrusted" {
         return Err(Reason::CodexUnguarded.with(&opened["approvalPolicy"]));
     }
-    let said = format!("<message>\n{said}\n</message>");
-    let input = json!([{"type": "text", "text": said, "text_elements": []}]);
+    let input = [words(&format!("<message>\n{said}\n</message>"))];
     let thread = &opened["thread"]["id"];
     server.ask("turn/start", json!({"threadId": thread, "input": input, "effort": "low"}))?;
     let mut answer = String::new();
     while let Some(m) = server.next_soon() {
-        let (method, p) = (m["method"].as_str().unwrap_or_default(), &m["params"]);
+        let (method, p) = (as_text(&m["method"]), &m["params"]);
         if !m["id"].is_null() && !method.is_empty() {
             // Whatever it asks for, nobody would see it.
-            server.input.say(&json!({"id": m["id"], "result": {"decision": "decline"}}));
+            server.input().say(&json!({"id": m["id"], "result": {"decision": "decline"}}));
         } else if method == "item/completed" && p["item"]["type"] == "agentMessage" {
-            answer = p["item"]["text"].as_str().unwrap_or_default().trim().to_owned();
+            answer = as_text(&p["item"]["text"]).trim().to_owned();
         } else if method == "turn/completed" {
             let is_named = !answer.is_empty() && answer != "NONE";
             return match &p["turn"]["status"] {
