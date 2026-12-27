@@ -57,6 +57,8 @@ surface.width = surface.height = 1;
 let time = 28;
 let last = 0;
 let planned = false;
+// Until it asks for its frame, the next picture can be taken back.
+let waiting: ReturnType<typeof setTimeout> | undefined;
 let card: ReturnType<typeof prepare> | undefined;
 // The equal ones share a picture: a long history has hundreds of them.
 const pictures = new Map<string, { canvas: HTMLCanvasElement; time: number }>();
@@ -163,7 +165,18 @@ function plan() {
   if (planned || !working().length) return;
   planned = true;
   // A hidden window gives no frame, so they also stop with it.
-  setTimeout(() => requestAnimationFrame(next), GAP - 12);
+  waiting = setTimeout(() => {
+    waiting = undefined;
+    requestAnimationFrame(next);
+  }, GAP - 12);
+}
+
+// The last one that turned is gone: nobody waits for the next picture.
+function rest() {
+  if (waiting === undefined || working().length) return;
+  clearTimeout(waiting);
+  waiting = undefined;
+  planned = false;
 }
 
 function next(now: number) {
@@ -190,5 +203,8 @@ export function showOrb(orb: Orb) {
   orbs.add(orb);
   paint(orb);
   plan();
-  return () => void orbs.delete(orb);
+  return () => {
+    orbs.delete(orb);
+    rest();
+  };
 }

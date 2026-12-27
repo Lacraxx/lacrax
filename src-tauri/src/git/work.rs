@@ -101,7 +101,8 @@ impl<'a> Work<'a> {
             Self::Copy(_) => None,
             Self::Branch(_, end) => Some(end.as_str()),
         };
-        let mut args = vec!["diff", "--no-renames"];
+        // By their very names: one like "[id].ts" would bring others that match it.
+        let mut args = vec!["--literal-pathspecs", "diff", "--no-renames"];
         args.extend(how);
         args.push(base);
         args.extend(end);
@@ -203,6 +204,18 @@ impl<'a> Work<'a> {
             return Err(Reason::FileBinary.into());
         }
         Ok(v)
+    }
+
+    /// What changed in those files, as git writes it: a text for each one.
+    pub fn patches(&self, base: &str, paths: &[&str]) -> Res<Vec<String>> {
+        if paths.is_empty() {
+            // Without any, git would take all of them.
+            return Ok(Vec::new());
+        }
+        let said = self.compare(base, &["--unified=2", "--no-color", "--no-ext-diff"], paths)?;
+        // No line of a file begins like this: it has a sign before.
+        let each = format!("\n{said}");
+        Ok(each.split("\ndiff --git ").skip(1).map(str::to_owned).collect())
     }
 
     /// The branch deleted it in a commit, and it is here again: git would tell it as two files.

@@ -443,8 +443,6 @@ export type PullOffer = {
 
 export type PullCheck = {
   target: PullTarget;
-  // What its agent said at the end: the text it starts with.
-  text: string;
   // The commits of the person that go with it, since GitHub does not have them yet.
   own_commits: number;
   // The project checks something before each push, and Lacrax does not run it.
@@ -545,6 +543,7 @@ export type Reason =
   | 'agent_unsafe'
   | 'agent_changed'
   | 'checks_unclear'
+  | 'words_unclear'
   | 'check_not_plain'
   | 'process_closed'
   | 'stopped_by_person'
@@ -739,6 +738,22 @@ export type TaskChecks = {
   rows: Array<CheckRow>;
   // Files that the checks changed while they ran: what they said is not of these any more.
   moved: Array<string>;
+};
+
+export type WordsFor = 'commit' | 'pull' | 'avoid';
+
+export type Words = {
+  // Of the pull request, or the whole message of the commit.
+  title: string;
+  text: string;
+  avoid: Array<ToAvoid>;
+};
+
+export type ToAvoid = {
+  // "install idb-keyval"
+  did: string;
+  // "without installing idb-keyval"
+  without: string;
 };
 
 export type TrayPlan = {

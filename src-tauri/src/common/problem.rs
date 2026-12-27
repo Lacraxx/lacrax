@@ -106,6 +106,8 @@ pub enum Reason {
     AgentChanged,
     /// What an AI proposed to check a project with is not a list that can be read.
     ChecksUnclear,
+    /// What an AI wrote for the person to use cannot be read.
+    WordsUnclear,
     /// A command with something in it that is not seen when it is read.
     CheckNotPlain,
     ProcessClosed,

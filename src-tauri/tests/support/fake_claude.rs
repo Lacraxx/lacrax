@@ -4,6 +4,7 @@ mod fake_builder;
 mod fake_checks;
 mod fake_codex;
 mod fake_gh;
+mod fake_words;
 
 use serde_json::{Value, json};
 use std::{
@@ -182,6 +183,9 @@ fn main() {
         let rules = fs::read_to_string(after_flag("--append-system-prompt-file").unwrap()).unwrap();
         if rules.contains("You say how the work") {
             return finish(&fake_checks::answer(&prompt), false);
+        }
+        if let Some(said) = fake_words::answer(&rules, &prompt) {
+            return finish(&said, false);
         }
         assert!(rules.contains("You build an agent"));
         // With images, it is all inside of one message.

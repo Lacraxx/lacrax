@@ -8,6 +8,7 @@ mod lacrax;
 mod outside;
 mod projects;
 mod tasks;
+mod words;
 mod work;
 
 pub(crate) use agents::*;
@@ -18,6 +19,7 @@ pub(crate) use lacrax::*;
 pub(crate) use outside::*;
 pub(crate) use projects::*;
 pub(crate) use tasks::*;
+pub(crate) use words::*;
 pub(crate) use work::*;
 
 use crate::engine::Engine;

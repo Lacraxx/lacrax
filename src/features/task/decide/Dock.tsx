@@ -7,7 +7,8 @@ import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
 import { Button } from '@lacrax/components/ui/Button';
 import { MergeOffer } from '@lacrax/features/task/finish/MergeOffer';
-import type { Task } from '@lacrax/lib/api';
+import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
+import type { Aside, Task } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
 import { hasWork, isActive, isBlocked, isChat, isClosed, titleOf } from '@lacrax/utils/tasks';
 import { Comments } from './Comments';
@@ -15,7 +16,16 @@ import type { Answer } from './useAnswer';
 import styles from './Dock.module.css';
 
 // The box of a task, always the same one and always free. What is decided is in the chat.
-export function Dock({ task, answer }: { task: Task; answer: Answer }) {
+export function Dock({
+  task,
+  answer,
+  attempt,
+}: {
+  task: Task;
+  answer: Answer;
+  // The one that the person has just gone back from.
+  attempt?: Aside;
+}) {
   const t = useT();
   const { status } = task;
   const { prompt, write, canSend, unsent, busy, isWorking, send, stop } = answer;
@@ -74,7 +84,22 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
               ? t`{${many} | one: Add something else, or send only the comment | other: Add something else, or send only the comments}`
               : asks
           }
-          above={many > 0 && <Comments many={many} forget={answer.forgetUnsent} />}
+          above={
+            (attempt || many > 0) && (
+              <>
+                {attempt && !isWorking && (
+                  <ToAvoid
+                    key={attempt.id}
+                    task={task.id}
+                    aside={attempt.id}
+                    text={prompt.text}
+                    onChange={(text) => write({ ...prompt, text })}
+                  />
+                )}
+                {many > 0 && <Comments many={many} forget={answer.forgetUnsent} />}
+              </>
+            )
+          }
           tail={
             isAsking
               ? t`On sending it you deny this permission, and it goes on with what you tell it.`

@@ -126,6 +126,8 @@ pub fn run() {
             commands::check_task,
             commands::stop_checks,
             commands::check_output,
+            commands::propose_words,
+            commands::stop_words,
             commands::build_agent,
             commands::bring_agent,
             commands::agent_page,

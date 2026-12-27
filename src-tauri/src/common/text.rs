@@ -46,6 +46,12 @@ pub(crate) fn plain_text(said: &str) -> String {
     all.split('\n').map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// A line break, or a letter that is not seen when it is read.
+pub(crate) fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
 /// What is new or, if nothing was written there, what there was.
 pub(crate) fn unless_blank<'a>(new: &'a str, old: &'a str) -> &'a str {
     if new.trim().is_empty() { old } else { new.trim() }

@@ -45,8 +45,9 @@ test('a PR is published as the person read it, and only when they press', async 
   });
   await person.click(await inMain().findByRole('button', { name: 'Create a PR' }));
   const title = await pullDialog().findByRole<HTMLInputElement>('textbox', { name: 'Title' });
-  const text = pullDialog().getByRole<HTMLTextAreaElement>('textbox', { name: /^Text/ });
-  expect([title.value, text.value]).toEqual(['Fix the cart', 'The cart keeps its prices.']);
+  expect(title.value).toBe('Fix the cart');
+  // Without pressing for it, no description goes out: nobody would have read it.
+  expect(pullDialog().queryByRole('textbox', { name: /^Description/ })).toBeNull();
   expect(document.activeElement).toBe(title);
   // Where it goes, who can read it and with whose account
   for (const words of ['ana/shop', 'Private', 'lacrax/done', 'main'])
@@ -63,7 +64,7 @@ test('a PR is published as the person read it, and only when they press', async 
   });
   await person.click(pullDialog().getByRole('button', { name: 'Create PR' }));
   expect(rust.asked('publish_task')).toEqual([
-    { task: 'done', seen: check_pull.target, title: 'Keep the prices', text: text.value },
+    { task: 'done', seen: check_pull.target, title: 'Keep the prices', text: '' },
   ]);
   expect(await screen.findByText('PR created.')).toBeTruthy();
   expect(await inMain().findByText('Its PR is ana/shop#12.')).toBeTruthy();
@@ -72,6 +73,33 @@ test('a PR is published as the person read it, and only when they press', async 
   expect(rust.asked('open_link')).toEqual([{ url: PULL }]);
   // It can still go to the folder of the person
   expect(inMain().getByRole('button', { name: 'Merge into develop' })).toBeTruthy();
+});
+
+test('the description of a PR is there only if the person asks for it', async () => {
+  const check_pull = pullCheck();
+  const { rust, person } = await open({
+    load_state: state([done({ id: 'described', title: 'Fix the cart' })]),
+    ...onGithub,
+    check_pull,
+  });
+  await person.click(await inMain().findByRole('button', { name: 'Create a PR' }));
+  await person.click(await pullDialog().findByRole('button', { name: 'Add a description' }));
+  const field = () =>
+    pullDialog().getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
+  // What was pressed goes away, and the person writes right there.
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe('');
+  expect(pullDialog().queryByRole('button', { name: 'Add a description' })).toBeNull();
+  await person.type(field(), 'It lost its prices.');
+  // What was written is there again on coming back.
+  await person.click(pullDialog().getByRole('button', { name: 'Cancel' }));
+  await person.click(inMain().getByRole('button', { name: 'Create a PR' }));
+  await waitFor(() => expect(field().value).toBe('It lost its prices.'));
+  await person.click(pullDialog().getByRole('button', { name: 'Create PR' }));
+  const seen = check_pull.target;
+  expect(rust.asked('publish_task')).toEqual([
+    { task: 'described', seen, title: 'Fix the cart', text: 'It lost its prices.' },
+  ]);
 });
 
 test('before publishing it says all that the person may not expect', async () => {

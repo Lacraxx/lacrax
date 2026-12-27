@@ -85,7 +85,7 @@ fn a_pull_request_takes_only_its_branch_to_github_and_only_when_the_person_says(
     };
     assert_eq!(check.target, there);
     // The first commit of the person was never uploaded either.
-    assert_eq!((check.text.as_str(), check.own_commits), ("Got: fix it", 1));
+    assert_eq!(check.own_commits, 1);
     assert_eq!(g.uploaded(), "", "looking uploaded something");
 
     let before = git_says(&g.repo(), &["status", "--porcelain", "--branch"]);

@@ -30,6 +30,8 @@ import type {
   Settings,
   Task,
   TaskChecks,
+  Words,
+  WordsFor,
   TaskReview,
   TrayLine,
   TrayWords,
@@ -62,6 +64,10 @@ export const api = {
   checkAlone: (project: string, on: boolean) => invoke<void>('check_alone', { project, on }),
   taskChecks: (task: string) => invoke<TaskChecks>('task_checks', { task }),
   checkTask: (task: string, commands: string[]) => invoke<void>('check_task', { task, commands }),
+  // Nothing: it was stopped before it ended.
+  proposeWords: (task: string, what: WordsFor, ai: Ai, model: string, language: string) =>
+    invoke<Words | null>('propose_words', { task, what, ai, model, language }),
+  stopWords: (task: string, what: WordsFor) => invoke<void>('stop_words', { task, what }),
   stopChecks: (task: string) => invoke<void>('stop_checks', { task }),
   checkOutput: (task: string, command: string) => invoke<string>('check_output', { task, command }),
   openProjectFile: (project: string, file: string) =>

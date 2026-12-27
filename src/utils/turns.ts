@@ -47,6 +47,12 @@ export const isChange = (m: Message) => isDone(m) && CHANGES.includes(m.verb);
 // The message that an answer goes back to: the last one that the person can go back to.
 export const lastAsked = (messages: Message[] = []) => messages.findLast((m) => m.turn);
 
+// The attempt that the person has just gone back from: they have asked for nothing since.
+export function lastAttempt(messages: Message[] = []) {
+  const aside = messages.at(-1)?.aside;
+  return aside?.messages.some((m) => m.kind === 'action' && isDone(m)) ? aside : undefined;
+}
+
 // What a message says of the changes, when that is what it says.
 export const commentsOn = (t: T, many: number) =>
   t`{${many} | one: # comment on the changes | other: # comments on the changes}`;

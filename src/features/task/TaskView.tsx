@@ -12,7 +12,7 @@ import { RewindDialog } from '@lacrax/features/task/rewind/RewindDialog';
 import type { Message, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { isBlocked, isChat, isFinished } from '@lacrax/utils/tasks';
-import { lastAsked } from '@lacrax/utils/turns';
+import { lastAsked, lastAttempt } from '@lacrax/utils/turns';
 import { TaskHeader } from './TaskHeader';
 import { useProgress } from './useProgress';
 import { useSeen } from './useSeen';
@@ -104,7 +104,7 @@ export function TaskView({ task }: { task: Task }) {
           {isBlocked(task) ? t`An answer waits for you` : t`It finished. Say if it is good`}
         </button>
       )}
-      <Dock task={task} answer={answer} />
+      <Dock task={task} answer={answer} attempt={lastAttempt(thread.data)} />
       {back && (
         <RewindDialog
           task={task}

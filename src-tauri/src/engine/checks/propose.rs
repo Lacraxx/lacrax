@@ -1,11 +1,11 @@
 //! The AI that says how a project is checked: what it is shown, and what it proposes.
 
-use super::{read_in, scripts, tidy};
+use super::{is_itself, read_in, scripts, tidy};
 use crate::{
-    ai::{self, Ai, EventReader, Launch},
+    ai::{self, Ai},
     common::{Problem, Reason, Res, now, truncate_text},
     db::{Check, CheckAsking, CheckProposal, Checks},
-    engine::{Engine, agents::quoted, turns::first_line, watch::ending},
+    engine::{Engine, agents::quoted, asked::object_in, turns::first_line},
     git::{Work, is_env},
 };
 use serde::Deserialize;
@@ -50,10 +50,7 @@ fn shown(folder: &Path) -> Res<(String, Vec<String>)> {
     top.extend(inner);
     let of_ci = files.iter().filter(|f| f.starts_with(CI) && is_near(f, 2)).take(4);
     let told = files.iter().filter(|f| TOLD.contains(&f.as_str()));
-    // A link can lead to what was left out by its name.
-    let is_itself =
-        |f: &&String| fs::symlink_metadata(folder.join(f)).is_ok_and(|about| about.is_file());
-    let opened = top.into_iter().chain(of_ci).chain(told).filter(is_itself);
+    let opened = top.into_iter().chain(of_ci).chain(told).filter(|f| is_itself(folder, f));
     let names = files[..files.len().min(MOST_NAMES)].join("\n");
     let mut all = quoted(&format!("the names of its {} files", files.len()), &names);
     let (read, mut seen) = (read_in(folder), Vec::new());
@@ -77,10 +74,7 @@ struct Answer {
 /// What it answered, as the person will read it: only what could run in that project.
 fn read_answer(text: &str, folder: &Path) -> Res<CheckProposal> {
     let unclear = || Problem::from(Reason::ChecksUnclear);
-    // Models dress it up now and then, in a block of code.
-    let (from, to) = (text.find('{').ok_or_else(unclear)?, text.rfind('}').ok_or_else(unclear)?);
-    let answer: Answer =
-        serde_json::from_str(text.get(from..=to).ok_or_else(unclear)?).map_err(|_| unclear())?;
+    let answer: Answer = object_in(text).ok_or_else(unclear)?;
     let said = answer.checks.len();
     let mut checks: Vec<Check> = Vec::new();
     for one in answer.checks {
@@ -127,7 +121,6 @@ impl Engine {
         language: &str,
     ) -> Res<()> {
         let folder = self.db().project(project)?.path;
-        let program = self.program(ai)?;
         let (words, read) = shown(Path::new(&folder))?;
         let _step = self.lock_step();
         let c = self.db().checks(project)?;
@@ -140,31 +133,8 @@ impl Engine {
         let asked = asked.trim();
         let turn = Uuid::new_v4().to_string();
         let run = self.run(&turn);
-        let failed = |e: std::io::Error| Reason::PromptNotSaved.with(e);
-        fs::create_dir_all(run.folder()).map_err(failed)?;
-        let opened = fs::write(run.instruction(), request(&words, &before, asked, language))
-            .map_err(failed)
-            .and_then(|()| {
-                let launch = Launch {
-                    run: &run,
-                    folder: &self.home,
-                    session: "",
-                    is_new: true,
-                    forks_at: "",
-                    model,
-                    effort: "",
-                    permissions: "default",
-                    seconds: 60,
-                    rules: PROPOSING,
-                    plugin: None,
-                    reads: &[],
-                    only_answers: true,
-                };
-                ai.launch(&program, &self.program, &launch)
-            });
-        let (pid, started_at) = opened.inspect_err(|_| {
-            let _ = fs::remove_dir_all(run.folder());
-        })?;
+        let words = request(&words, &before, asked, language);
+        let (pid, started_at) = self.ask_only(&run, ai, model, PROPOSING, &words)?;
         let asking = CheckAsking {
             turn,
             pid,
@@ -234,13 +204,7 @@ impl Engine {
             return Ok(());
         }
         let run = self.run(&a.turn);
-        let mut reader = EventReader::new(a.by, "");
-        reader.read(&run.events());
-        self.learn_limits(a.by, reader.new_limits())?;
-        if let Some(finish) = &reader.finish {
-            self.learn_session(a.by, finish)?;
-        }
-        let ended = ending(a.by, &run, reader.finish.as_ref(), reader.initialized);
+        let ended = self.heard(&run, a.by);
         let folder = self.db().repo(project)?;
         let heard = ended.and_then(|text| read_answer(&text, Path::new(&folder)));
         self.end_asking(project, a, |c| match heard {

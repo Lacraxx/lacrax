@@ -1,0 +1,8 @@
+.icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.icon:disabled {
+  pointer-events: none;
+}

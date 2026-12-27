@@ -39,6 +39,11 @@ pub fn current_branch(folder: &Path) -> Option<String> {
     ask(folder, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()
 }
 
+/// What its last commits are called, those of the person and of others, the newest first.
+pub fn last_subjects(folder: &Path) -> Res<String> {
+    git(folder, &["log", "-12", "--no-merges", "--format=%s"])
+}
+
 pub fn check_merge(repo: &Path, branch: &str) -> Res<MergeCheck> {
     look(repo, branch).map(|(check, _)| check)
 }

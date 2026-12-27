@@ -2,7 +2,6 @@
 
 use super::Engine;
 use crate::{
-    ai::MessageKind,
     common::{Reason, Res, lock},
     db::Task,
     git::{self, GithubRemote},
@@ -26,8 +25,6 @@ pub struct PullOffer {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PullCheck {
     pub target: PullTarget,
-    /// What its agent said at the end: the text it starts with.
-    pub text: String,
     /// The commits of the person that go with it, since GitHub does not have them yet.
     pub own_commits: u32,
     /// The project checks something before each push, and Lacrax does not run it.
@@ -102,11 +99,8 @@ impl Engine {
         if !target.url.is_empty() && target.url != task.pull_request {
             self.note_pull(id, &target.url, None)?;
         }
-        let said = self.conversation(id)?;
-        let last = said.into_iter().rev().find(|m| m.kind == MessageKind::Text);
         Ok(PullCheck {
             target,
-            text: last.map(|m| m.text).unwrap_or_default(),
             own_commits: git::commits_missing(&folder, &remote.name, &task.base)?,
             skips_hook: git::has_push_hook(&folder),
         })

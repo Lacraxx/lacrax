@@ -40,6 +40,14 @@ A project can say how its work is checked: a list of commands, such as its tests
 - What an agent ran itself is told as run by it. With the checks that run by themselves, Lacrax runs them all again.
 - They go on if you close the window. Quitting stops them, with everything they opened, and so does stopping them, writing to the agent, going back or closing the task. One that takes more than an hour is cut.
 
+### What an AI writes for you
+
+The message of a commit, the title and the text of a PR, and what to avoid after going back can be written by an AI, only when you press its sphere. It is the one you use by default, with its lightest model, which may not be the one that did the task.
+
+- **It only fills the box in.** It has no tools, and nothing is committed, published or sent until you do it.
+- **It is shown** what you asked for, what the agent said at the end, the changes, your last commits, what your instructions say of commits, your pull request template and how the checks came out. To know what to avoid, only what was said and done in the attempt you put aside. The `.env` files that git ignores are left out, and of any other only its name goes.
+- What it was shown is deleted from `~/.lacrax` as soon as it answers.
+
 ## Your data
 
 - Lacrax never asks for, reads or stores your Claude or Codex credentials. It uses the Claude Code and the Codex you already have installed, each with its own session.

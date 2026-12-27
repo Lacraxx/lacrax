@@ -95,7 +95,7 @@ function Failed({ problem }: { problem: Problem | null }) {
 
 function Empty({ project, by, problem, onEdit }: Parts & { problem: Problem | null }) {
   const t = useT();
-  const { name, lack } = by;
+  const { name } = by;
   return (
     <>
       <Failed problem={problem} />
@@ -111,9 +111,7 @@ function Empty({ project, by, problem, onEdit }: Parts & { problem: Problem | nu
       <p className={`${styles.small} muted`}>
         {by.isReady
           ? t`It reads the names of the files, your CI and your instructions. It runs nothing.`
-          : lack
-            ? t`${name} has no plan left. ${lack}. Meanwhile, you can write it yourself.`
-            : t`${name} is not ready on this PC. Meanwhile, you can write it yourself.`}
+          : by.whyNot}
       </p>
     </>
   );

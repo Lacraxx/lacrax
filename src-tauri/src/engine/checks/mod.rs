@@ -12,12 +12,12 @@ pub use task::{CheckRow, TaskChecks};
 use super::{Engine, Event, turns::first_line};
 use crate::{
     ai::Ai,
-    common::{Problem, Reason, Res, now, unless_blank},
+    common::{Problem, Reason, Res, is_hidden, now, unless_blank},
     db::{Check, CheckProposal, Checks, StepState, When},
     git::Work,
 };
 use serde::Serialize;
-use std::path::Path;
+use std::{fs, path::Path};
 
 const LONGEST: usize = 1000;
 
@@ -54,12 +54,6 @@ pub struct Looking {
     pub asked_at: i64,
     /// The files that it was shown.
     pub read: Vec<String>,
-}
-
-/// A line break, or a letter that is not seen when it is read.
-fn is_hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 /// What is read is what runs.
@@ -103,8 +97,13 @@ fn tidy(c: Check) -> Res<Check> {
     })
 }
 
+/// A link can lead to what was left out by its name.
+pub(super) fn is_itself(folder: &Path, path: &str) -> bool {
+    fs::symlink_metadata(folder.join(path)).is_ok_and(|about| about.is_file())
+}
+
 /// Of a folder of the person, or of a copy: never through a link that leads out of it.
-fn read_in(folder: &Path) -> impl Fn(&str) -> Option<String> {
+pub(super) fn read_in(folder: &Path) -> impl Fn(&str) -> Option<String> {
     move |path| Work::Copy(folder).read(path).ok()
 }
 

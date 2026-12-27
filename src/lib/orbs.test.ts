@@ -83,6 +83,22 @@ test('it turns while its agent works, some 20 pictures a second, and stops with 
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test('the last one that turns leaves nothing waiting, and the next one turns as before', async () => {
+  const stop = await open('working');
+  const more = stop.show(20);
+  stop();
+  expect(vi.getTimerCount(), 'there is another one').toBe(1);
+  more();
+  // What fires later would find that the window is not there any more.
+  expect(vi.getTimerCount()).toBe(0);
+  const drawn = pictures;
+  stop.show(16);
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(2000);
+  expect(pictures - drawn).toBeGreaterThan(30);
+  expect(pictures - drawn).toBeLessThan(45);
+});
+
 test('with the animations of Windows turned off it stays still, also if they change', async () => {
   media.matches = true;
   await open('working');

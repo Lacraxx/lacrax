@@ -7,4 +7,21 @@
     background: var(--sheet);
     user-select: text;
   }
+  .box {
+    position: relative;
+    display: block;
+  }
+  .box .input {
+    width: 100%;
+    padding-right: 64px;
+  }
+  .box:has(> .end > :only-child) .input {
+    padding-right: 36px;
+  }
+  .end {
+    position: absolute;
+    inset: 0 2px 0 auto;
+    display: flex;
+    align-items: center;
+  }
 }

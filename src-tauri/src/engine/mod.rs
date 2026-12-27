@@ -18,6 +18,7 @@ use std::{
 
 mod accounts;
 mod agents;
+mod asked;
 mod attached;
 mod chats;
 mod checks;
@@ -31,6 +32,7 @@ mod rewind;
 mod said;
 mod turns;
 mod watch;
+mod words;
 
 pub use crate::db::{Review, SpentLimit};
 pub use accounts::AiAccount;
@@ -44,6 +46,7 @@ pub use pulls::{ProjectRepo, PullCheck, PullOffer};
 pub use review::{Delivery, PlacedComment, TaskReview};
 pub use rewind::RewindCheck;
 pub use said::Said;
+pub use words::{ToAvoid, Words, WordsFor};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -162,6 +165,8 @@ pub struct Engine {
     copies: Mutex<()>,
     /// Two uploads of the same task never make two pull requests.
     publishing: Mutex<()>,
+    /// Who writes something for the person right now. Taken after `step`.
+    writing: words::Writing,
     /// Lacrax is closing for good: nothing else starts, and nobody is told.
     leaving: AtomicBool,
     notify: Box<dyn Fn(Event) + Send + Sync>,
@@ -176,6 +181,7 @@ impl Engine {
         fs::create_dir_all(&home)
             .map_err(|e| Reason::HomeUnavailable.with(format!("{}: {e}", home.display())))?;
         let db = Db::open(&home.join("lacrax.db"))?;
+        words::forget_old(&home);
         let in_use = helper::helpers_in_use(&home, &db);
         let program =
             helper::permission_helper(&home, &program, in_use.as_deref()).unwrap_or(program);
@@ -193,6 +199,7 @@ impl Engine {
             creating: Mutex::default(),
             copies: Mutex::default(),
             publishing: Mutex::default(),
+            writing: Mutex::default(),
             leaving: AtomicBool::default(),
             notify: Box::new(notify),
         })
@@ -316,6 +323,7 @@ impl Engine {
         self.guard("stopping who builds agents", || self.stop_builders());
         self.guard("stopping the checks", || self.stop_all_checks());
         self.guard("stopping who proposes checks", || self.stop_all_proposing());
+        self.stop_all_words();
     }
 
     /// When and what, the oldest first: never the detail, which can name what is private.

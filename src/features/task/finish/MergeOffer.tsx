@@ -7,6 +7,7 @@ import { Bone, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { api, type Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { emptyPrompt, fileList } from '@lacrax/utils/tasks';
+import { CommitMessage } from './CommitMessage';
 import { type Offer, offersOf } from './offers';
 import { PullDialog } from './PullDialog';
 import { useStanding } from './useStanding';
@@ -91,6 +92,7 @@ export function MergeOffer({ task }: { task: Task }) {
           <Fragment key={offer}>{buttons[offer]}</Fragment>
         ))}
       </div>
+      {standing.check?.fit === 'placed' && <CommitMessage task={task.id} />}
       {isPublishing && (
         <PullDialog
           task={task}

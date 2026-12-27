@@ -277,9 +277,17 @@ export const sampleAnswers = {
       base: 'develop',
       url: '',
     },
-    text: review.summary,
     own_commits: 0,
     skips_hook: false,
+  },
+  propose_words: {
+    title: 'Remember the dates of the order filter',
+    text: 'The dates were lost when the page changed.\n\n- They stay in the address of the page.\n\nTypes and style, and tests: passed.',
+    avoid: [
+      { did: 'instale idb-keyval', without: 'sin instalar idb-keyval' },
+      { did: 'haga esperar a la tabla', without: 'sin hacer esperar a la tabla' },
+      { did: 'ejecute la migración', without: 'sin ejecutar la migración' },
+    ],
   },
   agent_page: {
     name: 'Bruno',

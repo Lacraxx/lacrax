@@ -150,6 +150,24 @@ impl Engine {
         Ok(TaskChecks { is_set, rows: list.into_iter().map(row).collect(), moved })
     }
 
+    /// How each check of its project came out for those files, whoever ran it. Nothing: nobody did.
+    pub(in crate::engine) fn checked(
+        &self,
+        t: &Task,
+        tree: &str,
+    ) -> Res<Vec<(String, Option<StepState>)>> {
+        let db = self.db();
+        let (list, runs) = (db.checks(&t.project)?.list, db.check_runs(&t.id)?);
+        let is_of_them = |r: &&CheckRun| r.closed && r.tree == tree && r.moved.is_empty();
+        let steps: Vec<_> = runs.iter().filter(is_of_them).flat_map(|r| &r.steps).collect();
+        let state = |c: &Check| {
+            let is_it = |s: &&&Step| s.command == c.command && s.state != StepState::Waiting;
+            steps.iter().find(is_it).map(|s| s.state)
+        };
+        let asked = list.into_iter().filter(|c| c.when != When::Once);
+        Ok(asked.map(|c| (c.name.clone(), state(&c))).collect())
+    }
+
     /// All that a check said the last time, for the person or for the agent that has to fix it.
     pub fn check_output(&self, id: &str, command: &str) -> Res<String> {
         let runs = self.db().check_runs(id)?;

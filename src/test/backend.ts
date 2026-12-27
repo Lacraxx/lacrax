@@ -273,7 +273,6 @@ export const pullCheck = (
     url: '',
     ...target,
   },
-  text: 'The cart keeps its prices.',
   own_commits: 0,
   skips_hook: false,
   ...change,

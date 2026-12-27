@@ -1,6 +1,6 @@
 import { useT } from '@verbaly/react';
-import { ArrowRight, GitPullRequest, TriangleAlert } from 'lucide-react';
-import { useId } from 'react';
+import { ArrowRight, GitPullRequest, Plus, TriangleAlert } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { Dialog } from '@lacrax/components/ui/Dialog';
@@ -12,6 +12,8 @@ import type { PullCheck, PullTarget, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { explain } from '@lacrax/utils/problems';
 import { pullName } from '@lacrax/utils/tasks';
+import { AskIcon } from '@lacrax/features/task/propose/AskIcon';
+import { WordsNote } from '@lacrax/features/task/propose/WordsNote';
 import { usePull } from './usePull';
 import styles from './PullDialog.module.css';
 
@@ -20,8 +22,10 @@ export function PullDialog({ task, onClose }: { task: Task; onClose: () => void 
   const app = useApp();
   const t = useT();
   const pull = usePull(task, onClose);
-  const { check, isOpen, problem, title, text, change, busy, close } = pull;
+  const { check, isOpen, problem, title, text, change, busy, close, writing, writtenBy } = pull;
   const about = useId();
+  // The one who opened it by hand is about to write in it.
+  const [isAdding, setAdding] = useState(false);
   const isUnconnected =
     problem?.reason === 'github_missing' || problem?.reason === 'github_signed_out';
   // Once it goes up nothing takes it back: closing is not cancelling.
@@ -73,18 +77,44 @@ export function PullDialog({ task, onClose }: { task: Task; onClose: () => void 
               <FormField label={t`Title`}>
                 <Input
                   autoFocus
+                  aria-label={t`Title`}
                   maxLength={256}
                   value={title}
                   onChange={(e) => change({ title: e.target.value })}
+                  end={
+                    <AskIcon
+                      name={t`Propose the title and the description`}
+                      writing={writing}
+                      undo={pull.undo}
+                    />
+                  }
                 />
               </FormField>
-              <FormField label={t`Text, from what the agent said at the end`}>
-                <TextArea
-                  rows={8}
-                  value={text}
-                  onChange={(e) => change({ text: e.target.value })}
-                />
-              </FormField>
+              <WordsNote writing={writing} />
+              {text === undefined ? (
+                <Button
+                  variant="faint"
+                  className={styles.add}
+                  onClick={() => {
+                    setAdding(true);
+                    change({ text: '' });
+                  }}
+                >
+                  <Plus size={14} aria-hidden />
+                  {t`Add a description`}
+                </Button>
+              ) : (
+                <FormField
+                  label={writtenBy ? t`Description, proposed by ${writtenBy}` : t`Description`}
+                >
+                  <TextArea
+                    autoFocus={isAdding}
+                    rows={8}
+                    value={text}
+                    onChange={(e) => change({ text: e.target.value })}
+                  />
+                </FormField>
+              )}
             </>
           )}
           <About id={about} check={check} />
@@ -98,12 +128,7 @@ export function PullDialog({ task, onClose }: { task: Task; onClose: () => void 
         !check && (
           <Skeleton name={t`Asking GitHub…`} className={styles.coming}>
             <Bone width="64%" />
-            {!task.pull_request && (
-              <>
-                <Bone width="100%" height={32} />
-                <Bone width="100%" height={168} />
-              </>
-            )}
+            {!task.pull_request && <Bone width="100%" height={32} />}
             <Lines of={2} />
           </Skeleton>
         )
