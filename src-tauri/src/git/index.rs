@@ -1,6 +1,6 @@
 //! What git has ready in a copy, in its own index or in one apart that leaves that one alone.
 
-use super::{ask, command, copies, said};
+use super::{command, copies, said};
 use crate::common::{Reason, Res};
 use std::{
     fs,
@@ -19,7 +19,7 @@ impl<'a> Index<'a> {
 
     /// Starts as its own: what git already read of each file, it does not read again.
     pub(super) fn apart(copy: &'a Path) -> Res<Self> {
-        let own = copy.join(ask(copy, &["rev-parse", "--git-path", "index"])?);
+        let own = copies::own_file(copy, "index")?;
         let apart = own.with_file_name(format!("lacrax-{}", uuid::Uuid::new_v4()));
         if own.exists() {
             fs::copy(own, &apart).map_err(|e| Reason::FileNotSaved.with(e))?;

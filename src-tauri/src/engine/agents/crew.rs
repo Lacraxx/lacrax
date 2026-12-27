@@ -49,9 +49,13 @@ impl Engine {
 
     /// What it is told and the folder of its agent: new each turn, whatever it did to it.
     pub(in crate::engine) fn crew_of(&self, t: &Task) -> Res<(String, Option<PathBuf>)> {
-        let general = if t.is_chat() { CHAT } else { RULES };
+        let general = if t.is_chat() {
+            CHAT.to_owned()
+        } else {
+            format!("{RULES}{}", self.told_of_checks(&t.project)?)
+        };
         if t.agent.is_empty() {
-            return Ok((general.into(), None));
+            return Ok((general, None));
         }
         let plugin = self.db().plugin_of(&t.id)?;
         let crew: Crew = serde_json::from_str(&plugin).map_err(|e| Reason::AgentMissing.with(e))?;

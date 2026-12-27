@@ -77,7 +77,27 @@ const question = {
 };
 const review = {
   summary: 'The filter now remembers the dates when you change pages. I added a test.',
+  changed: 'The dates of the filter stay when you change pages.',
 };
+const check = (name, command, when, paths, why) => ({ name, command, when, paths, why });
+const CHECKS = [
+  check('Get the copy ready', 'npm ci', 'once', [], 'A new copy does not bring node_modules.'),
+  check('Types and style', 'npm run lint', 'always', [], 'It is the first thing your CI runs.'),
+  check('Tests', 'npm test', 'paths', ['src/'], 'Your tests are next to each file.'),
+  check('From start to end', 'npm run e2e', 'asked', [], 'It opens a browser, and it is slow.'),
+];
+const checked = (i, state, seconds, more = {}) => ({
+  check: CHECKS[i],
+  is_due: i === 1 || i === 2,
+  state,
+  started_at: now - seconds * 1000,
+  seconds,
+  by_agent: false,
+  said: '',
+  gone: '',
+  touched: '',
+  ...more,
+});
 
 const message = (kind, text, verb = null, live = false) => ({
   kind,
@@ -274,6 +294,28 @@ export const sampleAnswers = {
     talk: [],
   },
   project_page: { pieces: [], branch: 'develop' },
+  project_checks: {
+    list: [
+      { check: CHECKS[0], last: 'passed', seconds: 9, gone: '' },
+      { check: CHECKS[1], last: 'passed', seconds: 12, gone: '' },
+      { check: CHECKS[2], last: 'passed', seconds: 41, gone: '' },
+      { check: CHECKS[3], last: null, seconds: 0, gone: '' },
+    ],
+    is_alone: false,
+    proposal: null,
+    problem: null,
+    looking: null,
+  },
+  task_checks: {
+    is_set: true,
+    rows: [
+      checked(0, 'passed', 9),
+      checked(1, 'passed', 12),
+      checked(2, 'passed', 41),
+      checked(3, null, 0),
+    ],
+    moved: [],
+  },
   pull_state: 'open',
   github_info: { state: 'ready', login: 'someone' },
   project_repos: [

@@ -3,7 +3,7 @@
 use super::{Engine, Event, Notice, STOPPED};
 use crate::{
     ai::{self, Ai, Finish, Launch, Limit, Run, permissions},
-    common::{Reason, Res, now, truncate_text},
+    common::{Reason, Res, now, truncate_text, unless_blank},
     db::{Decision, Review, SpentLimit, Status, Task, Turn},
     git::{self, Work},
 };
@@ -42,7 +42,11 @@ pub(super) fn ran_out(f: &Finish) -> Option<Limit> {
 }
 
 fn review(text: &str) -> Decision {
-    Decision::Review(Review { summary: truncate_text(text, 600) })
+    let (text, changed) = ai::split_changed(text);
+    let changed = truncate_text(&changed, 300);
+    // With nothing else in it, it is also all that there is to tell in a notice.
+    let summary = truncate_text(unless_blank(&text, &changed), 600);
+    Decision::Review(Review { summary, changed })
 }
 
 /// What a turn that is over leaves its task waiting for. `spent` is what it ran out of.
@@ -62,7 +66,11 @@ pub(super) fn outcome(
     }
     match ending(t.ai, run, finish, initialized) {
         Err(problem) => (Status::Stopped, Decision::Problem(problem)),
-        Ok(text) if t.is_chat() => (Status::Idle, review(&text)),
+        Ok(text) if t.is_chat() => {
+            // It has no card where the rest would be told.
+            let summary = truncate_text(&text, 600);
+            (Status::Idle, Decision::Review(Review { summary, changed: String::new() }))
+        }
         Ok(text) => match ai::split_question(&text) {
             (_, Some(question)) => (Status::Question, Decision::Question(question)),
             (text, None) => (Status::Review, review(&text)),

@@ -178,6 +178,7 @@ impl Engine {
         if text.is_empty() {
             return Err(Reason::PromptEmpty.into());
         }
+        self.drop_checks(id)?;
         // Before `step`: in a large project it takes a while, and the watcher goes on.
         self.restore_copy(&t)?;
         if t.status.is_closed() {

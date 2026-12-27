@@ -49,6 +49,7 @@ impl Engine {
             return Err(Reason::TaskOpen.into());
         }
         self.mend_task(id)?;
+        self.drop_checks(id)?;
         let copy = Path::new(&t.folder);
         // With its project moved elsewhere there is nowhere to save: it closes, and the copy stays.
         if !t.discarded && git::is_worktree(copy) {
@@ -143,6 +144,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskOpen.into());
         }
+        self.drop_checks(id)?;
         let repo = self.repo_of(&t)?;
         if let Some(folder) = git::open_elsewhere(&repo, &t.branch, Path::new(&t.folder))? {
             return Err(Reason::BranchInUse.with(folder));

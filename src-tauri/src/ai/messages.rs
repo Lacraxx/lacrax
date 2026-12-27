@@ -142,9 +142,60 @@ fn find_question(text: &str) -> Option<(String, Question)> {
     Some((before.to_owned(), question))
 }
 
+/// Where an agent says what is different now, on the last line of its answer.
+const CHANGED: &str = "CHANGED:";
+
+/// Splits it off. Said anywhere else, it is only part of the text.
+pub fn split_changed(text: &str) -> (String, String) {
+    let text = text.trim_end();
+    let (before, last) = text.rsplit_once('\n').unwrap_or(("", text));
+    let bare = |s: &str| s.trim_matches(|c: char| c.is_whitespace() || "*`".contains(c)).to_owned();
+    match bare(last).strip_prefix(CHANGED) {
+        Some(said) if !bare(said).is_empty() => (before.trim_end().to_owned(), bare(said)),
+        _ => (text.to_owned(), String::new()),
+    }
+}
+
+/// What it has written so far, without the lines that are for Lacrax. They may be only half there.
+pub(crate) fn without_marks(partial: &str) -> &str {
+    let partial = partial.split("QUESTION:").next().unwrap_or_default();
+    let line = partial.rfind('\n').map_or(0, |i| i + 1);
+    let last = partial[line..].trim_start_matches(['*', '`', ' ']);
+    let is_mark = last.starts_with(CHANGED) || (!last.is_empty() && CHANGED.starts_with(last));
+    let text = if is_mark { &partial[..line] } else { partial };
+    text.trim_end_matches(['*', '`'])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_changed_is_found_on_the_last_line_and_nowhere_else() {
+        for text in [
+            "Done.\n\nCHANGED: The dates stay.",
+            "Done.\n**CHANGED:** The dates stay.\n",
+            "Done.\n`CHANGED: The dates stay.`",
+        ] {
+            assert_eq!(split_changed(text), ("Done.".into(), "The dates stay.".into()), "{text:?}");
+        }
+        assert_eq!(split_changed("CHANGED: Only this."), (String::new(), "Only this.".into()));
+        for text in ["Done.", "CHANGED: it\nBut I went on.", "Done.\nCHANGED:", "It CHANGED: a lot"]
+        {
+            assert_eq!(split_changed(text), (text.into(), String::new()), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn while_it_writes_nobody_reads_what_is_for_lacrax() {
+        for half in ["C", "CHANGED", "CHANGED: The da", "**CHANGED:** The", "`CHAN"] {
+            assert_eq!(without_marks(&format!("Done.\n\n{half}")), "Done.\n\n", "{half:?}");
+        }
+        for text in ["Done.\nCan it?", "CHANGELOG is", "Half wa"] {
+            assert_eq!(without_marks(text), text);
+        }
+        assert_eq!(without_marks("Well.\nQUESTION: {\"q"), "Well.\n");
+    }
 
     #[test]
     fn a_question_is_found_however_the_model_dresses_it() {

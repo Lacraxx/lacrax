@@ -84,8 +84,9 @@ impl Engine {
             if t.is_chat() {
                 throw(Path::new(&t.folder), &gone)?;
             }
-            for turn in &turns {
-                throw(self.run(&turn.id).folder(), &gone)?;
+            let checked = self.db().check_runs(id)?;
+            for run in turns.iter().map(|x| &x.id).chain(checked.iter().map(|r| &r.id)) {
+                throw(self.run(run).folder(), &gone)?;
             }
             let _ = fs::remove_dir_all(self.crew_folder(id));
             if !t.is_chat() {

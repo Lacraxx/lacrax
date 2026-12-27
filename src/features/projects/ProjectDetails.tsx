@@ -11,6 +11,7 @@ import { api, type Project, type ProjectPage } from '@lacrax/lib/api';
 import { openInEditor } from '@lacrax/utils/editors';
 import { repoPage } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
+import { HowChecked } from './checks/HowChecked';
 import styles from './ProjectDetails.module.css';
 
 // Where a project is, and what it already tells to whoever works in it. It is read right here.
@@ -52,6 +53,7 @@ export function ProjectDetails({
       <div className={styles.details}>
         <OnThisPc id={id} path={path} />
         {repo !== undefined && <OnGithub repo={repo} />}
+        <HowChecked project={id} onAsk={onAsk} />
         <section>
           <h3>{t`What whoever works here already knows`}</h3>
           {error ? (

@@ -1,6 +1,7 @@
 //! Stands in for Claude Code, offline and free: the first word of the prompt says what it does.
 
 mod fake_builder;
+mod fake_checks;
 mod fake_codex;
 mod fake_gh;
 
@@ -179,6 +180,9 @@ fn main() {
         assert!(settings.contains("\"disableAllHooks\":true"), "{settings}");
         assert!(args.iter().any(|a| a == "--strict-mcp-config"));
         let rules = fs::read_to_string(after_flag("--append-system-prompt-file").unwrap()).unwrap();
+        if rules.contains("You say how the work") {
+            return finish(&fake_checks::answer(&prompt), false);
+        }
         assert!(rules.contains("You build an agent"));
         // With images, it is all inside of one message.
         let message: Value = serde_json::from_str(&prompt).unwrap_or_default();
@@ -262,6 +266,20 @@ fn main() {
             let end = prompt.split_once(' ').map_or("All set", |p| p.1).trim().to_owned();
             text(&end);
             finish(&end, false);
+        }
+        // It runs what it is told, and then says what is different now.
+        "ran" => {
+            fs::write("new.txt", "one\n").unwrap();
+            let command = prompt.trim().split_once(' ').unwrap().1;
+            say(
+                json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command}}]}}),
+            );
+            say(
+                json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "1 passed"}]}}),
+            );
+            let t = "It works.\n\nCHANGED: The cart keeps its dates.";
+            text(t);
+            finish(t, false);
         }
         "question" => {
             let t = "I need to know something.\nQUESTION: {\"question\": \"Blue or green?\", \"options\": [\"Blue\", \"Green\"]}";

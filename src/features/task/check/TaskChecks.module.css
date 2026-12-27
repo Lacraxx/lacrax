@@ -1,0 +1,29 @@
+.checks {
+  margin-top: 12px;
+  padding: 5px 12px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-s);
+}
+.again {
+  height: 26px;
+  margin-right: -6px;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.line b {
+  font-weight: 500;
+}

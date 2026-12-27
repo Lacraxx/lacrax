@@ -46,6 +46,7 @@ impl Db {
     pub fn remove_project(&self, id: &str) -> Res<()> {
         self.together(|| {
             self.change("delete from allowed where project = ?1", [id])?;
+            self.change("update checks set alone_since = 0 where project = ?1", [id])?;
             self.change("update projects set is_gone = 1 where id = ?1", [id])
         })
     }

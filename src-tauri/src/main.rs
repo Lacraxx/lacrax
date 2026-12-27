@@ -14,5 +14,9 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "codex") {
         return lacrax_lib::codex::run(args.get(2));
     }
+    // The checks of a task, `lacrax check <folder>`: they stay too.
+    if args.get(1).is_some_and(|a| a == "check") {
+        return lacrax_lib::engine::run_checks(args.get(2));
+    }
     lacrax_lib::run();
 }

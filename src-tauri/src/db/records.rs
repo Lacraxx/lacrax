@@ -254,6 +254,120 @@ pub struct Rewind {
     pub created_at: i64,
 }
 
+/// When a check is for a task.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    /// It gets a new copy ready for the others.
+    Once,
+    #[default]
+    Always,
+    /// Only if a file in one of its places changed.
+    Paths,
+    Asked,
+}
+
+/// One way to know whether the work in a project is good, as the person approved it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Check {
+    pub name: String,
+    /// It is run just as it is written here, at the top of the copy.
+    pub command: String,
+    pub when: When,
+    /// Folders, which end in "/", or whole files.
+    pub paths: Vec<String>,
+    pub why: String,
+}
+
+/// The checks that an AI proposes. None of them runs until the person applies them.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default)]
+pub struct CheckProposal {
+    pub checks: Vec<Check>,
+    /// What it says when there is little to check with.
+    pub note: String,
+    pub has_tests: bool,
+    /// What the person asked to change, and how the checks were then.
+    pub asked: String,
+    pub before: Vec<Check>,
+    /// The files that it was shown.
+    pub read: Vec<String>,
+    pub by: Ai,
+}
+
+/// An AI that is looking at a project right now, to propose how it is checked.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CheckAsking {
+    pub turn: String,
+    pub pid: u32,
+    pub started_at: u64,
+    pub asked_at: i64,
+    pub by: Ai,
+    pub asked: String,
+    pub before: Vec<Check>,
+    pub read: Vec<String>,
+}
+
+/// How a project is checked, and what an AI proposes for it.
+#[derive(Clone, Debug, Default)]
+pub struct Checks {
+    pub project: String,
+    pub list: Vec<Check>,
+    /// Since when they run by themselves as a task ends. With 0, only when the person says so.
+    pub alone_since: i64,
+    pub proposal: Option<CheckProposal>,
+    pub problem: Option<Problem>,
+    pub asking: Option<CheckAsking>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum StepState {
+    #[default]
+    Waiting,
+    Running,
+    Passed,
+    Failed,
+    /// It was stopped, or it took too long: nobody knows how it would have ended.
+    Unfinished,
+}
+
+/// One of the commands of a run, and how it went.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Step {
+    pub command: String,
+    /// It gets the copy ready: without it, the rest do not begin.
+    pub is_once: bool,
+    pub state: StepState,
+    pub started_at: i64,
+    pub seconds: u32,
+}
+
+/// The checks of a task that ran together, by Lacrax or by its agent.
+#[derive(Clone, Debug, Default)]
+pub struct CheckRun {
+    pub id: String,
+    pub task: String,
+    /// The turn whose work they looked at.
+    pub turn: String,
+    /// The files they looked at, by the name that git gives to all of them. Others are not checked.
+    pub tree: String,
+    pub by_agent: bool,
+    pub pid: u32,
+    pub started_at: u64,
+    pub closed: bool,
+    pub steps: Vec<Step>,
+    /// Files that were there and changed while they ran: what they say is not of these.
+    pub moved: Vec<String>,
+    pub created_at: i64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default)]

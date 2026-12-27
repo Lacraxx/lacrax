@@ -86,9 +86,19 @@ impl Run {
         self.0.join("message.json")
     }
 
-    /// What `lacrax codex` needs to know of its turn.
+    /// What `lacrax codex` needs to know of its turn, or `lacrax check` of what it runs.
     pub fn job(&self) -> PathBuf {
         self.0.join("job.json")
+    }
+
+    /// How far the checks of a task have come.
+    pub fn steps(&self) -> PathBuf {
+        self.0.join("steps.json")
+    }
+
+    /// What one of those checks said, by its place among them.
+    pub fn output(&self, step: usize) -> PathBuf {
+        self.0.join(format!("{step}.log"))
     }
 }
 
@@ -112,9 +122,11 @@ mod tests {
             run.rules(),
             run.message(),
             run.job(),
+            run.steps(),
+            run.output(1),
         ];
         let names = "instruction.txt events.jsonl err.log done attachments files permissions said \
-                     settings.json rules.md message.json job.json";
+                     settings.json rules.md message.json job.json steps.json 1.log";
         let expected = names.split(' ').map(|name| Path::new("home/runs/a-turn").join(name));
         assert!(all.iter().eq(expected.collect::<Vec<_>>().iter()), "{all:?}");
     }

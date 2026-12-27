@@ -59,7 +59,7 @@ fn text_of(name: &str, path: &Path) -> Res<String> {
     text.filter(|t| !t.contains('\0')).ok_or(Reason::AttachedNotText.with(name))
 }
 
-fn quoted(name: &str, text: &str) -> String {
+pub(in crate::engine) fn quoted(name: &str, text: &str) -> String {
     format!("<given name=\"{}\">\n{}\n</given>\n", name.replace('"', "'"), text.trim_end())
 }
 

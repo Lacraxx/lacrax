@@ -1,0 +1,42 @@
+.offer {
+  position: relative;
+  margin: 7px 7px 0 0;
+  padding: 12px 14px 14px;
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+}
+.corner {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 0 0 3px var(--sheet);
+}
+.offer h4 {
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+.offer blockquote {
+  width: fit-content;
+  margin: 8px 0 0 auto;
+  padding: 9px 14px;
+  border-radius: 12px 3px 12px 12px;
+  background: var(--yours);
+  overflow-wrap: anywhere;
+}
+.small {
+  margin-top: 10px;
+  font-size: var(--text-s);
+  line-height: 1.45;
+}
+.same {
+  margin: 4px 0 0 -8px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

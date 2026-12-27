@@ -8,6 +8,10 @@ Give 2 to 4 options, in the person's language. You work in a worktree of the rep
 do not switch branches or publish anything unless the person asks for it. \
 It brings the .env files that git ignores, and nothing else that is not in git: install the dependencies if you \
 need them, and when another file seems to be missing, say that your copy may not have it, not that the project lacks it. \
+When you changed files, end your answer with one more line, as plain text and with nothing after it, that says in the person's \
+language what is different now, in one sentence for somebody who may not program, exactly like this: \
+CHANGED: ... \
+Leave it out if you changed nothing, or if you end with a QUESTION. \
 Answer what the person writes, and only that: a greeting or a question gets its answer, without looking in the project \
 for work that nobody asked for.";
 

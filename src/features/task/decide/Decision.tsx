@@ -1,10 +1,6 @@
 import { useT } from '@verbaly/react';
-import type { ReactNode } from 'react';
 import { useApp } from '@lacrax/state/context';
-import { DecisionCard } from '@lacrax/components/talk/DecisionCard';
 import { Button } from '@lacrax/components/ui/Button';
-import { Bone } from '@lacrax/components/ui/Skeleton';
-import { ChangeCount } from '@lacrax/features/task/code/ChangeCount';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
@@ -14,6 +10,8 @@ import { formatMoment } from '@lacrax/utils/format';
 import { explain, toProblem } from '@lacrax/utils/problems';
 import { isChat, isEdit, isSignedOut, requestTitle, waitsForLimit } from '@lacrax/utils/tasks';
 import { limitTitle } from '@lacrax/utils/usage';
+import { Card, type Parts } from './Card';
+import { Finished } from './Finished';
 import type { Answer } from './useAnswer';
 import styles from './Decision.module.css';
 
@@ -41,43 +39,6 @@ export function Decision({
   if (task.status === 'review')
     return <Finished {...parts} changes={changes} openChanges={openChanges} goBack={goBack} />;
   return null;
-}
-
-interface Parts {
-  task: Task;
-  answer: Answer;
-}
-
-// The same one for all: what is asked, what it takes to decide and the buttons that do it.
-function Card({
-  answer: { busy, settled },
-  title,
-  actions,
-  label,
-  children,
-}: {
-  answer: Answer;
-  title?: ReactNode;
-  actions?: ReactNode;
-  // With it, it waits for something else, and not for the person.
-  label?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <DecisionCard
-      title={title}
-      about={
-        <>
-          {children}
-          {actions && <div className={styles.actions}>{actions}</div>}
-        </>
-      }
-      waits={!label}
-      label={label}
-      busy={busy}
-      settled={settled}
-    />
-  );
 }
 
 // All that is asked for. Allowing is not in orange: it should not be what calls the most.
@@ -155,69 +116,6 @@ function Question({ task, answer }: Parts) {
         ))
       }
     />
-  );
-}
-
-const SHOWN = 6;
-
-function Finished({
-  task,
-  answer,
-  changes,
-  openChanges,
-  goBack,
-}: Parts & {
-  changes?: FileChange[];
-  openChanges: (path?: string) => void;
-  goBack?: () => void;
-}) {
-  const t = useT();
-  const { busy, close } = answer;
-  // Their place is there before they come: they would push the buttons from under a click.
-  const many = changes?.length ?? task.files;
-  const more = many - SHOWN;
-  return (
-    <Card
-      answer={answer}
-      title={t`It finished. Do you take it as good?`}
-      actions={
-        <>
-          <Button variant="decide" disabled={busy} onClick={() => close(true)}>
-            {t`Mark as done`}
-          </Button>
-          {(many || task.files) > 0 && (
-            <Button onClick={() => openChanges()}>{t`See the changes`}</Button>
-          )}
-          {goBack && (
-            <Button variant="quiet" disabled={busy} onClick={goBack}>
-              {t`Go back to how it was`}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {many > 0 && (
-        <ul className={styles.files} aria-busy={!changes}>
-          {changes
-            ? changes.slice(0, SHOWN).map(({ path, added, removed }) => (
-                <li key={path}>
-                  <button type="button" className="code truncate" onClick={() => openChanges(path)}>
-                    {path}
-                  </button>
-                  <ChangeCount added={added} removed={removed} />
-                </li>
-              ))
-            : Array.from({ length: Math.min(many, SHOWN) }, (_, i) => (
-                <li key={i}>
-                  <Bone width={180} />
-                </li>
-              ))}
-          {more > 0 && (
-            <li className="muted">{t`{${more} | one: # file | other: # files} more`}</li>
-          )}
-        </ul>
-      )}
-    </Card>
   );
 }
 

@@ -2,7 +2,12 @@
 
 use super::{Index, ask, branch_exists, git, same_folder};
 use crate::common::{Problem, Reason, Res};
-use std::{fs, path::Path, thread, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
 /// Creates the worktree with its branch and returns the commit it starts from.
 pub fn create_worktree(repo: &Path, target: &Path, branch: &str) -> Res<String> {
@@ -54,6 +59,11 @@ fn add_worktree(repo: &Path, target: &Path, branch: &str) -> Res<()> {
     })
 }
 
+/// One that git keeps for this copy, out of its files: it goes away with it.
+pub fn own_file(copy: &Path, name: &str) -> Res<PathBuf> {
+    Ok(copy.join(ask(copy, &["rev-parse", "--git-path", name])?))
+}
+
 /// Git also keeps a note of each worktree: with an old one, it refuses to make it again.
 fn forget_worktree(repo: &Path, target: &Path) {
     let _ = git(repo, &["worktree", "remove", "--force", &target.to_string_lossy()]);
@@ -80,7 +90,7 @@ fn bring_env_files(repo: &Path, target: &Path) -> Res<()> {
     Ok(())
 }
 
-pub(super) fn is_env(path: &str) -> bool {
+pub(crate) fn is_env(path: &str) -> bool {
     path.rsplit('/').next().is_some_and(|name| name.starts_with(".env"))
 }
 

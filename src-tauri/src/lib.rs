@@ -20,6 +20,7 @@ fn forward(app: &tauri::AppHandle, e: Event) {
         Event::Tasks => app.emit("tasks", ()),
         Event::Account => app.emit("account", ()),
         Event::Conversation(id) => app.emit("conversation", id),
+        Event::Checks(of) => app.emit("checks", of),
         Event::Trouble(problem) => app.emit("trouble", problem),
         Event::Notice(notice) => {
             let focused =
@@ -68,6 +69,13 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             // What was in use, or half done, when Lacrax closed.
             let copies = engine.clone();
             thread::spawn(move || copies.release_copies());
+            let checks = engine.clone();
+            thread::spawn(move || {
+                loop {
+                    checks.watch_checks();
+                    thread::sleep(Duration::from_millis(400));
+                }
+            });
             thread::spawn(move || {
                 loop {
                     engine.tick();
@@ -108,6 +116,16 @@ pub fn run() {
             commands::rename_project,
             commands::pin,
             commands::project_page,
+            commands::project_checks,
+            commands::propose_checks,
+            commands::stop_proposing,
+            commands::save_checks,
+            commands::discard_checks,
+            commands::check_alone,
+            commands::task_checks,
+            commands::check_task,
+            commands::stop_checks,
+            commands::check_output,
             commands::build_agent,
             commands::bring_agent,
             commands::agent_page,

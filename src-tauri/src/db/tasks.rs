@@ -99,6 +99,7 @@ impl Db {
         self.together(|| {
             self.change("delete from turns where task = ?1", [id])?;
             self.change("delete from rewinds where task = ?1", [id])?;
+            self.change("delete from check_runs where task = ?1", [id])?;
             self.change("delete from tasks where id = ?1", [id])
         })
     }

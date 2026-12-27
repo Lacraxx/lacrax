@@ -91,6 +91,12 @@ pub fn way(folder: &Path, now: &str, point: &str) -> Res<Way> {
     Ok(way)
 }
 
+/// The files that were there then and are not the same now. What is new since then is not one.
+pub fn moved(folder: &Path, then: &str, now: &str) -> Res<Vec<String>> {
+    let how = ["diff", "--name-only", "--no-renames", "--diff-filter=a", "-z", then, now];
+    Ok(git(folder, &how)?.split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect())
+}
+
 /// The files of a branch whose copy is gone.
 pub fn tree_of(repo: &Path, branch: &str) -> Res<String> {
     ask(repo, &["rev-parse", &format!("refs/heads/{branch}^{{tree}}")])

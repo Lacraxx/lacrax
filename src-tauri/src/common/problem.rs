@@ -102,6 +102,10 @@ pub enum Reason {
     AgentUnsafe,
     /// What acts by itself is not what the person approved.
     AgentChanged,
+    /// What an AI proposed to check a project with is not a list that can be read.
+    ChecksUnclear,
+    /// A command with something in it that is not seen when it is read.
+    CheckNotPlain,
     ProcessClosed,
     StoppedByPerson,
     EditorMissing,

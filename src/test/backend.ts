@@ -11,7 +11,10 @@ import type {
   AppState,
   Message,
   Piece,
+  Check,
+  CheckRow,
   Project,
+  ProjectChecks,
   Prompt,
   PullCheck,
   PullTarget,
@@ -293,6 +296,41 @@ export const message = (change: Partial<Message> = {}): Message => ({
   ...change,
 });
 
+export const check = (change: Partial<Check> = {}): Check => ({
+  name: 'Tests',
+  command: 'npm test',
+  when: 'always',
+  paths: [],
+  why: 'They are next to each file.',
+  ...change,
+});
+
+// One of the checks of a finished task, that its work calls for and nobody has run
+export const checkRow = (
+  change: Partial<Omit<CheckRow, 'check'>> = {},
+  own: Partial<Check> = {},
+): CheckRow => ({
+  check: check(own),
+  is_due: true,
+  state: null,
+  started_at: 0,
+  seconds: 0,
+  by_agent: false,
+  said: '',
+  gone: '',
+  touched: '',
+  ...change,
+});
+
+export const projectChecks = (change: Partial<ProjectChecks> = {}): ProjectChecks => ({
+  list: [],
+  is_alone: false,
+  proposal: null,
+  problem: null,
+  looking: null,
+  ...change,
+});
+
 export const emptyPrompt: Prompt = {
   text: '',
   images: [],
@@ -340,6 +378,8 @@ export function backend(answers: Record<string, unknown> = {}) {
     project_repos: [],
     agent_page: agentPage(),
     project_page: { pieces: [], branch: 'develop' },
+    project_checks: projectChecks(),
+    task_checks: { is_set: true, rows: [], moved: [] },
     ...answers,
   };
   mockWindows('main');

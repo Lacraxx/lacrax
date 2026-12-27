@@ -1,0 +1,72 @@
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.small {
+  margin-top: 10px;
+  font-size: var(--text-s);
+  line-height: 1.45;
+}
+.problem {
+  margin-bottom: 8px;
+}
+.looking {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+.looking ul {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--text-s);
+}
+.looking li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+.missing {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+.missing b {
+  font-weight: 600;
+}
+.square {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+.alone {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 14px;
+}
+.alone b {
+  display: block;
+  font-weight: 500;
+}
+.alone small {
+  font-size: var(--text-s);
+  line-height: 1.45;
+}

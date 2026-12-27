@@ -117,7 +117,7 @@ impl Engine {
     }
 
     /// When Lacrax or an agent last wrote in the copy. Nothing: there is an agent at work in it.
-    fn at_rest_since(&self, t: &Task, last: Option<&Turn>) -> Res<Option<SystemTime>> {
+    pub(super) fn at_rest_since(&self, t: &Task, last: Option<&Turn>) -> Res<Option<SystemTime>> {
         if t.status.is_open() {
             return Ok(None);
         }
@@ -201,6 +201,7 @@ impl Engine {
 
     /// The files first, and then the conversation: closing Lacrax in between leaves all as it was.
     fn turn_to(&self, t: &Task, to: &Turning) -> Res<()> {
+        self.drop_checks(&t.id)?;
         let (repo, copy) = (self.repo_of(t)?, Path::new(&t.folder));
         let now_there = Now::of(&repo, copy, &t.branch)?.covering(to.point)?;
         let git::Way { gone, back } = git::way(copy, &now_there.tree, to.point)?;

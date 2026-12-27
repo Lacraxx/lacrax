@@ -35,6 +35,7 @@ impl Engine {
 
     /// Out of Lacrax, and only that: its folder, its branches and what was said stay.
     pub fn remove_project(&self, id: &str) -> Res<()> {
+        self.stop_proposing(id)?;
         // With all of them taken no task of it begins, goes on or closes meanwhile.
         let _creating = lock(&self.creating);
         let _copies = self.lock_copies();

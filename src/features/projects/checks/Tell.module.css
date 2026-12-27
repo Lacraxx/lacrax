@@ -1,0 +1,22 @@
+.tell {
+  display: flex;
+  align-items: center;
+  margin-top: 14px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+}
+.tell:focus-within {
+  border-color: var(--accent);
+}
+.tell input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  background: none;
+  outline: none;
+}
+.send {
+  width: 34px;
+  padding: 0;
+}

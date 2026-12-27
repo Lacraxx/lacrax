@@ -185,7 +185,11 @@ export type Prompt = {
 
 export type Said = { text: string; images: Array<ImageAttachment>; attached: Array<Attached> };
 
-export type Review = { summary: string };
+export type Review = {
+  summary: string;
+  // What its agent changed, in a sentence of its own. Empty: it did not say it.
+  changed?: string;
+};
 
 export type Notice = {
   task: string;
@@ -483,6 +487,8 @@ export type Reason =
   | 'agent_invalid'
   | 'agent_unsafe'
   | 'agent_changed'
+  | 'checks_unclear'
+  | 'check_not_plain'
   | 'process_closed'
   | 'stopped_by_person'
   | 'editor_missing'
@@ -595,6 +601,87 @@ export type ProjectPage = {
   pieces: Array<Piece>;
   // The branch that the person has open.
   branch: string;
+};
+
+export type When = 'once' | 'always' | 'paths' | 'asked';
+
+export type Check = {
+  name: string;
+  // It is run just as it is written here, at the top of the copy.
+  command: string;
+  when: When;
+  // Folders, which end in "/", or whole files.
+  paths: Array<string>;
+  why: string;
+};
+
+export type CheckProposal = {
+  checks: Array<Check>;
+  // What it says when there is little to check with.
+  note: string;
+  has_tests: boolean;
+  // What the person asked to change, and how the checks were then.
+  asked: string;
+  before: Array<Check>;
+  // The files that it was shown.
+  read: Array<string>;
+  by: Ai;
+};
+
+export type StepState = 'waiting' | 'running' | 'passed' | 'failed' | 'unfinished';
+
+export type KnownCheck = {
+  check: Check;
+  // How it went the last time, in any task. Nothing: it never ran.
+  last: StepState | null;
+  seconds: number;
+  // The script that it needs and the project does not have any more.
+  gone: string;
+};
+
+export type Looking = {
+  by: Ai;
+  asked: string;
+  asked_at: number;
+  // The files that it was shown.
+  read: Array<string>;
+};
+
+export type ProjectChecks = {
+  list: Array<KnownCheck>;
+  // They run by themselves when a task ends.
+  is_alone: boolean;
+  proposal: CheckProposal | null;
+  // Why there is no proposal, when one was asked for.
+  problem: Problem | null;
+  // An AI is on it right now.
+  looking: Looking | null;
+};
+
+export type CheckRow = {
+  check: Check;
+  // The work of this task calls for it.
+  is_due: boolean;
+  // Nothing: nobody has run it with the files as they are now.
+  state: StepState | null;
+  started_at: number;
+  seconds: number;
+  // It was its agent who ran it, while it worked.
+  by_agent: boolean;
+  // The end of what it said, if it did not pass.
+  said: string;
+  // The script that it needs and is not there any more.
+  gone: string;
+  // The file that this task changed, and with it what this runs.
+  touched: string;
+};
+
+export type TaskChecks = {
+  // Somebody has said how its project is checked.
+  is_set: boolean;
+  rows: Array<CheckRow>;
+  // Files that the checks changed while they ran: what they said is not of these any more.
+  moved: Array<string>;
 };
 
 export type TrayPlan = {

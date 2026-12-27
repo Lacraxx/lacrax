@@ -75,6 +75,14 @@ const MIGRATIONS: &[&str] = &[
        base text not null, session text not null, session_started integer not null, forks_at text not null,
        files integer not null default 0, created_at integer not null, is_done integer not null default 0);
      create index rewinds_of_a_task on rewinds (task);",
+    "create table checks (
+       project text primary key references projects (id), list text not null default '[]', alone_since integer not null default 0,
+       proposal text not null default 'null', problem text not null default 'null', asking text not null default 'null');
+     create table check_runs (
+       n integer primary key autoincrement, id text not null unique, task text not null references tasks (id), turn text not null,
+       tree text not null, by_agent integer not null default 0, pid integer not null default 0, started_at integer not null default 0,
+       closed integer not null default 0, steps text not null default '[]', moved text not null default '[]', created_at integer not null);
+     create index check_runs_of_a_task on check_runs (task);",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

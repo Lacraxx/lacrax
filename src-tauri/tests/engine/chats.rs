@@ -37,6 +37,18 @@ fn a_chat_needs_no_project_and_waits_for_nobody() {
 }
 
 #[test]
+fn a_chat_shows_all_that_was_said_in_it() {
+    let m = bench();
+    let ask = Prompt { text: "ran echo".into(), ..Default::default() };
+    let t = m.engine.create("", ask).unwrap();
+    let t = m.wait_for(&t.id, Status::Idle);
+    // In a task that line goes in its card, and a chat has none.
+    let whole = "It works.\n\nCHANGED: The cart keeps its dates.";
+    assert_eq!(told(&m, &t.id).last().unwrap().1, whole);
+    assert_eq!(asked(&t), json!({"summary": whole}));
+}
+
+#[test]
 fn a_chat_whose_folder_is_gone_goes_on() {
     let m = bench();
     let t = m.engine.create("", Prompt { text: "tell me".into(), ..Default::default() }).unwrap();

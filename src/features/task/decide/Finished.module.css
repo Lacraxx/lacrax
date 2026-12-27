@@ -1,0 +1,24 @@
+.phrase {
+  max-width: 62ch;
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+}
+.files {
+  margin-top: 8px;
+}
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+.files button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.files button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

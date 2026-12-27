@@ -23,6 +23,7 @@ mod manage;
 mod page;
 
 pub(super) use builder::Builder;
+pub(super) use given::quoted;
 pub use made::{Made, Stage};
 pub use page::{AgentPage, FileEdit, Suggestion, Talk};
 

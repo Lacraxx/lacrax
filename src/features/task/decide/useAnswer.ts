@@ -111,8 +111,11 @@ export function useAnswer(task: Task) {
     deny,
     resume,
     wait,
-    reply: (text: string) =>
-      decide(() => api.send(id, { ...emptyPrompt(task), agent: task.agent, text })),
+    // What is sent may still have to be read from somewhere.
+    reply: (text: string | Promise<string>) =>
+      decide(async () =>
+        api.send(id, { ...emptyPrompt(task), agent: task.agent, text: await text }),
+      ),
     // What was written stays: it is what picks the task up again.
     close: (isDone: boolean) =>
       decide(

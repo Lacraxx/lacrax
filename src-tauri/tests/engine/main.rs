@@ -6,6 +6,7 @@ mod bench;
 
 mod accounts;
 mod chats;
+mod checks;
 mod copies;
 mod halfway;
 mod projects;
@@ -17,8 +18,8 @@ use bench::*;
 use lacrax_lib::{
     ai::{Ai, MessageKind, Verb, permissions::Denier},
     common::{Reason, Res},
-    db::{Key, ModelRecord, Settings, Status, Task},
-    engine::{Engine, Event, ImageAttachment, Prompt, look_at},
+    db::{Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
+    engine::{CheckRow, Engine, Event, ImageAttachment, Prompt, TaskChecks, look_at},
     git::{Fit, Work},
     github::{Connection, Github, PullState, PullTarget},
 };

@@ -20,6 +20,7 @@ mod accounts;
 mod agents;
 mod attached;
 mod chats;
+mod checks;
 mod conversation;
 mod copies;
 mod helper;
@@ -34,6 +35,7 @@ pub use crate::db::{Review, SpentLimit};
 pub use accounts::AiAccount;
 pub use agents::{AgentPage, FileEdit, Made, NewAgent, Stage, Suggestion, Talk};
 pub use attached::{Looked, look_at};
+pub use checks::{CheckRow, KnownCheck, Looking, ProjectChecks, TaskChecks, run_checks};
 use conversation::Readers;
 pub use copies::Loss;
 pub use projects::ProjectPage;
@@ -47,6 +49,8 @@ pub enum Event {
     Tasks,
     /// There is something new in this conversation: of a task, or of an agent being built.
     Conversation(String),
+    /// How this project is checked, or how the work of this task came out.
+    Checks(String),
     /// Whose account an AI works with, or what is left of its plan.
     Account,
     Notice(Notice),
@@ -302,8 +306,12 @@ impl Engine {
                     self.stop_now(&t.id).and(read)
                 });
             }
-            self.stop_builders()
+            Ok(())
         });
+        // Each one apart: if one cannot be written down, the rest stop all the same.
+        self.guard("stopping who builds agents", || self.stop_builders());
+        self.guard("stopping the checks", || self.stop_all_checks());
+        self.guard("stopping who proposes checks", || self.stop_all_proposing());
     }
 
     /// When and what, the oldest first: never the detail, which can name what is private.

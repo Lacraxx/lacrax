@@ -1,0 +1,34 @@
+.lines {
+  display: grid;
+  margin: 8px 0 4px;
+}
+.lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.square {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+.lines b {
+  font-weight: 600;
+}
+.command {
+  display: block;
+  margin: 1px 0 2px;
+  overflow-wrap: anywhere;
+}
+.note {
+  font-size: var(--text-s);
+}
+.when {
+  flex: none;
+  max-width: 45%;
+  height: 26px;
+  margin: -3px -8px 0 0;
+  color: var(--text);
+}

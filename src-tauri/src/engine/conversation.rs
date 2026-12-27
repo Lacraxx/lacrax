@@ -32,10 +32,13 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
     }
 }
 
-/// As the window has it. Its question goes apart, and there may be nothing else in it.
-fn for_window(mut m: Message, is_over: bool) -> Option<Message> {
+/// As the window has it. What goes in the card of a task is not told here: nothing may be left.
+fn for_window(mut m: Message, is_chat: bool, is_over: bool) -> Option<Message> {
     if m.kind == MessageKind::Text {
         m.text = ai::split_question(&m.text).0;
+        if !is_chat {
+            m.text = ai::split_changed(&m.text).0;
+        }
         if m.text.is_empty() {
             return None;
         }
@@ -47,12 +50,11 @@ fn for_window(mut m: Message, is_over: bool) -> Option<Message> {
 }
 
 /// What it managed to write stays, even if it is stopped halfway.
-fn half_written(partial: &str, is_over: bool) -> Option<Message> {
+fn half_written(partial: &str, is_chat: bool, is_over: bool) -> Option<Message> {
     if partial.is_empty() {
         return None;
     }
-    let text = partial.split("QUESTION:").next().unwrap_or_default();
-    let text = text.trim_end_matches(['*', '`']).to_owned();
+    let text = if is_chat { partial } else { ai::without_marks(partial) }.to_owned();
     Some(Message { text, live: !is_over, at: u64::MAX, ..Default::default() })
 }
 
@@ -122,8 +124,9 @@ impl Engine {
         let mut all = self.with_reader(t, &turn.id, |l| {
             l.read(&run.events());
             l.mark_allowed(&run, turn.closed);
-            let whole = l.messages.iter().cloned().filter_map(|m| for_window(m, turn.closed));
-            whole.chain(half_written(&l.partial, turn.closed)).collect::<Vec<_>>()
+            let whole =
+                l.messages.iter().cloned().filter_map(|m| for_window(m, t.is_chat(), turn.closed));
+            whole.chain(half_written(&l.partial, t.is_chat(), turn.closed)).collect::<Vec<_>>()
         });
         for (at, text) in said::heard(&run) {
             let i = all.iter().position(|m| m.at >= at).unwrap_or(all.len());

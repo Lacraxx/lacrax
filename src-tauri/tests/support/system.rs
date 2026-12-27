@@ -74,3 +74,6 @@ impl Drop for Held {
         let _ = fs::set_permissions(&self.0, self.1.clone());
     }
 }
+
+/// A command that is still at it when anybody looks, in the terminal of each system.
+pub(crate) const LONG: &str = if cfg!(windows) { "ping -n 60 127.0.0.1 >nul" } else { "sleep 60" };

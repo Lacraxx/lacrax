@@ -94,6 +94,8 @@ const texts = (t: T, detail: string): Record<Reason, string> => ({
   agent_invalid: t`${detail} is not a file that an agent can have, or it is not well written. Nothing was changed.`,
   agent_unsafe: t`${detail} would act without asking you, so it was refused. Nothing was changed.`,
   agent_changed: t`What runs on its own in this agent is not what you approved. Look at it in its page and approve it.`,
+  checks_unclear: t`What it proposed could not be understood. Ask for it again, or write it yourself.`,
+  check_not_plain: t`The command of ${detail} has something that cannot be read. Write it again, in one line.`,
   process_closed: t`The process closed halfway through the work. What it did is saved.`,
   stopped_by_person: t`You stopped it. What it did is saved.`,
   editor_missing: t`${detail} is not on this PC.`,

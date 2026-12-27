@@ -5,6 +5,7 @@ import type {
   Ai,
   AllowedCommand,
   AppState,
+  Check,
   DiffLine,
   FileChange,
   Github,
@@ -16,6 +17,7 @@ import type {
   Pinnable,
   ProgramInfo,
   Project,
+  ProjectChecks,
   ProjectPage,
   ProjectRepo,
   Prompt,
@@ -27,6 +29,7 @@ import type {
   Said,
   Settings,
   Task,
+  TaskChecks,
   TrayLine,
   TrayWords,
 } from './backend';
@@ -46,6 +49,20 @@ export const api = {
     invoke<void>('rename_project', { project, name }),
   pin: (what: Pinnable, id: string, on: boolean) => invoke<void>('pin', { what, id, on }),
   projectPage: (project: string) => invoke<ProjectPage>('project_page', { project }),
+  projectChecks: (project: string) => invoke<ProjectChecks>('project_checks', { project }),
+  // With nothing in `asked`, from the start. Otherwise, what the person wants to be different.
+  proposeChecks: (project: string, ai: Ai, model: string, asked: string, language: string) =>
+    invoke<void>('propose_checks', { project, ai, model, asked, language }),
+  stopProposing: (project: string) => invoke<void>('stop_proposing', { project }),
+  // The whole list, as the person has it in front.
+  saveChecks: (project: string, checks: Check[]) =>
+    invoke<void>('save_checks', { project, checks }),
+  discardChecks: (project: string) => invoke<void>('discard_checks', { project }),
+  checkAlone: (project: string, on: boolean) => invoke<void>('check_alone', { project, on }),
+  taskChecks: (task: string) => invoke<TaskChecks>('task_checks', { task }),
+  checkTask: (task: string, commands: string[]) => invoke<void>('check_task', { task, commands }),
+  stopChecks: (task: string) => invoke<void>('stop_checks', { task }),
+  checkOutput: (task: string, command: string) => invoke<string>('check_output', { task, command }),
   openProjectFile: (project: string, file: string) =>
     invoke<void>('open_project_file', { project, file }),
   buildAgent: (prompt: Prompt, own: NewAgent) => invoke<string>('build_agent', { prompt, own }),

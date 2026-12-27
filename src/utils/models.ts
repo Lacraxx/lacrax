@@ -31,6 +31,16 @@ export const modelsOf = (t: T, { id, account }: AiInfo): Model[] =>
     note: notes(t).get(m.id) ?? m.note,
   }));
 
+// For what takes a moment and little of the plan. The first of them that the account has.
+const LIGHT: Record<Ai, string[]> = {
+  claude: ['haiku'],
+  codex: ['gpt-6-luna', 'gpt-5.6-luna'],
+};
+
+// Empty: the one its app chooses.
+export const lightModelOf = (t: T, ai: AiInfo) =>
+  LIGHT[ai.id].find((id) => modelsOf(t, ai).some((m) => m.id === id)) ?? '';
+
 interface Effort {
   id: string;
   name: string;

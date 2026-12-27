@@ -29,6 +29,9 @@ pub struct SpentLimit {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Review {
     pub summary: String,
+    /// What its agent changed, in a sentence of its own. Empty: it did not say it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub changed: String,
 }
 
 #[cfg(test)]
@@ -50,6 +53,10 @@ mod tests {
     fn request(kind: RequestKind, code: &str, detail: &str) -> Decision {
         let (id, code, detail) = ("r1".into(), code.into(), detail.into());
         Decision::Permission(PermissionRequest::new(id, kind, code, detail))
+    }
+
+    fn review(summary: &str, changed: &str) -> Decision {
+        Decision::Review(Review { summary: summary.into(), changed: changed.into() })
     }
 
     #[test]
@@ -74,9 +81,10 @@ mod tests {
                 Some(Decision::Limit(SpentLimit { limit })),
                 r#"{"limit":{"days":0,"kind":"session","resets_at":1766000000000,"scope":"","used":100.0}}"#,
             ),
+            (Some(review("It is done.", "")), r#"{"summary":"It is done."}"#),
             (
-                Some(Decision::Review(Review { summary: "It is done.".into() })),
-                r#"{"summary":"It is done."}"#,
+                Some(review("It is done.", "The dates stay.")),
+                r#"{"changed":"The dates stay.","summary":"It is done."}"#,
             ),
             (
                 Some(Decision::Problem(Reason::ClaudeError.with("Overloaded"))),

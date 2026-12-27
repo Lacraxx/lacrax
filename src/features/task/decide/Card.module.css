@@ -1,0 +1,10 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.foot {
+  margin-top: 12px;
+  font-size: var(--text-s);
+}

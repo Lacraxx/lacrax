@@ -1,0 +1,28 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-height: 30px;
+}
+.name {
+  font-weight: 500;
+}
+.said {
+  font-variant-numeric: tabular-nums;
+}
+.act {
+  height: 24px;
+  margin-right: -6px;
+}
+.output {
+  flex: 1 0 100%;
+  max-height: min(320px, 40vh);
+  margin: 0 0 6px 19px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}

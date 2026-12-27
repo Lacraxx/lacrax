@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::de::DeserializeOwned;
 
 mod agents;
+mod checks;
 mod decision;
 mod history;
 mod key;

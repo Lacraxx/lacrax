@@ -50,7 +50,7 @@ pub fn open(c: &mut Command) -> io::Result<(u32, u64)> {
     let c = own_session(c);
     let child = c.spawn()?;
     let pid = child.id();
-    let since = started_at(pid).unwrap_or(0);
+    let since = since(pid);
     #[cfg(unix)]
     see_off(child);
     Ok((pid, since))
@@ -73,6 +73,11 @@ fn started_at(pid: u32) -> Option<u64> {
     let mut fields = stat.rsplit_once(") ")?.1.split(' ');
     let is_over = matches!(fields.next()?, "Z" | "X");
     fields.nth(18)?.parse().ok().filter(|_| !is_over)
+}
+
+/// When a process of our own began, to know it again.
+pub(crate) fn since(pid: u32) -> u64 {
+    started_at(pid).unwrap_or(0)
 }
 
 /// Compares the start time too: pids are used again.
