@@ -10,6 +10,8 @@ import { Working } from '@lacrax/components/talk/Working';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { classes } from '@lacrax/utils/classes';
+import { formatMoment } from '@lacrax/utils/format';
+import { GoBack } from '@lacrax/features/task/rewind/GoBack';
 import { blocksOf, isChange, marksOf, type Step, summaryOf, type Turn } from '@lacrax/utils/turns';
 import { ConversationAction, LookedAt, Summary } from './ConversationAction';
 import styles from './ConversationTurn.module.css';
@@ -19,6 +21,8 @@ interface Around {
   changes: FileChange[];
   // To the changes of the task, and of this file if there is one.
   openChanges: (path?: string) => void;
+  // To before one of the messages of the person.
+  goBack?: (message: Step) => void;
 }
 
 // What the person asked, what the agent did about it, and what it said at the end.
@@ -32,7 +36,19 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
   const isWorking = isLast && around.status === 'running';
   return (
     <>
-      {asked && <Asked {...asked} />}
+      {asked && (
+        <Asked
+          {...asked}
+          near={
+            (asked.asked_at > 0 || asked.turn) && (
+              <>
+                {asked.asked_at > 0 && <time>{formatMoment(asked.asked_at)}</time>}
+                {asked.turn && around.goBack && <GoBack onPress={() => around.goBack!(asked)} />}
+              </>
+            )
+          }
+        />
+      )}
       {(work.length > 0 || answer || isWorking) && (
         <div className={styles.agent}>
           <TaskFace task={task} size={24} thinks={isWorking} />
@@ -99,7 +115,7 @@ function Work({
         <div key={step.at} className={styles.heard}>
           <p className={classes(styles.read, 'muted')}>
             <MessageCircle size={15} aria-hidden />
-            {t`It read your message`}
+            {step.waiting ? t`It did not read this message` : t`It read your message`}
           </p>
           <p className={classes(styles.words, 'selectable')}>{step.text}</p>
         </div>

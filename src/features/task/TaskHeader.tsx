@@ -9,7 +9,7 @@ import { aiNames } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { openInEditor } from '@lacrax/utils/editors';
 import { effortNameOf } from '@lacrax/utils/models';
-import { isChat, isClosed, modelName, statusLabels } from '@lacrax/utils/tasks';
+import { isChat, isClosed, modelName, statusOf } from '@lacrax/utils/tasks';
 import { StatusIcon } from './StatusIcon';
 import { TaskTitle } from './TaskTitle';
 import styles from './TaskHeader.module.css';
@@ -30,7 +30,7 @@ export function TaskHeader({ task }: { task: Task }) {
         <p className={styles.about}>
           <span className={styles.status}>
             <StatusIcon status={task.status} />
-            {statusLabels(t)[task.status]}
+            {statusOf(t, task)}
           </span>
           <span className="truncate muted">
             <Who task={task} />

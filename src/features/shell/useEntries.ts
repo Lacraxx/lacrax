@@ -2,7 +2,7 @@ import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
 import { useNewTask, useSaved } from '@lacrax/state/useNewTask';
 import { agentName, hereOf } from '@lacrax/utils/agents';
-import { statusLabels, titleOf } from '@lacrax/utils/tasks';
+import { statusOf, titleOf } from '@lacrax/utils/tasks';
 
 export interface Entry {
   name: string;
@@ -18,7 +18,6 @@ export function useEntries(): Entry[] {
   const startTask = useNewTask();
   const again = useSaved();
   const isLight = app.theme === 'light';
-  const statuses = statusLabels(t);
   return [
     { name: t`New chat`, kind: 'Ctrl N', run: app.goHome },
     { name: t`Settings`, kind: 'Ctrl ,', run: () => app.openDialog('settings') },
@@ -53,7 +52,7 @@ export function useEntries(): Entry[] {
     })),
     ...app.tasks.map((x) => ({
       name: titleOf(t, x),
-      kind: statuses[x.status],
+      kind: statusOf(t, x),
       run: () => app.openTask(x.id),
     })),
   ];

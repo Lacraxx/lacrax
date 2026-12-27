@@ -56,6 +56,8 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
 
 fn finish(r: &mut EventReader, turn: &Value) {
     r.partial.clear();
+    // Codex goes back to a whole turn, and only to one that ended.
+    r.kept.extend(turn["id"].as_str().map(str::to_owned));
     let error = turn["status"] != "completed";
     // Which window it was, and when it is back, was told before with the figures of the plan.
     let is_spent = turn["error"]["codexErrorInfo"] == "usageLimitExceeded";

@@ -1,13 +1,17 @@
 //! Worktrees, changes and files. Everything goes through the machine's own `git`.
 
 mod copies;
+mod index;
 mod merge;
+mod points;
 mod push;
 mod work;
 
 use crate::common::{Reason, Res, no_window};
 pub use copies::*;
+use index::Index;
 pub use merge::*;
+pub use points::*;
 pub use push::*;
 use std::{
     path::Path,
@@ -34,7 +38,10 @@ fn call(folder: &Path, args: &[&str]) -> Res<Output> {
 }
 
 fn output(folder: &Path, args: &[&str]) -> Res<Vec<u8>> {
-    let s = call(folder, args)?;
+    said(call(folder, args)?)
+}
+
+fn said(s: Output) -> Res<Vec<u8>> {
     if s.status.success() {
         Ok(s.stdout)
     } else {

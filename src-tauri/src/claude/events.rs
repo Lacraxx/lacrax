@@ -12,10 +12,14 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
     if e["parent_tool_use_id"].is_string() {
         return;
     }
+    if matches!(e["type"].as_str(), Some("assistant" | "user")) && e["error"].is_null() {
+        r.kept.extend(e["uuid"].as_str().map(str::to_owned));
+    }
     match as_text(&e["type"]) {
         "system" if e["subtype"] == "init" => {
             r.initialized = true;
             r.model = as_text(&e["model"]).into();
+            r.session = as_text(&e["session_id"]).into();
         }
         "stream_event" => {
             if let Some(t) = e["event"]["delta"]["text"].as_str() {

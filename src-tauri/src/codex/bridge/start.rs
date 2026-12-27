@@ -41,7 +41,12 @@ pub(super) fn open_thread(
     } else {
         how["threadId"] = json!(job.session);
         how["excludeTurns"] = json!(true);
-        server.ask("thread/resume", how)?
+        if job.forks_at.is_empty() {
+            server.ask("thread/resume", how)?
+        } else {
+            how["lastTurnId"] = json!(job.forks_at);
+            server.ask("thread/fork", how)?
+        }
     };
     check_guard(&opened)?;
     let id = opened["thread"]["id"].clone();

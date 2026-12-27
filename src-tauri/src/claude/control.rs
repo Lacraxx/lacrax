@@ -8,6 +8,8 @@ use crate::{
 use serde_json::Value;
 use std::{path::Path, process::Stdio, time::Instant};
 
+const MOST_LOST: usize = 8;
+
 pub(super) struct Control {
     pipe: Pipe,
     /// For everything it is asked, and not for each thing.
@@ -28,6 +30,11 @@ impl Control {
         Ok(Self { pipe, until: Instant::now() + PATIENCE })
     }
 
+    /// Told nothing else, it leaves: badly, if what it was opened with is not there.
+    fn ends_well(mut self) -> bool {
+        self.pipe.ends_well(self.until)
+    }
+
     pub(super) fn say(&self, message: &Value) {
         self.pipe.input.say(message);
     }
@@ -36,6 +43,23 @@ impl Control {
     pub(super) fn next(&self) -> Option<Value> {
         self.pipe.next_before(self.until)
     }
+}
+
+/// Among what it said in a turn, the last that is in its own history of that session.
+pub fn last_kept(
+    claude: &Path,
+    folder: &Path,
+    session: &str,
+    turn: &[String],
+) -> Res<Option<String>> {
+    // What it did not write down is the last tenths of a second.
+    for id in turn.iter().rev().take(MOST_LOST) {
+        let back = ["--resume", session, "--resume-session-at", id, "--fork-session"];
+        if Control::open(claude, folder, &back)?.ends_well() {
+            return Ok(Some(id.clone()));
+        }
+    }
+    Ok(None)
 }
 
 impl Drop for Control {

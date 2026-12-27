@@ -1,4 +1,4 @@
-import type { Message, Status, Verb } from '@lacrax/lib/api';
+import type { Aside, Message, Status, Verb } from '@lacrax/lib/api';
 import { currentLocale, type T } from '@lacrax/lib/i18n';
 import { fileName, shorten } from './format';
 import { verbFor, verbs } from './tasks';
@@ -9,6 +9,8 @@ export type Step = Message & { at: number };
 // From what the person asks to what the agent says at the end.
 export interface Turn {
   asked?: Step;
+  // In its place, and with nothing else: what was put aside there.
+  aside?: Aside;
   work: Step[];
   answer?: Step;
   isLast: boolean;
@@ -21,13 +23,15 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
   const turns: Turn[] = [];
   messages.forEach((message, at) => {
     const step = { ...message, at };
+    if (message.aside) return void turns.push({ aside: message.aside, work: [], isLast: false });
     const isAsked = message.kind === 'user';
     if (isAsked || !turns.length)
       turns.push({ asked: isAsked ? step : undefined, work: [], isLast: false });
     if (!isAsked) turns.at(-1)!.work.push(step);
   });
-  turns.forEach((turn, i) => {
-    turn.isLast = i === turns.length - 1;
+  const last = turns.findLast((turn) => !turn.aside);
+  turns.forEach((turn) => {
+    turn.isLast = turn === last;
     const isOver = !turn.isLast || !UNANSWERED.includes(status);
     if (isOver && turn.work.at(-1)?.kind === 'text') turn.answer = turn.work.pop();
   });
@@ -39,6 +43,16 @@ const isDone = (m: Message) => m.kind === 'action' && !m.denied && (!m.error || 
 const isLook = (m: Message) => isDone(m) && (m.verb === 'read' || m.verb === 'search');
 const CHANGES: (Verb | null)[] = ['edit', 'write', 'delete'];
 export const isChange = (m: Message) => isDone(m) && CHANGES.includes(m.verb);
+
+// The message that an answer goes back to: the last one that the person can go back to.
+export const lastAsked = (messages: Message[] = []) => messages.findLast((m) => m.turn);
+
+// What it ran since that message. Nobody can say what each one did out of the files.
+export function commandsSince(messages: Message[], message: Message) {
+  const since = messages.slice(messages.findIndex((m) => m.turn === message.turn));
+  const ran = since.filter((m) => m.kind === 'action' && m.verb === 'run' && !m.denied);
+  return [...new Set(ran.map((m) => m.text))];
+}
 
 // What it looks at in a row goes together. What it changes or runs is never put away.
 export function blocksOf(work: Step[]): Step[][] {

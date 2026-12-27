@@ -14,7 +14,7 @@ export const permissionModes = (t: T) =>
     ['plan', t`Plan only`, t`It reads and proposes. It changes nothing`],
   ] as const;
 
-export const statusLabels = (t: T): Record<Status, string> => ({
+const statusLabels = (t: T): Record<Status, string> => ({
   queued: t`Queued`,
   running: t`In progress`,
   permission: t`Permission`,
@@ -26,6 +26,10 @@ export const statusLabels = (t: T): Record<Status, string> => ({
   done: t`Done`,
   cancelled: t`Cancelled`,
 });
+
+// A task is only like a chat when the person went back to before its first message.
+export const statusOf = (t: T, task: Task) =>
+  task.status === 'idle' && !isChat(task) ? t`Not started` : statusLabels(t)[task.status];
 
 // With no project: nothing to review, to merge or to close.
 export const isChat = (t: Pick<Task, 'project'>) => !t.project;
@@ -161,7 +165,7 @@ function doingLine(t: T, { verb, text }: NonNullable<Task['doing']>) {
 export function taskLine(t: T, x: Task, project: string): string {
   switch (x.status) {
     case 'idle':
-      return t`Chat`;
+      return isChat(x) ? t`Chat` : t`Not started, in ${project}`;
     case 'permission':
       return isChat(x) ? t`Permission in a chat` : t`Permission in ${project}`;
     case 'question':

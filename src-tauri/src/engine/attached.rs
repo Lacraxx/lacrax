@@ -3,7 +3,7 @@
 use super::{Engine, ImageAttachment};
 use crate::{
     ai::{Ai, Attached},
-    common::{Reason, Res, unreadable},
+    common::{Reason, Res, now, unreadable},
     db::Turn,
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -133,6 +133,7 @@ impl Engine {
             instruction: text.into(),
             images: images.len() as u32,
             attached,
+            asked_at: now(),
             ..Default::default()
         })
     }

@@ -178,6 +178,19 @@ fn what_was_there_before_is_in_its_place_and_nothing_is_pinned() {
 }
 
 #[test]
+fn a_conversation_of_before_is_whole_and_has_nothing_to_go_back_to() {
+    let h = History::version_1(1);
+    drop(h.open(&MIGRATIONS[..12]).unwrap());
+    let db = Db::open(&h.path()).unwrap();
+    assert_nothing_lost(&db);
+    let turns = db.turns("t1").unwrap();
+    let [turn] = &turns[..] else { panic!("{turns:?}") };
+    assert_eq!((turn.asked_at, turn.point.as_str(), turn.aside.as_str()), (0, "", ""));
+    assert!(db.task("t1").unwrap().forks_at.is_empty());
+    assert!(db.rewinds("t1").unwrap().is_empty());
+}
+
+#[test]
 fn each_step_runs_once_and_leaves_a_copy_of_before() {
     let h = History::version_1(1);
     // While someone else has it open, the latest change stays in the "-wal" file.

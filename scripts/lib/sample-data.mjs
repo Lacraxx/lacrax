@@ -92,6 +92,10 @@ const message = (kind, text, verb = null, live = false) => ({
   error: false,
   live,
   unfinished: false,
+  // Only one of the person begins a turn, that they can go back to before.
+  asked_at: kind === 'user' ? now - 1500000 : 0,
+  turn: kind === 'user' ? 'a-turn' : null,
+  aside: null,
 });
 
 const models = (...all) =>
@@ -230,7 +234,7 @@ export const sampleAnswers = {
     { model: HAIKU, tasks: 9, first_try: 6 },
     { model: LUNA, tasks: 4, first_try: 3 },
   ],
-  discard_loss: { files: 2, added: 89, kept_in: '' },
+  discard_loss: { files: 2, added: 89, kept_in: '', aside: 0 },
   check_merge: { fit: 'ready', into: 'develop', files: [] },
   pull_offer: { repo: 'acme/customer-panel', is_behind: false },
   check_pull: {
@@ -289,6 +293,11 @@ export const sampleAnswers = {
     { path: 'db/migrations/014_shipping_status.sql', added: 6, removed: 0 },
     { path: 'src/orders/model.ts', added: 3, removed: 0 },
   ],
+  check_rewind: {
+    gone: ['db/migrations/014_shipping_status.sql'],
+    back: ['src/orders/model.ts'],
+    own: [],
+  },
   file_diff: [],
   list_files: [],
   read_file: '',

@@ -12,7 +12,7 @@ test('it opens ready to write, and what is asked with no project is a chat', asy
     { load_state: state([], { projects: [] }), create_task: chat },
     false,
   );
-  expect(document.activeElement).toBe(start().getByRole('textbox'));
+  await waitFor(() => expect(document.activeElement).toBe(start().getByRole('textbox')));
   expect(start().getByText(/^A conversation\. It opens no folder/)).toBeTruthy();
   await person.keyboard('hello');
   rust.answer('load_state', state([chat], { projects: [] }));

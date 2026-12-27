@@ -5,7 +5,7 @@ use crate::common::{Reason, Res, now};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TASKS: &str = "select id, project, title, is_named, status, decision, branch, folder, base, session, session_started, \
+const TASKS: &str = "select id, project, title, is_named, status, decision, branch, folder, base, session, session_started, forks_at, \
 ai, agent, model, actual_model, effort, permissions, (select coalesce(sum(tokens), 0) from turns where task = tasks.id) as tokens, \
 files, added, removed, created_at, since, is_seen, is_pinned, starts_at, started_from, merged_into, discarded, pull_request, uploaded from tasks";
 
@@ -27,6 +27,7 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         base: r.get("base")?,
         session: r.get("session")?,
         session_started: r.get("session_started")?,
+        forks_at: r.get("forks_at")?,
         ai: ai(r)?,
         agent: r.get("agent")?,
         model: r.get("model")?,
@@ -97,6 +98,7 @@ impl Db {
     pub fn delete_task(&self, id: &str) -> Res<()> {
         self.together(|| {
             self.change("delete from turns where task = ?1", [id])?;
+            self.change("delete from rewinds where task = ?1", [id])?;
             self.change("delete from tasks where id = ?1", [id])
         })
     }
@@ -149,14 +151,15 @@ impl Db {
         )
     }
 
-    /// `session` is empty when it was Lacrax who named it.
+    /// `session` is empty when its AI does not name it. After going back, it is another one.
     pub fn mark_session_started(&self, t: &Task, model: &str, session: &str) -> Res<bool> {
         let session = if session.is_empty() { &t.session } else { session };
-        if t.session_started && t.actual_model == model && t.session == session {
+        let is_known = t.session_started && t.forks_at.is_empty();
+        if is_known && t.actual_model == model && t.session == session {
             return Ok(false);
         }
         self.did_change(
-            "update tasks set session_started = 1, actual_model = ?2, session = ?3 where id = ?1",
+            "update tasks set session_started = 1, actual_model = ?2, session = ?3, forks_at = '' where id = ?1",
             [t.id.as_str(), model, session],
         )
     }

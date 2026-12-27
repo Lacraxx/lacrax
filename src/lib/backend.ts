@@ -268,7 +268,7 @@ export type ModelRecord = {
   first_try: number;
 };
 
-export type MessageKind = 'user' | 'text' | 'action' | 'said';
+export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside';
 
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
@@ -279,6 +279,14 @@ export type News = {
   version: string;
   // The Highlights of its release, in English.
   notes: string;
+};
+
+export type Aside = {
+  id: string;
+  at: number;
+  // Those that going back changed.
+  files: number;
+  messages: Array<Message>;
 };
 
 export type Message = {
@@ -301,6 +309,11 @@ export type Message = {
   live: boolean;
   // Its turn ended before it did.
   unfinished: boolean;
+  // When the person asked for it. With 0, nobody kept it.
+  asked_at: number;
+  // The turn that it began, if the person can go back to before it.
+  turn: string | null;
+  aside: Aside | null;
 };
 
 export type FileChange = { path: string; added: number; removed: number };
@@ -327,6 +340,16 @@ export type Loss = {
   added: number;
   // The branch of the person that has all of it right now, if there is one.
   kept_in: string;
+  // The times that the person went back, whose files are nowhere else.
+  aside: number;
+};
+
+export type RewindCheck = {
+  // They were not there then.
+  gone: Array<string>;
+  back: Array<string>;
+  // Those of them that somebody touched after its agent ended.
+  own: Array<string>;
 };
 
 export type Connection = 'ready' | 'signed_out' | 'missing';
@@ -423,6 +446,10 @@ export type Reason =
   | 'files_in_the_way'
   | 'merge_failed'
   | 'work_discarded'
+  | 'point_missing'
+  | 'branch_moved_on'
+  | 'file_in_use'
+  | 'not_gone_back'
   | 'github_missing'
   | 'github_signed_out'
   | 'github_silent'

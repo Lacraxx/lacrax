@@ -9,7 +9,7 @@ import type { Project, Task } from '@lacrax/lib/api';
 import { aiNames } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { leavesOf } from '@lacrax/utils/lists';
-import { needsYou, statusLabels, titleOf } from '@lacrax/utils/tasks';
+import { needsYou, statusOf, titleOf } from '@lacrax/utils/tasks';
 import { Row } from './Row';
 import styles from './ProjectBranch.module.css';
 
@@ -92,7 +92,7 @@ function Leaf({ task }: { task: Task }) {
   const app = useApp();
   const t = useT();
   const title = titleOf(t, task);
-  const status = statusLabels(t)[task.status];
+  const status = statusOf(t, task);
   const agent = app.agent(task.agent)?.name;
   const who = agent ? t`${agent}, agent` : aiNames[task.ai];
   return (

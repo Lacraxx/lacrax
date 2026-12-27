@@ -13,6 +13,7 @@ mod history;
 mod key;
 mod projects;
 mod records;
+mod rewinds;
 mod saved;
 mod tasks;
 mod turns;

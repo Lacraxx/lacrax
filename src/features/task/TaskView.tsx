@@ -8,9 +8,11 @@ import { Decision } from '@lacrax/features/task/decide/Decision';
 import { Dock } from '@lacrax/features/task/decide/Dock';
 import { useAnswer } from '@lacrax/features/task/decide/useAnswer';
 import { Files } from '@lacrax/features/task/code/Files';
-import type { Task } from '@lacrax/lib/api';
+import { RewindDialog } from '@lacrax/features/task/rewind/RewindDialog';
+import type { Message, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { isBlocked, isChat, isFinished } from '@lacrax/utils/tasks';
+import { lastAsked } from '@lacrax/utils/turns';
 import { TaskHeader } from './TaskHeader';
 import { useProgress } from './useProgress';
 import { useSeen } from './useSeen';
@@ -27,6 +29,9 @@ export function TaskView({ task }: { task: Task }) {
   const answer = useAnswer(task);
   useSeen(task);
   const { thread, changes } = useProgress(task);
+  // The message that the person is about to go back to.
+  const [back, setBack] = useState<Message>();
+  const last = lastAsked(thread.data);
   // The one that is open in the changes. On coming back to them, the first one again.
   const [file, setFile] = useState('');
   const show = (next: TabName, path = '') => {
@@ -67,6 +72,8 @@ export function TaskView({ task }: { task: Task }) {
             changes={changes.data ?? []}
             openChanges={openChanges}
             takeBack={answer.takeBack}
+            goBack={setBack}
+            recover={answer.recover}
             decision={
               <Decision
                 key={`${task.since} ${task.decision?.id}`}
@@ -74,6 +81,7 @@ export function TaskView({ task }: { task: Task }) {
                 answer={answer}
                 changes={changes.data ?? (changes.error ? [] : undefined)}
                 openChanges={openChanges}
+                goBack={last && (() => setBack(last))}
               />
             }
           />
@@ -96,6 +104,15 @@ export function TaskView({ task }: { task: Task }) {
         </button>
       )}
       <Dock task={task} answer={answer} />
+      {back && (
+        <RewindDialog
+          task={task}
+          message={back}
+          messages={thread.data ?? []}
+          rewind={answer.rewind}
+          onClose={() => setBack(undefined)}
+        />
+      )}
     </main>
   );
 }

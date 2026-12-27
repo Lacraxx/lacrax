@@ -16,6 +16,11 @@ use uuid::Uuid;
 /// A window is not back at the very second: asking too early would only end the same way.
 const MARGIN: i64 = 60_000;
 
+/// Its AI does not remember these, and the person still has them in the conversation.
+const AGAIN: &str = "[Before this message the person asked you for what comes next, and you were stopped halfway. You do \
+not remember it, but whatever you had changed is still in the files.]";
+const NOW: &str = "[And this is what they ask for now:]";
+
 /// Where a new task works.
 #[derive(Default)]
 struct Place {
@@ -42,6 +47,7 @@ impl Engine {
             Some(proj) => self.new_copy(proj, &title)?,
             None => self.new_room(&id)?,
         };
+        let repo = proj.as_ref().map(|p| PathBuf::from(&p.path));
         let task = Task {
             id: id.clone(),
             project: proj.map(|p| p.id).unwrap_or_default(),
@@ -60,6 +66,11 @@ impl Engine {
             started_from: place.started_from,
             ..Default::default()
         };
+        // A copy that was just made is as its branch.
+        let point = repo.map_or(Ok(String::new()), |repo| git::tree_of(&repo, &task.branch));
+        // Failing here would leave a copy that is of no task.
+        let point = point.unwrap_or_else(|e| self.without_point(&task, &e));
+        let turn = self.at_point(&task, turn, point);
         {
             // Without its instruction nobody would know what to do, and it could never go on.
             let db = self.db();
@@ -151,29 +162,39 @@ impl Engine {
             // Out of Lacrax, nobody would see it work.
             self.db().project(&t.project)?;
         }
-        let last = self.last_turn(id)?;
-        let unread = self.unread(&t)?;
+        let turns = self.db().turns(id)?;
+        let last = turns.last();
+        let unread = self.unread(&t, last)?;
         // Its agent never got to read what it was asked for: it all goes together.
-        let before = unread.as_ref().map(|turn| Said {
+        let before = unread.map(|turn| Said {
             text: turn.instruction.clone(),
             images: self.images_of(turn),
             attached: self.attached_of(turn),
         });
         let now = Said { text: p.text, images: p.images, attached: p.attached };
-        let all = before.into_iter().chain(self.left_unsaid(&last)).chain([now]);
+        let left = last.map(|turn| self.left_unsaid(turn)).unwrap_or_default();
+        let all = before.into_iter().chain(left).chain([now]);
         let Said { text, images, attached } = Said::join(all);
         if text.is_empty() {
             return Err(Reason::PromptEmpty.into());
         }
         // Before `step`: in a large project it takes a while, and the watcher goes on.
         self.restore_copy(&t)?;
+        if t.status.is_closed() {
+            self.settle_base(&t)?;
+        }
+        let t = self.db().task(id)?;
+        let point = self.point_now(&t);
         let _step = self.lock_step();
         let turn = self.prepare_turn(t.ai, &text, &images, &attached)?;
+        let turn = self.at_point(&t, turn, point);
+        let kept = turns.len() - usize::from(unread.is_some());
+        self.tell_again(self.untold(&t, &turns[..kept]), &turn)?;
         {
             let db = self.db();
             db.together(|| {
                 db.set_options(id, &p.model, &p.effort, permissions)?;
-                match &unread {
+                match unread {
                     // Kept, the person and the agent would read it twice.
                     Some(before) => {
                         db.replace_turn(id, &before.id, &turn, &Uuid::new_v4().to_string())?;
@@ -186,15 +207,32 @@ impl Engine {
                 db.set_merged(id, "")
             })?;
         }
-        match &unread {
-            Some(before) => drop(fs::remove_dir_all(self.run(&before.id).folder())),
-            None => self.forget_unsaid(&last),
+        match (unread, last) {
+            (Some(before), _) => {
+                let _ = fs::remove_dir_all(self.run(&before.id).folder());
+                let _ = self.repo_of(&t).and_then(|repo| git::forget(&repo, [id, &before.id]));
+            }
+            (None, Some(last)) => self.forget_unsaid(last),
+            (None, None) => {}
         }
         self.dispatch_now();
         self.tasks_changed();
         self.settled(id);
         self.conversation_changed(id);
         Ok(())
+    }
+
+    /// Before what it is asked for now, what it was asked and does not remember.
+    fn tell_again(&self, untold: &[Turn], turn: &Turn) -> Res<()> {
+        if untold.is_empty() {
+            return Ok(());
+        }
+        let file = self.run(&turn.id).instruction();
+        let failed = |e: std::io::Error| Reason::PromptNotSaved.with(e);
+        let now = fs::read_to_string(&file).map_err(failed)?;
+        let before: Vec<_> = untold.iter().map(|x| x.instruction.as_str()).collect();
+        let all = format!("{AGAIN}\n\n{}\n\n{NOW}\n\n{now}", before.join("\n\n"));
+        fs::write(file, all).map_err(failed)
     }
 
     pub fn resume(&self, id: &str, p: Prompt, otherwise: &str) -> Res<()> {
@@ -204,20 +242,29 @@ impl Engine {
 
     /// If the person wrote nothing the agent reads `otherwise`, which comes in their language.
     fn written_or(&self, t: &Task, mut p: Prompt, otherwise: &str) -> Res<Prompt> {
-        if p.text.trim().is_empty() && self.unread(t)?.is_none() {
+        if p.text.trim().is_empty() && !self.has_unread(t)? {
             p.text = otherwise.into();
         }
         Ok(p)
     }
 
     /// The last message, if nobody read it: its agent never opened, or failed before anything else.
-    fn unread(&self, t: &Task) -> Res<Option<Turn>> {
-        let last = self.last_turn(&t.id)?;
+    fn unread<'a>(&self, t: &Task, last: Option<&'a Turn>) -> Res<Option<&'a Turn>> {
+        let Some(last) = last else { return Ok(None) };
+        // Something came after it, and the person went back: it was read then.
+        if self.db().rewinds(&t.id)?.iter().any(|r| r.place == last.id) {
+            return Ok(None);
+        }
         let failed = self.with_reader(t, &last.id, |l| {
             l.read(&self.run(&last.id).events());
             l.went_unread()
         });
         Ok((!t.session_started || last.pid == 0 || failed).then_some(last))
+    }
+
+    fn has_unread(&self, t: &Task) -> Res<bool> {
+        let last = self.db().last_turn(&t.id)?;
+        Ok(self.unread(t, last.as_ref())?.is_some())
     }
 
     /// The person signed in again: what could not get through goes on its way.
@@ -233,7 +280,7 @@ impl Engine {
                 // One that cannot go does not keep the others waiting.
                 self.guard("sending again after signing in", || {
                     // Halfway through its work, how to go on is up to the person.
-                    if self.unread(t)?.is_none() {
+                    if !self.has_unread(t)? {
                         return Ok(());
                     }
                     let same = Prompt {

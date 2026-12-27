@@ -2,9 +2,9 @@
 
 use super::{Engine, said::Waiting};
 use crate::{
-    ai::{self, Doing, EventReader, Message, MessageKind, Run, said},
+    ai::{self, Aside, Doing, EventReader, Message, MessageKind, Run, said},
     common::{Res, lock},
-    db::{Task, Turn},
+    db::{Rewind, Task, Turn},
 };
 use std::{collections::HashMap, sync::MutexGuard};
 
@@ -18,10 +18,14 @@ pub(super) struct Readers {
     pub(super) builders: HashMap<String, super::agents::Builder>,
 }
 
-fn asked_in(turn: &Turn) -> Message {
+fn asked_in(t: &Task, turn: &Turn) -> Message {
+    // A chat has no copy, and of what was thrown away there is nothing to go back to.
+    let has_way_back = !t.is_chat() && !t.discarded && turn.aside.is_empty();
     Message {
         kind: MessageKind::User,
         text: turn.instruction.clone(),
+        asked_at: turn.asked_at,
+        turn: has_way_back.then(|| turn.id.clone()),
         images: turn.images,
         attached: turn.attached.clone(),
         ..Default::default()
@@ -74,20 +78,42 @@ impl Engine {
     }
 
     pub fn conversation(&self, id: &str) -> Res<Vec<Message>> {
-        let (t, turns) = {
+        let (t, turns, rewinds) = {
             let db = self.db();
-            (db.task(id)?, db.turns(id)?)
+            (db.task(id)?, db.every_turn(id)?, db.rewinds(id)?)
         };
         self.show(id);
-        let mut all = Vec::new();
-        for turn in &turns {
-            all.push(asked_in(turn));
-            all.extend(self.said_in(&t, turn));
+        Ok(self.told(&t, &turns, &rewinds, ""))
+    }
+
+    /// The conversation, or what was put aside one of the times that the person went back.
+    fn told(&self, t: &Task, turns: &[Turn], rewinds: &[Rewind], of: &str) -> Vec<Message> {
+        // Each one, where it happened: at the very start, or after the turn that was left last.
+        let aside = |place: &str| {
+            let here = rewinds.iter().filter(|r| r.place == place && r.id != of);
+            let put = |r: &Rewind| Message {
+                kind: MessageKind::Aside,
+                aside: Some(Aside {
+                    id: r.id.clone(),
+                    at: r.created_at,
+                    files: r.files,
+                    messages: self.told(t, turns, rewinds, &r.id),
+                }),
+                ..Default::default()
+            };
+            here.map(put).collect::<Vec<_>>()
+        };
+        let mut all = if of.is_empty() { aside("") } else { Vec::new() };
+        let mut mine = turns.iter().filter(|x| x.aside == of).peekable();
+        while let Some(turn) = mine.next() {
+            all.push(asked_in(t, turn));
+            all.extend(self.said_in(t, turn));
+            if mine.peek().is_none() {
+                all.extend(still_unread(&self.run(&turn.id)));
+            }
+            all.extend(aside(&turn.id));
         }
-        if let Some(last) = turns.last() {
-            all.extend(still_unread(&self.run(&last.id)));
-        }
-        Ok(all)
+        all
     }
 
     /// All that was said in a turn, after what the person asked for.

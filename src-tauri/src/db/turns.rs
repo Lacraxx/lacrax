@@ -5,10 +5,13 @@ use crate::common::Res;
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TURNS: &str =
-    "select id, instruction, images, attached, pid, started_at, closed from turns where task = ?1";
+const TURNS: &str = "select id, instruction, images, attached, pid, started_at, closed, asked_at, point, base, aside \
+from turns where task = ?1";
 
-const LAST: &str = "order by n desc limit 1";
+/// What the person put aside is out of the conversation until they bring it back.
+const LIVE: &str = "and aside = ''";
+
+const LAST: &str = "and aside = '' order by n desc limit 1";
 
 fn read_turn(r: &Row) -> rusqlite::Result<Turn> {
     Ok(Turn {
@@ -19,11 +22,20 @@ fn read_turn(r: &Row) -> rusqlite::Result<Turn> {
         pid: r.get("pid")?,
         started_at: r.get::<_, i64>("started_at")? as u64,
         closed: r.get("closed")?,
+        asked_at: r.get("asked_at")?,
+        point: r.get("point")?,
+        base: r.get("base")?,
+        aside: r.get("aside")?,
     })
 }
 
 impl Db {
     pub fn turns(&self, task: &str) -> Res<Vec<Turn>> {
+        self.all(&format!("{TURNS} {LIVE} order by n"), [task], read_turn)
+    }
+
+    /// Also those that were put aside.
+    pub fn every_turn(&self, task: &str) -> Res<Vec<Turn>> {
         self.all(&format!("{TURNS} order by n"), [task], read_turn)
     }
 
@@ -34,8 +46,18 @@ impl Db {
 
     pub fn create_turn(&self, task: &str, t: &Turn) -> Res<()> {
         self.change(
-            "insert into turns (id, task, instruction, images, attached) values (?1, ?2, ?3, ?4, ?5)",
-            params![t.id, task, t.instruction, t.images, json!(t.attached).to_string()],
+            "insert into turns (id, task, instruction, images, attached, asked_at, point, base)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                t.id,
+                task,
+                t.instruction,
+                t.images,
+                json!(t.attached).to_string(),
+                t.asked_at,
+                t.point,
+                t.base
+            ],
         )
     }
 
@@ -44,9 +66,11 @@ impl Db {
         self.together(|| {
             self.change("delete from turns where id = ?1", [before])?;
             self.create_turn(task, t)?;
+            // What was put aside after it stays after it.
+            self.change("update rewinds set place = ?2 where place = ?1", [before, &t.id])?;
             self.change(
                 "update tasks set session_started = 0, session = ?2
-                 where id = ?1 and 1 = (select count(*) from turns where task = ?1)",
+                 where id = ?1 and 1 = (select count(*) from turns where task = ?1 and aside = '')",
                 [task, session],
             )
         })
@@ -87,5 +111,10 @@ mod tests {
         let ask = format!("explain query plan {TURNS} {LAST}");
         let plan = db.all(&ask, ["t"], |r| r.get::<_, String>("detail")).unwrap();
         assert_eq!(plan, ["SEARCH turns USING INDEX turns_of_a_task (task=?)"]);
+        db.0.execute("update turns set aside = 'r' where id = 'b'", []).unwrap();
+        assert_eq!(db.last_turn("t").unwrap().unwrap().id, "a", "b was put aside");
+        let ids = |all: Vec<Turn>| all.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(db.turns("t").unwrap()), ["a"]);
+        assert_eq!(ids(db.every_turn("t").unwrap()), ["a", "b"]);
     }
 }

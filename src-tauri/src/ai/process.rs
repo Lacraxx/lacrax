@@ -19,6 +19,8 @@ pub struct Launch<'a> {
     pub folder: &'a Path,
     pub session: &'a str,
     pub is_new: bool,
+    /// Another conversation, which begins with that one up to here. Empty: it goes on with it.
+    pub forks_at: &'a str,
     pub model: &'a str,
     pub effort: &'a str,
     pub permissions: &'a str,

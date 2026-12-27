@@ -15,7 +15,7 @@ use std::{
 use uuid::Uuid;
 
 /// A folder without its `.git` is no copy: an editor makes it again when it saves an old file.
-fn has_copy(t: &Task) -> bool {
+pub(super) fn has_copy(t: &Task) -> bool {
     Path::new(&t.folder).join(".git").exists()
 }
 
@@ -27,6 +27,8 @@ pub struct Loss {
     pub added: u32,
     /// The branch of the person that has all of it right now, if there is one.
     pub kept_in: String,
+    /// The times that the person went back, whose files are nowhere else.
+    pub aside: u32,
 }
 
 impl Engine {
@@ -46,6 +48,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskOpen.into());
         }
+        self.mend_task(id)?;
         let copy = Path::new(&t.folder);
         // With its project moved elsewhere there is nowhere to save: it closes, and the copy stays.
         if !t.discarded && git::is_worktree(copy) {
@@ -102,7 +105,8 @@ impl Engine {
             }
         }
         let added = changes.iter().map(|c| c.added).sum();
-        Ok(Loss { files: changes.len() as u32, added, kept_in })
+        let aside = self.db().rewinds(id)?.len() as u32;
+        Ok(Loss { files: changes.len() as u32, added, kept_in, aside })
     }
 
     /// The only thing that touches the folder of the person, and only when they ask for it.
@@ -147,11 +151,13 @@ impl Engine {
         self.db().discard(id)?;
         self.tasks_changed();
         self.settled(id);
+        git::forget_all(&repo, id)?;
         git::delete_branch(&repo, &t.branch)
     }
 
     /// A closed task needs no copy. One that something has open waits for the next time.
     pub fn release_copies(&self) {
+        self.guard("putting files back", || self.mend());
         self.guard("releasing copies", || {
             let mut tasks = self.db().tasks()?;
             tasks.retain(has_copy);
@@ -189,6 +195,7 @@ impl Engine {
             return Ok(());
         }
         let repo = self.repo_of(&t).map_err(|e| e.detail)?;
+        self.mend_task(id).map_err(|e| e.detail)?;
         if t.discarded {
             git::delete_branch(&repo, &t.branch).map_err(|e| e.detail)?;
         } else {
@@ -211,7 +218,7 @@ impl Engine {
             return fs::create_dir_all(&t.folder).map_err(|e| Reason::TaskNotPrepared.with(e));
         }
         if has_copy(t) {
-            return Ok(());
+            return self.mend_task(&t.id);
         }
         git::restore_worktree(&self.repo_of(t)?, Path::new(&t.folder), &t.branch)
     }

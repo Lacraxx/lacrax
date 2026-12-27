@@ -33,6 +33,8 @@ pub struct EventReader {
     pub model: String,
     /// The conversation, when it is the AI who names it.
     pub session: String,
+    /// What it did and said, by the names that its AI gave them: it can go back to any of them.
+    pub kept: Vec<String>,
     pub initialized: bool,
     /// It said or did something of its own. Until then, nobody can say that it read the message.
     pub(crate) answered: bool,

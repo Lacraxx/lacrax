@@ -1,6 +1,6 @@
 //! The copy of a task: made, saved in its branch, taken away and put back.
 
-use super::{ask, branch_exists, git, same_folder};
+use super::{Index, ask, branch_exists, git, same_folder};
 use crate::common::{Problem, Reason, Res};
 use std::{fs, path::Path, thread, time::Duration};
 
@@ -91,22 +91,14 @@ pub(super) fn is_ignored(folder: &Path, path: &str) -> bool {
 /// Leaves in the branch what the copy has now. No other branch moves, wherever the agent went.
 pub fn save(repo: &Path, copy: &Path, branch: &str, message: &str) -> Res<()> {
     let ask = |args: &[&str]| ask(copy, args);
-    // Git names another repository inside without keeping it, or refuses: it stays out.
-    let inside: Vec<String> =
-        repos_inside(copy)?.iter().map(|p| format!(":(top,exclude,literal){p}")).collect();
-    let mut add = vec!["-c", "core.safecrlf=false", "add", "--all", "--", "."];
-    add.extend(inside.iter().map(String::as_str));
-    ask(&add).or_else(|e| if unlock(copy) { ask(&add) } else { Err(e) })?;
+    let index = Index::own(copy);
+    index.add_all()?;
     let name = format!("refs/heads/{branch}");
     // The agent may have renamed the branch, or be in one that has no commits yet.
     let tip = |of: &str| ask(&["rev-parse", "--verify", "--quiet", of]).ok();
     let (before, head) = (tip(&name), tip("HEAD"));
     let from = head.as_deref().or(before.as_deref()).unwrap_or("HEAD");
-    let new = ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", from];
-    for path in ask(&new)?.split('\0').filter(|p| is_env(p) && is_ignored(repo, p)) {
-        // The agent changed what git ignores, but these are the keys of the person.
-        ask(&["rm", "--cached", "--quiet", "--", path])?;
-    }
+    index.leave_keys_out(repo, from)?;
     let tree = ask(&["write-tree"])?;
     let has = |commit: &str, older: &str| {
         commit == older || ask(&["merge-base", "--is-ancestor", older, commit]).is_ok()
@@ -140,7 +132,7 @@ pub fn save(repo: &Path, copy: &Path, branch: &str, message: &str) -> Res<()> {
 }
 
 /// A git that was stopped halfway leaves its lock, and nobody else would ever take it off.
-fn unlock(copy: &Path) -> bool {
+pub(super) fn unlock(copy: &Path) -> bool {
     let lock = ask(copy, &["rev-parse", "--git-path", "index.lock"]).unwrap_or_default();
     let lock = copy.join(lock);
     let age = lock.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
@@ -148,7 +140,7 @@ fn unlock(copy: &Path) -> bool {
 }
 
 /// The repositories inside that git sees as one thing, and not as files.
-fn repos_inside(copy: &Path) -> Res<Vec<String>> {
+pub(super) fn repos_inside(copy: &Path) -> Res<Vec<String>> {
     let all = git(copy, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     Ok(all.split('\0').filter_map(|p| p.strip_suffix('/')).map(str::to_owned).collect())
 }

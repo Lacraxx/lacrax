@@ -6,16 +6,58 @@ mod fake_gh;
 
 use serde_json::{Value, json};
 use std::{
-    env, fs,
+    env,
+    fs::{self, File},
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio, exit},
+    sync::OnceLock,
     thread::sleep,
     time::Duration,
 };
 
-fn say(v: Value) {
+/// What it keeps of each session, by its name: as the real one, out of the folder where it works.
+fn history(session: &str) -> PathBuf {
+    let here = env::current_dir().unwrap();
+    let home = here.ancestors().find(|p| p.join("lacrax.db").exists()).unwrap_or(&here);
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    home.join("sessions").join(session)
+}
+
+static SESSION: OnceLock<String> = OnceLock::new();
+
+fn keep(what: &str, text: &str) {
+    if let Some(session) = SESSION.get() {
+        let mut file = File::options().create(true).append(true).open(history(session)).unwrap();
+        writeln!(file, "{}", json!([what, text])).unwrap();
+    }
+}
+
+/// Of the session it goes on with, up to the message it was told. Nothing: it does not have it.
+fn kept(session: &str, up_to: Option<&str>) -> Option<Vec<String>> {
+    let all = fs::read_to_string(history(session)).unwrap_or_default();
+    let all: Vec<String> = all.lines().map(str::to_owned).collect();
+    let Some(id) = up_to else { return Some(all) };
+    let said = json!(["said", id]).to_string();
+    let at = all.iter().position(|line| *line == said)?;
+    Some(all[..=at].to_vec())
+}
+
+fn say_and_forget(mut v: Value) -> String {
+    let id = uuid::Uuid::new_v4().to_string();
+    if v["type"] == "assistant" || v["type"] == "user" {
+        v["uuid"] = json!(id);
+    }
     println!("{v}");
+    id
+}
+
+fn say(v: Value) {
+    let has_name = v["type"] == "assistant" || v["type"] == "user";
+    let id = say_and_forget(v);
+    if has_name {
+        keep("said", &id);
+    }
 }
 
 fn text(t: &str) {
@@ -120,6 +162,12 @@ fn main() {
     let after_flag =
         |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
     let builds = after_flag("--append-system-prompt-file").is_some();
+    let before = after_flag("--resume")
+        .map(|session| kept(&session, after_flag("--resume-session-at").as_deref()));
+    if before == Some(None) {
+        eprintln!("No message found with message.uuid of: something");
+        exit(1);
+    }
     if !builds && args.iter().any(|a| a == "--input-format") {
         return tell_the_account();
     }
@@ -148,9 +196,23 @@ fn main() {
         eprintln!("Invalid API key");
         exit(1);
     }
+    if after_flag("--session-id").is_some_and(|id| history(&id).exists()) {
+        eprintln!("Error: Session ID is already in use.");
+        exit(1);
+    }
+    let is_fork = args.iter().any(|a| a == "--fork-session");
+    let session = after_flag("--session-id").or(after_flag("--resume").filter(|_| !is_fork));
+    let session = session.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let before = before.flatten().unwrap_or_default();
+    if is_fork {
+        fs::write(history(&session), before.iter().map(|l| format!("{l}\n")).collect::<String>())
+            .unwrap();
+    }
     say(
-        json!({"type": "system", "subtype": "init", "model": "fake-claude-1", "session_id": after_flag("--session-id").or(after_flag("--resume"))}),
+        json!({"type": "system", "subtype": "init", "model": "fake-claude-1", "session_id": session}),
     );
+    SESSION.set(session).unwrap();
+    keep("asked", prompt.trim());
     let word = prompt.split_whitespace().next().unwrap_or_default();
     match word {
         "permission" | "draft" | "later" => {
@@ -234,6 +296,50 @@ fn main() {
             finish("All set", false);
         }
         "error" => finish("Overloaded", true),
+        // Everything that it was asked for in this session, as far as it knows.
+        "remember" => {
+            let asked = before.iter().map(|l| serde_json::from_str::<[String; 2]>(l).unwrap());
+            let asked: Vec<_> = asked.filter(|[what, _]| what == "asked").collect();
+            let asked: Vec<_> = asked.iter().map(|[_, text]| text.as_str()).collect();
+            text(&asked.join(" | "));
+            finish(&asked.join(" | "), false);
+        }
+        // Leaves a file with the rest of what it was asked for, or without it takes it away.
+        "write" => {
+            let mut words = prompt.trim().splitn(3, ' ').skip(1);
+            let file = words.next().unwrap();
+            match words.next() {
+                Some(text) => fs::write(file, text).unwrap(),
+                None => fs::remove_file(file).unwrap(),
+            }
+            text("Written");
+            finish("Written", false);
+        }
+        // Stopped at once, the last thing it said is not in its history.
+        "loses" => {
+            text("Kept");
+            say_and_forget(
+                json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Lost"}]}}),
+            );
+            sleep(Duration::from_secs(60));
+        }
+        // The same with all of it.
+        "vanishes" => {
+            say_and_forget(
+                json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Lost"}]}}),
+            );
+            sleep(Duration::from_secs(60));
+        }
+        "git" => {
+            let args: Vec<_> = prompt.split_whitespace().skip(1).collect();
+            // A person who signs would be asked for the password of their key.
+            let own = "-c user.name=a -c user.email=a@example.invalid -c commit.gpgsign=false";
+            let own = own.split(' ');
+            let done = Command::new("git").args(own).args(&args).output().unwrap();
+            assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+            text("Done");
+            finish("Done", false);
+        }
         // Its session ran out: it says so before reading anything, until somebody signs in.
         word @ ("expired" | "expires") if !Path::new("signed-in").exists() => {
             // Or with its work halfway.

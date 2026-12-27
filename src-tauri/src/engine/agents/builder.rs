@@ -84,6 +84,7 @@ impl Engine {
             folder: &self.home,
             session: "",
             is_new: true,
+            forks_at: "",
             model: &p.model,
             effort: &p.effort,
             permissions: "default",

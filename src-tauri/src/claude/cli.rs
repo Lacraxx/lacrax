@@ -127,6 +127,9 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
         c.args(["--tools", "", "--strict-mcp-config", "--no-session-persistence"]);
     } else {
         c.args([if l.is_new { "--session-id" } else { "--resume" }, l.session]);
+        if !l.forks_at.is_empty() {
+            c.args(["--resume-session-at", l.forks_at, "--fork-session"]);
+        }
     }
     if let Some(folder) = l.plugin {
         c.arg("--plugin-dir").arg(folder);

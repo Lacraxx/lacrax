@@ -107,6 +107,9 @@ impl Engine {
         let all = Said::join(left);
         let next = self.prepare_turn(t.ai, &all.text, &all.images, &all.attached)?;
         self.end_turn(t, turn)?;
+        // Again: what its agent brought may have moved where its work starts.
+        let t = &{ self.db().task(&t.id)? };
+        let next = self.at_point(t, next, self.point_now(t));
         {
             let db = self.db();
             db.together(|| {

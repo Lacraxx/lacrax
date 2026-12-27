@@ -78,6 +78,9 @@ pub struct Task {
     pub base: String,
     pub session: String,
     pub session_started: bool,
+    /// The last thing that its AI keeps of that session, when the person went back in it.
+    #[serde(skip)]
+    pub forks_at: String,
     /// Who does it, from its first instruction to the last.
     pub ai: Ai,
     /// The agent of the person that does it, if it is not the AI as it comes.
@@ -223,6 +226,32 @@ pub struct Turn {
     pub pid: u32,
     pub started_at: u64,
     pub closed: bool,
+    pub asked_at: i64,
+    /// The files of its copy right before it, as git keeps them. Empty: nobody kept them.
+    pub point: String,
+    /// What the work of its task was compared with then.
+    pub base: String,
+    /// The time that the person went back to before it. Empty: it is part of the conversation.
+    pub aside: String,
+}
+
+/// A time that the person went back, with what was put aside and how everything was then.
+#[derive(Clone, Debug, Default)]
+pub struct Rewind {
+    pub id: String,
+    pub task: String,
+    /// The turn it comes after. Empty: it went back to the very start.
+    pub place: String,
+    pub point: String,
+    /// The files that it went to. If Lacrax closes halfway, any other ones are of the person.
+    pub goes_to: String,
+    pub base: String,
+    pub session: String,
+    pub session_started: bool,
+    pub forks_at: String,
+    /// Those that it changed in the copy.
+    pub files: u32,
+    pub created_at: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

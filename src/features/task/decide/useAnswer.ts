@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
-import { api, type Prompt, type Task } from '@lacrax/lib/api';
+import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import { emptyPrompt, hasChanges, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
@@ -27,6 +27,8 @@ export function useAnswer(task: Task) {
   const [isSending, setSending] = useState(false);
   // Only after deciding is the next one offered: whoever only reads is not told to leave.
   const [hasDecided, setDecided] = useState(false);
+  // How many times a message came back to the box: what brought it is gone from the page.
+  const [hasReturned, setReturned] = useState(0);
   const written = prompt.text.trim();
   const isWorking = status === 'running' || status === 'queued';
   const goOn = t`Go on from where you left off.`;
@@ -102,6 +104,7 @@ export function useAnswer(task: Task) {
     busy: busy || isSending,
     settled,
     hasDecided,
+    hasReturned,
     isWorking,
     send,
     allow,
@@ -119,6 +122,28 @@ export function useAnswer(task: Task) {
           : t`Task cancelled. Its changes are in the branch ${branch}.`,
       ),
     stop: () => void app.run(() => api.stop(id), t`Task stopped.`),
+    // If it cannot, whoever asked for it says why.
+    rewind: async (turn: string) => {
+      const back = await api.rewind(id, turn);
+      const now = latest.current;
+      // Gone back, recovered and gone back again: it is still there.
+      const isThere = now.text.trim() === back.text.trim();
+      write(isThere ? { ...now, ...back } : joinPrompts({ ...now, ...back }, now));
+      setDecided(true);
+      setReturned((n) => n + 1);
+    },
+    recover: ({ id: aside, messages }: Aside) =>
+      decide(
+        () => api.recover(id, aside),
+        t`Recovered.`,
+        () => {
+          // It is in the conversation again, and nobody means to send it twice.
+          const now = latest.current;
+          const asked = messages.find((m) => m.kind === 'user')?.text.trim();
+          if (asked && now.text.trim() === asked) clear({ ...now, ...emptyPrompt(now) });
+          setReturned((n) => n + 1);
+        },
+      ),
     takeBack: (said: string) =>
       void app.run(async () => {
         const back = await api.takeBack(id, said);

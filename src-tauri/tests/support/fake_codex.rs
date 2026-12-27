@@ -20,6 +20,8 @@ struct Codex {
     /// What came while something else was expected.
     earlier: Vec<Value>,
     thread: String,
+    /// The name of the turn it is in: another one each time.
+    turn: String,
     config: Value,
     policy: Value,
     rules: String,
@@ -37,7 +39,14 @@ impl Codex {
     }
 
     fn item(&self, method: &str, item: Value) {
-        self.say(method, json!({"item": item, "turnId": "turn"}));
+        self.say(method, json!({"item": item, "turnId": self.turn}));
+    }
+
+    /// What it has of each conversation, out of the folder where it works.
+    fn keep(&self, what: &str, text: &str) {
+        let line = format!("{}\n", json!([what, text]));
+        let all = fs::read_to_string(super::history(&self.thread)).unwrap_or_default();
+        fs::write(super::history(&self.thread), all + &line).unwrap();
     }
 
     fn text(&self, text: &str) {
@@ -53,15 +62,15 @@ impl Codex {
 
     fn ask(&mut self, method: &str, mut params: Value) -> Value {
         self.asked += 1;
-        (params["threadId"], params["turnId"]) = (json!(self.thread), json!("turn"));
+        (params["threadId"], params["turnId"]) = (json!(self.thread), json!(self.turn));
         let id = json!(format!("ask-{}", self.asked));
         println!("{}", json!({"id": id, "method": method, "params": params}));
         loop {
             let m = self.next();
             if m["method"] == "turn/steer" {
-                assert_eq!(m["params"]["expectedTurnId"], "turn");
+                assert_eq!(m["params"]["expectedTurnId"], *self.turn);
                 self.steered = m["params"]["input"][0]["text"].as_str().unwrap().into();
-                println!("{}", json!({"id": m["id"], "result": {"turnId": "turn"}}));
+                println!("{}", json!({"id": m["id"], "result": {"turnId": self.turn}}));
             } else if m["id"] == id && m["method"].is_null() {
                 return m["result"].clone();
             } else {
@@ -107,18 +116,19 @@ impl Codex {
     }
 
     fn end(&self, status: &str, error: Value) {
+        self.keep("ended", &self.turn);
         let usage =
             json!({"last": {"inputTokens": 5080, "cachedInputTokens": 5000, "outputTokens": 20}});
         self.say("thread/tokenUsage/updated", json!({"tokenUsage": usage}));
         self.say(
             "turn/completed",
-            json!({"turn": {"id": "turn", "status": status, "error": error}}),
+            json!({"turn": {"id": self.turn, "status": status, "error": error}}),
         );
     }
 
     fn turn(&mut self, input: &Value) {
         let prompt = input[0]["text"].as_str().unwrap().to_owned();
-        self.say("turn/started", json!({"turn": {"id": "turn"}}));
+        self.say("turn/started", json!({"turn": {"id": self.turn}}));
         if self.rules.starts_with("You name conversations") {
             assert!(!self.run("1", "Get-Content lacrax.db", json!({})), "it only answers");
             let said = prompt.replace("<message>\n", "").replace("\n</message>", "");
@@ -140,6 +150,8 @@ impl Codex {
             self.text(&said);
             return self.end("completed", Value::Null);
         }
+        let known = fs::read_to_string(super::history(&self.thread)).unwrap_or_default();
+        self.keep("asked", &prompt);
         let (word, rest) = prompt.split_once(' ').unwrap_or((&prompt, ""));
         let rest = rest.lines().next().unwrap_or_default();
         match word {
@@ -167,7 +179,7 @@ impl Codex {
                 // Two at once, and the second one taken back before anybody answers.
                 self.asked += 1;
                 let id = format!("ask-{}", self.asked);
-                let request = json!({"kind": "command", "itemId": "2", "command": "gone", "threadId": self.thread, "turnId": "turn"});
+                let request = json!({"kind": "command", "itemId": "2", "command": "gone", "threadId": self.thread, "turnId": self.turn});
                 println!(
                     "{}",
                     json!({"id": id, "method": "item/commandExecution/requestApproval", "params": request})
@@ -254,12 +266,12 @@ impl Codex {
                     if m["method"] != "turn/steer" {
                         continue;
                     }
-                    assert_eq!(m["params"]["expectedTurnId"], "turn");
+                    assert_eq!(m["params"]["expectedTurnId"], *self.turn);
                     if rest == "deaf" {
                         let error = json!({"code": -32600, "message": "no active turn to steer"});
                         println!("{}", json!({"id": m["id"], "error": error}));
                     } else {
-                        println!("{}", json!({"id": m["id"], "result": {"turnId": "turn"}}));
+                        println!("{}", json!({"id": m["id"], "result": {"turnId": self.turn}}));
                         let heard = m["params"]["input"][0]["text"].as_str().unwrap();
                         self.text(&format!("Heard: {heard}"));
                     }
@@ -275,6 +287,12 @@ impl Codex {
                 loop {
                     self.next();
                 }
+            }
+            // Everything that it was asked for in this conversation, as far as it knows.
+            "remember" => {
+                let all = known.lines().map(|l| serde_json::from_str::<[String; 2]>(l).unwrap());
+                let asked: Vec<_> = all.filter(|l| l[0] == "asked").map(|l| l[1].clone()).collect();
+                self.text(&asked.join(" | "));
             }
             "question" => {
                 self.text("I need to know something.\nQUESTION: {\"question\": \"Blue or green?\", \"options\": [\"Blue\", \"Green\"]}");
@@ -297,7 +315,7 @@ impl Codex {
                     json!({"message": "Your session ended.", "codexErrorInfo": "unauthorized"});
                 return self.say(
                     "turn/completed",
-                    json!({"turn": {"id": "turn", "status": "failed", "error": error}}),
+                    json!({"turn": {"id": self.turn, "status": "failed", "error": error}}),
                 );
             }
             "crash" => {
@@ -337,7 +355,7 @@ impl Codex {
                 {"model": "gpt-large", "displayName": "GPT-Large", "description": "Best", "isDefault": true,
                     "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}],
                     "defaultReasoningEffort": "low"}]}),
-            method @ ("thread/start" | "thread/resume") => {
+            method @ ("thread/start" | "thread/resume" | "thread/fork") => {
                 // The company of this one does not let anybody change how it asks.
                 let is_managed = fs::exists("managed").unwrap_or(false);
                 self.policy = if is_managed { json!("never") } else { p["approvalPolicy"].clone() };
@@ -360,11 +378,23 @@ impl Codex {
                     }
                     _ => format!("thread-{}", std::process::id()),
                 };
+                if method == "thread/fork" {
+                    let of = super::history(p["threadId"].as_str().unwrap());
+                    let all = fs::read_to_string(of).unwrap();
+                    let last = json!(["ended", p["lastTurnId"]]).to_string();
+                    let Some((kept, _)) = all.split_once(&last) else {
+                        let error =
+                            json!({"code": -32600, "message": "identifies an in-progress turn"});
+                        return println!("{}", json!({"id": m["id"], "error": error}));
+                    };
+                    fs::write(super::history(&self.thread), format!("{kept}{last}\n")).unwrap();
+                }
                 json!({"thread": {"id": self.thread}, "model": "gpt-large", "approvalPolicy": self.policy, "approvalsReviewer": reviewer})
             }
             "turn/start" => {
+                self.turn = format!("turn-{}", std::process::id());
                 fs::write(env::current_dir().unwrap().join("../turn.json"), p.to_string()).unwrap();
-                println!("{}", json!({"id": m["id"], "result": {"turn": {"id": "turn"}}}));
+                println!("{}", json!({"id": m["id"], "result": {"turn": {"id": self.turn}}}));
                 return self.turn(&p["input"]);
             }
             _ => return,
@@ -379,6 +409,7 @@ pub(crate) fn run() {
         told,
         earlier: Vec::new(),
         thread: String::new(),
+        turn: String::new(),
         config: Value::Null,
         policy: Value::Null,
         rules: String::new(),

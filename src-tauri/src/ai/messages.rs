@@ -13,6 +13,8 @@ pub enum MessageKind {
     Action,
     /// What the person wrote while it worked.
     Said,
+    /// What was put aside when the person went back.
+    Aside,
 }
 
 /// What an action does. The window says it in the present or in the past.
@@ -54,11 +56,27 @@ pub struct Message {
     pub live: bool,
     /// Its turn ended before it did.
     pub unfinished: bool,
+    /// When the person asked for it. With 0, nobody kept it.
+    pub asked_at: i64,
+    /// The turn that it began, if the person can go back to before it.
+    pub turn: Option<String>,
+    pub aside: Option<Aside>,
     #[serde(skip)]
     pub id: String,
     /// How much the turn had said before it.
     #[serde(skip)]
     pub at: u64,
+}
+
+/// All that came after the message that the person went back to, for them to bring it back.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Aside {
+    pub id: String,
+    pub at: i64,
+    /// Those that going back changed.
+    pub files: u32,
+    pub messages: Vec<Message>,
 }
 
 /// A file or a folder that the person gave with a message.

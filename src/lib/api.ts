@@ -23,6 +23,7 @@ import type {
   PullOffer,
   PullState,
   PullTarget,
+  RewindCheck,
   Said,
   Settings,
   Task,
@@ -80,6 +81,10 @@ export const api = {
     invoke<void>('send_message', { task, prompt, atWork }),
   // Nothing: its agent had already read it.
   takeBack: (task: string, said: string) => invoke<Said | null>('take_back', { task, said }),
+  checkRewind: (task: string, turn: string) => invoke<RewindCheck>('check_rewind', { task, turn }),
+  // The message that it went back to.
+  rewind: (task: string, turn: string) => invoke<Said>('rewind_task', { task, turn }),
+  recover: (task: string, aside: string) => invoke<void>('recover_aside', { task, aside }),
   see: (task: string) => invoke<void>('see_task', { task }),
   answer: (task: string, request: string, allow: boolean, message = '', always = false) =>
     invoke<void>('answer_permission', { task, request, allow, message, always }),

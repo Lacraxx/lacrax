@@ -10,6 +10,7 @@ mod copies;
 mod halfway;
 mod projects;
 mod pulls;
+mod rewind;
 mod tasks;
 
 use bench::*;

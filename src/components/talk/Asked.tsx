@@ -17,6 +17,7 @@ export function Asked({
   images = 0,
   attached = [],
   waits,
+  near,
   children,
 }: {
   text: string;
@@ -24,6 +25,8 @@ export function Asked({
   attached?: Attached[];
   // Nobody has read it yet.
   waits?: boolean;
+  // When it was, and what can be done with it. It shows up with the mouse over it, or the focus.
+  near?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -32,6 +35,7 @@ export function Asked({
   return (
     <div className={styles.asked}>
       <h2 className="visually-hidden">{t`You`}</h2>
+      {near && <div className={styles.near}>{near}</div>}
       <div className={styles.bubble} data-waits={waits || undefined}>
         <div className={classes(styles.words, 'selectable', isLong && !isWhole && styles.cut)}>
           {text.split(/(\n{2,})/).map((part, i) =>

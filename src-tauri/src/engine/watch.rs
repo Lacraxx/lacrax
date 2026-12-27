@@ -1,6 +1,6 @@
 //! The watcher: looks at the agents, rebuilds every status from disk and starts what waits.
 
-use super::{Engine, Event, Notice};
+use super::{Engine, Event, Notice, STOPPED};
 use crate::{
     ai::{self, Ai, Finish, Launch, Limit, Run, permissions},
     common::{Reason, Res, now, truncate_text},
@@ -37,12 +37,37 @@ pub(super) fn ending(ai: Ai, run: &Run, finish: Option<&Finish>, initialized: bo
 }
 
 /// The window of the plan that let it go no further.
-fn ran_out(f: &Finish) -> Option<Limit> {
+pub(super) fn ran_out(f: &Finish) -> Option<Limit> {
     f.limit.clone().filter(|_| f.error)
 }
 
 fn review(text: &str) -> Decision {
     Decision::Review(Review { summary: truncate_text(text, 600) })
+}
+
+/// What a turn that is over leaves its task waiting for. `spent` is what it ran out of.
+pub(super) fn outcome(
+    t: &Task,
+    run: &Run,
+    finish: Option<&Finish>,
+    initialized: bool,
+    spent: Option<Limit>,
+) -> (Status, Decision) {
+    if let Some(limit) = spent {
+        return (Status::Limit, Decision::Limit(SpentLimit { limit }));
+    }
+    let was_stopped = || fs::read_to_string(run.done()).is_ok_and(|said| said == STOPPED);
+    if finish.is_none() && was_stopped() {
+        return (Status::Stopped, Decision::Problem(Reason::StoppedByPerson.into()));
+    }
+    match ending(t.ai, run, finish, initialized) {
+        Err(problem) => (Status::Stopped, Decision::Problem(problem)),
+        Ok(text) if t.is_chat() => (Status::Idle, review(&text)),
+        Ok(text) => match ai::split_question(&text) {
+            (_, Some(question)) => (Status::Question, Decision::Question(question)),
+            (text, None) => (Status::Review, review(&text)),
+        },
+    }
 }
 
 impl Engine {
@@ -134,19 +159,8 @@ impl Engine {
         if let Some(f) = finish {
             self.learn_session(t.ai, f)?;
         }
-        let (status, decision) = if let Some(limit) = finish.and_then(ran_out) {
-            let limit = self.spent(t.ai, limit)?;
-            (Status::Limit, Decision::Limit(SpentLimit { limit }))
-        } else {
-            match ending(t.ai, &self.run(&turn.id), finish, initialized) {
-                Err(problem) => (Status::Stopped, Decision::Problem(problem)),
-                Ok(text) if t.is_chat() => (Status::Idle, review(&text)),
-                Ok(text) => match ai::split_question(&text) {
-                    (_, Some(question)) => (Status::Question, Decision::Question(question)),
-                    (text, None) => (Status::Review, review(&text)),
-                },
-            }
-        };
+        let spent = finish.and_then(ran_out).map(|l| self.spent(t.ai, l)).transpose()?;
+        let (status, decision) = outcome(t, &self.run(&turn.id), finish, initialized, spent);
         // Whatever it left unread is next. If that cannot go, it is told as ended all the same.
         let is_done = matches!(status, Status::Review | Status::Idle);
         let went_on = if is_done { self.go_on(t, turn) } else { Ok(false) };
@@ -200,7 +214,13 @@ impl Engine {
         Ok(base)
     }
 
-    fn count_changes(&self, t: &Task) -> Res<()> {
+    /// Of a closed one, only the person moves it, with a merge: what was done stays its own work.
+    pub(super) fn settle_base(&self, t: &Task) -> Res<()> {
+        let base = self.move_base(t)?;
+        if base != t.base { self.db().settle_base(&t.id, &t.base, &base) } else { Ok(()) }
+    }
+
+    pub(super) fn count_changes(&self, t: &Task) -> Res<()> {
         // Of a chat, git would look at whatever repository its folder is in.
         if t.is_chat() {
             return Ok(());
@@ -276,6 +296,7 @@ impl Engine {
                 folder: Path::new(&t.folder),
                 session: &t.session,
                 is_new: !t.session_started,
+                forks_at: &t.forks_at,
                 model: &t.model,
                 effort: &t.effort,
                 permissions: &t.permissions,

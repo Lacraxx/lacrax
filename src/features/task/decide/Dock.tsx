@@ -25,6 +25,15 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
     if (isFree && document.activeElement === document.body)
       dock.current?.querySelector('textarea')?.focus({ preventScroll: true });
   }, [isFree, task.since]);
+  // What was pressed is gone, or is about to: once its dialog has given the focus back.
+  const { hasReturned } = answer;
+  useEffect(() => {
+    if (!hasReturned) return;
+    const i = requestAnimationFrame(() =>
+      dock.current?.querySelector('textarea')?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(i);
+  }, [hasReturned]);
   if (task.discarded)
     return (
       <p className={styles.gone}>
@@ -39,7 +48,7 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
     review: t`Ask for an adjustment, or go on with something else`,
     stopped: t`Tell it how to go on, if it needs it`,
     limit: t`Tell it how to go on, if it needs it`,
-    idle: t`Reply, or ask for something else`,
+    idle: isChat(task) ? t`Reply, or ask for something else` : t`Write what you need`,
     done: t`Write to pick this task up again`,
     cancelled: t`Write to pick this task up again`,
   }[status];

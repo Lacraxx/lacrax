@@ -544,3 +544,45 @@ fn codex_reads_the_folder_it_was_given_without_asking_and_nothing_next_to_it() {
     send(read("secret.txt"));
     m.wait_for(&t.id, Status::Permission);
 }
+
+#[test]
+fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn() {
+    let m = bench();
+    let t = create(&m, "first thing");
+    let session = m.wait_for(&t.id, Status::Review).session;
+    let send = |text: &str| {
+        let prompt = Prompt { ai: Ai::Codex, text: text.into(), ..Default::default() };
+        m.engine.send(&t.id, prompt).unwrap();
+    };
+    let remembers = || {
+        send("remember");
+        m.wait_for(&t.id, Status::Review);
+        said(&m, &t)
+    };
+    send("second thing");
+    m.wait_for(&t.id, Status::Review);
+    let turns = || m.engine.db().turns(&t.id).unwrap();
+    m.engine.rewind(&t.id, &turns()[1].id).unwrap();
+    assert_eq!(remembers(), "first thing");
+    assert_ne!(m.engine.db().task(&t.id).unwrap().session, session);
+
+    // Codex takes a stopped turn for one that goes on for ever: it cannot go back to it.
+    send("slow thing");
+    m.wait_for(&t.id, Status::Running);
+    let t0 = std::time::Instant::now();
+    while said(&m, &t) != "Half wa" {
+        assert!(t0.elapsed() < Duration::from_secs(20));
+        sleep(Duration::from_millis(50));
+    }
+    m.engine.stop(&t.id).unwrap();
+    send("third thing");
+    m.wait_for(&t.id, Status::Review);
+    m.engine.rewind(&t.id, &turns()[3].id).unwrap();
+    let told = remembers();
+    assert!(told.contains("slow thing") && told.contains("remember"), "it is told again: {told}");
+    let session = m.engine.db().task(&t.id).unwrap().session;
+    let kept = fs::read_to_string(m.dir.join("home/sessions").join(session)).unwrap();
+    let asked: Vec<_> = kept.lines().filter(|l| l.starts_with("[\"asked")).collect();
+    assert_eq!(asked[..2], [r#"["asked","first thing"]"#, r#"["asked","remember"]"#]);
+    assert_eq!(asked.len(), 3, "the one that was stopped is not in it twice");
+}

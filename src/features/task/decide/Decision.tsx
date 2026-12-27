@@ -23,12 +23,15 @@ export function Decision({
   answer,
   changes,
   openChanges,
+  goBack,
 }: {
   task: Task;
   answer: Answer;
   // Nothing: they are still being read.
   changes?: FileChange[];
   openChanges: (path?: string) => void;
+  // To before the last message. Nothing: there is none to go back to.
+  goBack?: () => void;
 }) {
   const parts = { task, answer };
   if (waitsForLimit(task) || task.status === 'limit') return <Limit {...parts} />;
@@ -36,7 +39,7 @@ export function Decision({
   if (task.status === 'question') return <Question {...parts} />;
   if (task.status === 'stopped') return <Stopped {...parts} />;
   if (task.status === 'review')
-    return <Finished {...parts} changes={changes} openChanges={openChanges} />;
+    return <Finished {...parts} changes={changes} openChanges={openChanges} goBack={goBack} />;
   return null;
 }
 
@@ -162,7 +165,12 @@ function Finished({
   answer,
   changes,
   openChanges,
-}: Parts & { changes?: FileChange[]; openChanges: (path?: string) => void }) {
+  goBack,
+}: Parts & {
+  changes?: FileChange[];
+  openChanges: (path?: string) => void;
+  goBack?: () => void;
+}) {
   const t = useT();
   const { busy, close } = answer;
   // Their place is there before they come: they would push the buttons from under a click.
@@ -179,6 +187,11 @@ function Finished({
           </Button>
           {(many || task.files) > 0 && (
             <Button onClick={() => openChanges()}>{t`See the changes`}</Button>
+          )}
+          {goBack && (
+            <Button variant="quiet" disabled={busy} onClick={goBack}>
+              {t`Go back to how it was`}
+            </Button>
           )}
         </>
       }

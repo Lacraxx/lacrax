@@ -1,0 +1,51 @@
+.aside {
+  position: relative;
+  margin: 20px 0 18px 36px;
+  color: var(--muted);
+}
+.folded {
+  border: 1px dashed var(--edge);
+  border-radius: 10px;
+  overflow: clip;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: var(--text-m);
+  line-height: 1.45;
+  list-style: none;
+}
+.aside:has(.recover) .line {
+  padding-right: 104px;
+}
+.line:hover {
+  background: var(--hover);
+}
+.line:focus-visible {
+  outline-offset: -2px;
+}
+.line svg {
+  flex: none;
+}
+.line time {
+  flex: none;
+  font-size: var(--text-s);
+}
+.chevron {
+  transition: transform var(--base) var(--ease);
+}
+.folded[open] > .line > .chevron {
+  transform: rotate(90deg);
+}
+.inside {
+  padding: 14px;
+  border-top: 1px dashed var(--edge);
+}
+.recover {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}

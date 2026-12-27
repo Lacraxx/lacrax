@@ -124,6 +124,22 @@ impl Ai {
         }
     }
 
+    /// The last thing that it keeps of a turn, by the name it gave it. Nothing: it kept none.
+    pub fn last_kept(
+        self,
+        program: &Path,
+        folder: &Path,
+        session: &str,
+        turn: &[String],
+        ended_well: bool,
+    ) -> Res<Option<String>> {
+        match self {
+            // Stopped at once, it may not have written down the last things it said.
+            Self::Claude if !ended_well => claude::last_kept(program, folder, session, turn),
+            _ => Ok(turn.last().cloned()),
+        }
+    }
+
     /// How an agent is told which skills it has. `own` are their folders, inside `place`.
     pub fn about_skills(self, plugin: &str, own: &[&str], place: &str) -> String {
         match self {

@@ -5,7 +5,7 @@ use crate::{
     ai::Message,
     common::Res,
     db::Task,
-    engine::{self, Looked, Prompt, Said},
+    engine::{self, Looked, Prompt, RewindCheck, Said},
 };
 use std::{path::PathBuf, thread};
 use tauri::{AppHandle, Emitter};
@@ -68,6 +68,22 @@ pub(crate) fn send_message(
 #[tauri::command(async)]
 pub(crate) fn take_back(engine: Backend, task: String, said: String) -> Res<Option<Said>> {
     engine.take_back(&task, &said)
+}
+
+#[tauri::command(async)]
+pub(crate) fn check_rewind(engine: Backend, task: String, turn: String) -> Res<RewindCheck> {
+    engine.check_rewind(&task, &turn)
+}
+
+/// The message that it went back to, for the person to write it again.
+#[tauri::command(async)]
+pub(crate) fn rewind_task(engine: Backend, task: String, turn: String) -> Res<Said> {
+    engine.rewind(&task, &turn)
+}
+
+#[tauri::command(async)]
+pub(crate) fn recover_aside(engine: Backend, task: String, aside: String) -> Res<()> {
+    engine.recover(&task, &aside)
 }
 
 #[tauri::command(async)]

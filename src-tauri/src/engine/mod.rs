@@ -25,6 +25,7 @@ mod copies;
 mod helper;
 mod projects;
 mod pulls;
+mod rewind;
 mod said;
 mod turns;
 mod watch;
@@ -37,6 +38,7 @@ use conversation::Readers;
 pub use copies::Loss;
 pub use projects::ProjectPage;
 pub use pulls::{ProjectRepo, PullCheck, PullOffer};
+pub use rewind::RewindCheck;
 pub use said::Said;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,6 +135,9 @@ impl News {
         (self.version == running).then_some(self)
     }
 }
+
+/// What is left in the file that ends a turn when it was the person who ended it.
+const STOPPED: &str = "stopped";
 
 pub struct Engine {
     home: PathBuf,
@@ -334,7 +339,10 @@ impl Engine {
         let turn = self.last_turn(id)?;
         ai::stop(turn.pid, turn.started_at);
         let stopped = Decision::Problem(Reason::StoppedByPerson.into());
-        self.finish_turn(&t, &turn, Status::Stopped, stopped)
+        self.finish_turn(&t, &turn, Status::Stopped, stopped)?;
+        // Nothing else says it, for whoever goes back to this turn.
+        let _ = fs::write(self.run(&turn.id).done(), STOPPED);
+        Ok(())
     }
 
     fn last_turn(&self, task: &str) -> Res<Turn> {

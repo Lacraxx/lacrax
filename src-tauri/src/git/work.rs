@@ -39,9 +39,9 @@ impl<'a> Work<'a> {
 
     /// Compares the start with the files as they are, or with how the branch ended.
     fn compare(&self, base: &str, how: &[&str], paths: &[&str]) -> Res<String> {
-        let (folder, end) = match self {
-            Self::Copy(folder) => (folder, None),
-            Self::Branch(repo, end) => (repo, Some(end.as_str())),
+        let end = match self {
+            Self::Copy(_) => None,
+            Self::Branch(_, end) => Some(end.as_str()),
         };
         let mut args = vec!["diff", "--no-renames"];
         args.extend(how);
@@ -49,21 +49,17 @@ impl<'a> Work<'a> {
         args.extend(end);
         args.push("--");
         args.extend(paths);
-        git(folder, &args)
+        git(self.folder(), &args)
     }
 
     pub fn changes(&self, base: &str) -> Res<Vec<FileChange>> {
-        let s = self.compare(base, &["--numstat", "-z"], &[])?;
-        let mut v: Vec<FileChange> = s
-            .split('\0')
-            .filter_map(|l| {
-                let mut p = l.splitn(3, '\t');
-                let mut n = || p.next().map(|x| x.parse().unwrap_or(0));
-                let (added, removed) = (n()?, n()?);
-                Some(FileChange { path: p.next()?.to_owned(), added, removed })
-            })
-            .collect();
+        let mut v = read_counts(&self.compare(base, &["--numstat", "-z"], &[])?);
         for path in self.untracked()? {
+            if let Some(i) = v.iter().position(|c| c.path == path) {
+                v.remove(i);
+                v.extend(read_counts(&self.again(base, &["--numstat", "-z"], &path)?));
+                continue;
+            }
             let added = self.read(&path).map(|t| t.lines().count() as u32).unwrap_or(0);
             v.push(FileChange { path, added, removed: 0 });
         }
@@ -72,20 +68,37 @@ impl<'a> Work<'a> {
     }
 
     pub fn diff(&self, base: &str, path: &str) -> Res<Vec<DiffLine>> {
-        if self.untracked()?.iter().any(|r| r == path) {
+        let is_new = self.untracked()?.iter().any(|r| r == path);
+        let how = ["--no-color", "--no-ext-diff"];
+        let s = if is_new && was_there(self.folder(), base, path) {
+            self.again(base, &how, path)?
+        } else if is_new {
             let t = self.read(path)?;
             return Ok(t
                 .lines()
                 .zip(1..)
                 .map(|(l, n)| DiffLine { sign: '+', n: Some(n), text: l.to_owned() })
                 .collect());
-        }
-        let s = self.compare(base, &["--no-color", "--no-ext-diff"], &[path])?;
+        } else {
+            self.compare(base, &how, &[path])?
+        };
         let v = read_diff(&s);
         if v.is_empty() && s.contains("Binary files") {
             return Err(Reason::FileBinary.into());
         }
         Ok(v)
+    }
+
+    /// The branch deleted it in a commit, and it is here again: git would tell it as two files.
+    fn again(&self, base: &str, how: &[&str], path: &str) -> Res<String> {
+        let was = format!("{base}:{path}");
+        git(self.folder(), &[&["diff"], how, &[&was, "--", path]].concat())
+    }
+
+    fn folder(&self) -> &Path {
+        match self {
+            Self::Copy(folder) | Self::Branch(folder, _) => folder,
+        }
     }
 
     /// What the agent made and git does not know yet. In a branch, git knows everything.
@@ -132,6 +145,21 @@ impl<'a> Work<'a> {
         };
         String::from_utf8(bytes).map_err(|_| Reason::FileBinary.into())
     }
+}
+
+fn was_there(folder: &Path, base: &str, path: &str) -> bool {
+    git(folder, &["cat-file", "-e", &format!("{base}:{path}")]).is_ok()
+}
+
+/// "12\t3\tsrc/cart.ts"
+fn read_counts(all: &str) -> Vec<FileChange> {
+    let read = |l: &str| {
+        let mut p = l.splitn(3, '\t');
+        let mut n = || p.next().map(|x| x.parse().unwrap_or(0));
+        let (added, removed) = (n()?, n()?);
+        Some(FileChange { path: p.next()?.to_owned(), added, removed })
+    };
+    all.split('\0').filter_map(read).collect()
 }
 
 fn read_diff(diff: &str) -> Vec<DiffLine> {

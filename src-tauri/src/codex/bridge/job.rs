@@ -20,6 +20,9 @@ pub(super) struct Job {
     pub(super) folder: PathBuf,
     /// Empty when the conversation starts here.
     pub(super) session: String,
+    /// The last turn of that conversation that this one keeps.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(super) forks_at: String,
     pub(super) model: String,
     pub(super) effort: String,
     pub(super) permissions: String,
@@ -38,6 +41,7 @@ impl Job {
             codex: codex.into(),
             folder: l.folder.into(),
             session: if l.is_new { String::new() } else { l.session.into() },
+            forks_at: l.forks_at.into(),
             model: l.model.into(),
             effort: l.effort.into(),
             permissions: l.permissions.into(),
@@ -88,6 +92,7 @@ mod tests {
             folder: Path::new("copy"),
             session: "a-session",
             is_new: false,
+            forks_at: "",
             model: "gpt",
             effort: "low",
             permissions: "plan",

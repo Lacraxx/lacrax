@@ -56,6 +56,13 @@ pub enum Reason {
     FilesInTheWay,
     MergeFailed,
     WorkDiscarded,
+    /// How the files were before that message was not kept.
+    PointMissing,
+    /// Its branch has brought since then what others did: going back would undo that too.
+    BranchMovedOn,
+    /// Another program has it open.
+    FileInUse,
+    NotGoneBack,
     GithubMissing,
     GithubSignedOut,
     GithubSilent,

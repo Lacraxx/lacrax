@@ -2,9 +2,10 @@ import { useT } from '@verbaly/react';
 import type { ReactNode } from 'react';
 import { Thread } from '@lacrax/components/talk/Thread';
 import { Bone, Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
-import type { FileChange, Message, Task } from '@lacrax/lib/api';
+import type { Aside, FileChange, Message, Task } from '@lacrax/lib/api';
 import { explain, type Problem } from '@lacrax/utils/problems';
-import { isBlocked } from '@lacrax/utils/tasks';
+import { PutAside } from '@lacrax/features/task/rewind/PutAside';
+import { isActive, isBlocked } from '@lacrax/utils/tasks';
 import { turnsOf } from '@lacrax/utils/turns';
 import { ConversationTurn } from './ConversationTurn';
 import { Ending } from './Ending';
@@ -18,6 +19,8 @@ export function Conversation({
   changes,
   openChanges,
   takeBack,
+  goBack,
+  recover,
   decision,
 }: {
   task: Task;
@@ -26,6 +29,8 @@ export function Conversation({
   changes: FileChange[];
   openChanges: (path?: string) => void;
   takeBack: (said: string) => void;
+  goBack: (message: Message) => void;
+  recover: (aside: Aside) => void;
   // What it waits for, where it happened. It is there also while the rest is read, or if it fails.
   decision: ReactNode;
 }) {
@@ -33,6 +38,28 @@ export function Conversation({
   // Of those that nobody has read, each one with its way back. The rest is what was said.
   const waiting = messages?.filter((m) => m.waiting) ?? [];
   const said = messages?.filter((m) => !m.waiting);
+  const around = { task, status: task.status, changes, openChanges };
+  // Inside of what was put aside nothing can be done: first it comes back.
+  const told = (of: Message[], isAside = false) =>
+    turnsOf(of, isAside ? 'review' : task.status).map((turn, i) =>
+      turn.aside ? (
+        <PutAside
+          key={turn.aside.id}
+          aside={turn.aside}
+          isAtWork={isActive(task)}
+          recover={isAside || task.discarded ? undefined : () => recover(turn.aside!)}
+        >
+          {told(turn.aside.messages, true)}
+        </PutAside>
+      ) : (
+        <ConversationTurn
+          key={i}
+          turn={turn}
+          {...around}
+          {...(isAside ? { status: 'review', changes: [] } : { goBack })}
+        />
+      ),
+    );
   return (
     <Thread
       news={[messages, task.status, task.decision, changes]}
@@ -54,17 +81,7 @@ export function Conversation({
           </div>
         </Skeleton>
       )}
-      {said &&
-        turnsOf(said, task.status).map((turn, i) => (
-          <ConversationTurn
-            key={i}
-            turn={turn}
-            task={task}
-            status={task.status}
-            changes={changes}
-            openChanges={openChanges}
-          />
-        ))}
+      {said && told(said)}
       {waiting.map((m) => (
         <WaitingMessage
           key={m.waiting}

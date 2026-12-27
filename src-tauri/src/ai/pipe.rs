@@ -54,6 +54,19 @@ impl Pipe {
         self.told.recv_timeout(end.saturating_duration_since(Instant::now())).ok()
     }
 
+    /// With nothing else to hear, whether it leaves well before that moment.
+    pub(crate) fn ends_well(&mut self, end: Instant) -> bool {
+        lock(&self.input.0).take();
+        while self.next_before(end).is_some() {}
+        while Instant::now() < end {
+            match self.child.try_wait() {
+                Ok(None) => thread::sleep(Duration::from_millis(20)),
+                ended => return ended.is_ok_and(|s| s.is_some_and(|s| s.success())),
+            }
+        }
+        false
+    }
+
     /// Right now: it had nothing in its hands.
     pub(crate) fn cut(&mut self) {
         let _ = self.child.kill();

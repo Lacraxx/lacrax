@@ -4,6 +4,7 @@ use super::{Engine, copies::throw};
 use crate::{
     common::{Reason, Res, truncate_text},
     db::Task,
+    git,
 };
 use std::{
     fs,
@@ -78,7 +79,7 @@ impl Engine {
             if !is_ready(&t) {
                 return Err(Reason::TaskOpen.into());
             }
-            let turns = self.db().turns(id)?;
+            let turns = self.db().every_turn(id)?;
             // First what is on disk: if Lacrax closes right here, it can be deleted again.
             if t.is_chat() {
                 throw(Path::new(&t.folder), &gone)?;
@@ -87,6 +88,10 @@ impl Engine {
                 throw(self.run(&turn.id).folder(), &gone)?;
             }
             let _ = fs::remove_dir_all(self.crew_folder(id));
+            if !t.is_chat() {
+                // Of a project that is not there any more, there is nothing to take away.
+                let _ = self.repo_of(&t).and_then(|repo| git::forget_all(&repo, id));
+            }
             self.db().delete_task(id)?;
             self.readers().tasks.remove(id);
         }

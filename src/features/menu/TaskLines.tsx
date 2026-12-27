@@ -27,7 +27,11 @@ export function TaskLines({
   const isAtWork = isActive(task);
   // What it was asked for at the beginning, for whoever does it now.
   const save = async () => {
-    const [first] = await api.conversation(id);
+    const said = await api.conversation(id);
+    // Going back to the very start leaves it with what was put aside.
+    const first = [...said, ...said.flatMap((m) => m.aside?.messages ?? [])].find(
+      (m) => m.kind === 'user',
+    );
     await api.saveTask(task.project, {
       ...emptyPrompt(task),
       agent: task.agent,

@@ -65,6 +65,16 @@ const MIGRATIONS: &[&str] = &[
      alter table projects add column is_pinned integer not null default 0;
      alter table agents add column is_pinned integer not null default 0;
      alter table tasks add column is_pinned integer not null default 0;",
+    "alter table turns add column asked_at integer not null default 0;
+     alter table turns add column point text not null default '';
+     alter table turns add column base text not null default '';
+     alter table turns add column aside text not null default '';
+     alter table tasks add column forks_at text not null default '';
+     create table rewinds (
+       id text primary key, task text not null references tasks (id), place text not null, point text not null, goes_to text not null,
+       base text not null, session text not null, session_started integer not null, forks_at text not null,
+       files integer not null default 0, created_at integer not null, is_done integer not null default 0);
+     create index rewinds_of_a_task on rewinds (task);",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

@@ -287,6 +287,9 @@ export const message = (change: Partial<Message> = {}): Message => ({
   error: false,
   live: false,
   unfinished: false,
+  asked_at: 0,
+  turn: null,
+  aside: null,
   ...change,
 });
 
@@ -328,7 +331,7 @@ export function backend(answers: Record<string, unknown> = {}) {
     model_records: [],
     conversation: [],
     list_changes: [],
-    discard_loss: { files: 1, added: 12, kept_in: '' },
+    discard_loss: { files: 1, added: 12, kept_in: '', aside: 0 },
     check_merge: { fit: 'ready', into: 'develop', files: [] },
     pull_offer: { repo: '', is_behind: false },
     check_pull: pullCheck(),

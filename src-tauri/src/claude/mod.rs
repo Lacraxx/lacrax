@@ -12,6 +12,7 @@ pub mod told;
 
 pub use account::*;
 pub use cli::*;
+pub use control::last_kept;
 pub(crate) use events::{is_about, on_event};
 pub use pieces::*;
 pub use title::title;

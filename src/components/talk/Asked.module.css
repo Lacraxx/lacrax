@@ -1,10 +1,32 @@
 .asked {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 6px;
   margin: 26px 0 18px;
 }
 .asked:first-child {
   margin-top: 0;
+}
+.near {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-s);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.asked:hover .near,
+.near:focus-within {
+  opacity: 1;
+}
+/* With no mouse there is nothing to pass over it. */
+@media (hover: none) {
+  .near {
+    opacity: 1;
+  }
 }
 /* The corner that the logo is missing is the one of the person. */
 .bubble {
