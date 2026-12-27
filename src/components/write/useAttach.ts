@@ -1,7 +1,7 @@
 import { type ClipboardEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useApp } from '@lacrax/state/context';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { api, type ImageAttachment, type Prompt } from '@lacrax/lib/api';
-import { useApp } from '@lacrax/state/context';
 import type { Problem } from '@lacrax/utils/problems';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];

@@ -2,10 +2,10 @@ import { useT } from '@verbaly/react';
 import { Image } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@lacrax/components/ui/Button';
+import { AttachedList } from '@lacrax/components/write/AttachedList';
 import type { Attached } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { hasColumns } from '@lacrax/utils/turns';
-import { AttachedList } from '@lacrax/components/write/AttachedList';
 import styles from './Asked.module.css';
 
 const LINES = 10;

@@ -2,13 +2,13 @@ import { useT } from '@verbaly/react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useState } from 'react';
 import { useApp } from '@lacrax/state/context';
+import { useCreate } from '@lacrax/state/useCreate';
 import { nothingAsked, useBuilder } from '@lacrax/features/agents/Builder';
 import type { Look } from '@lacrax/features/agents/sheet/AgentLook';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { api, type NewAgent, type Prompt } from '@lacrax/lib/api';
 import { canWork } from '@lacrax/utils/ais';
 import { firstChoice } from '@lacrax/utils/models';
-import { type Problem, toProblem } from '@lacrax/utils/problems';
 
 // An agent that is not there yet: what is asked for, how the person dresses it, and building it.
 export function useNewAgent() {
@@ -27,32 +27,17 @@ export function useNewAgent() {
   const builder = useBuilder();
   const prompt = builder.asked(draft.prompt);
   const how: Prompt = { ...nothingAsked(choice), ...works };
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Problem | null>(null);
+  const { busy, error, create } = useCreate(clear, (id) => app.openPlace('agent', id));
   const canBuild = !busy && !!prompt.text.trim() && app.ais.some(canWork);
 
-  const start = async (make: () => Promise<string>) => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const id = await make();
-      await app.reload();
-      clear();
-      app.openPlace('agent', id);
-    } catch (e) {
-      setError(toProblem(e));
-      setBusy(false);
-    }
-  };
   const build = () => {
     if (!canBuild) return;
     const { ai, model, effort, permissions } = how;
-    void start(() => api.buildAgent(prompt, { ...own, ai, model, effort, permissions }));
+    void create(() => api.buildAgent(prompt, { ...own, ai, model, effort, permissions }));
   };
   const bring = async () => {
     const path = await open({ directory: true, title: t`Choose the folder of the plugin` });
-    if (path) await start(() => api.bringAgent(path));
+    if (path) await create(() => api.bringAgent(path));
   };
   return {
     prompt,

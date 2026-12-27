@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
-import { useNow } from './useNow';
 import { type AiInfo } from '@lacrax/utils/ais';
 import { tightest, usageOf } from '@lacrax/utils/usage';
+import { useNow } from './useNow';
 
 // What is used of the plan of an AI, by the window that will stop it first.
 export function useUsage(ai: AiInfo) {

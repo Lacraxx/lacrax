@@ -81,7 +81,7 @@ impl<'a> Work<'a> {
                 .collect());
         }
         let s = self.compare(base, &["--no-color", "--no-ext-diff"], &[path])?;
-        let v = diff_lines(&s);
+        let v = read_diff(&s);
         if v.is_empty() && s.contains("Binary files") {
             return Err(Reason::FileBinary.into());
         }
@@ -134,7 +134,7 @@ impl<'a> Work<'a> {
     }
 }
 
-fn diff_lines(diff: &str) -> Vec<DiffLine> {
+fn read_diff(diff: &str) -> Vec<DiffLine> {
     let (mut n, mut inside, mut v) = (0u32, false, Vec::new());
     for l in diff.lines() {
         if let Some(h) = l.strip_prefix("@@") {

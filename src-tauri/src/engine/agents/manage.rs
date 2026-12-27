@@ -1,10 +1,10 @@
 //! What the person does with an agent: brings one, says yes or no to it, changes it or deletes it.
 
-use super::{LONGEST, NewAgent, new_agent, or, with};
+use super::{LONGEST, NewAgent, new_agent, with};
 use crate::{
-    ai::{self, Ai},
+    ai::Ai,
     claude::plugin,
-    common::{Reason, Res, now},
+    common::{Reason, Res, now, truncate_text, unless_blank},
     db::{Agent, Proposal},
     engine::{
         Engine,
@@ -104,8 +104,8 @@ impl Engine {
         let mut agent = self.live_agent(id)?;
         let before = (agent.name.clone(), agent.job.clone());
         (agent.name, agent.job) =
-            (first_line(or(name, &before.0), LONGEST), first_line(job, LONGEST));
-        agent.face = ai::truncate_text(or(face, &agent.face), 200);
+            (first_line(unless_blank(name, &before.0), LONGEST), first_line(job, LONGEST));
+        agent.face = truncate_text(unless_blank(face, &agent.face), 200);
         agent.is_named |= before != (agent.name.clone(), agent.job.clone());
         if !agent.is_draft && before.0 != agent.name {
             // Its skills are called after it.
@@ -162,15 +162,17 @@ impl Engine {
         let agent = new_agent(&NewAgent { ai, ..Default::default() })?;
         let proposal = Proposal {
             id: Uuid::new_v4().to_string(),
-            name: ai::truncate_text(&name, LONGEST),
+            name: truncate_text(&name, LONGEST),
             job: String::new(),
-            about: ai::truncate_text(&about, 300),
+            about: truncate_text(&about, 300),
             files: files.into_iter().map(|(path, text)| (path, Some(text))).collect(),
         };
         {
             let db = self.db();
-            db.create_agent(&agent, now())?;
-            db.set_proposal(&agent.id, &Some(proposal), &None)?;
+            db.together(|| {
+                db.create_agent(&agent, now())?;
+                db.set_proposal(&agent.id, &Some(proposal), &None)
+            })?;
         }
         self.tasks_changed();
         Ok(agent.id)

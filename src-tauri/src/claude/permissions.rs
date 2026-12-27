@@ -4,9 +4,8 @@ use crate::{
     ai::{
         Run, diff_lines,
         permissions::{Answer, PermissionRequest, RequestKind, ask},
-        relative_path,
     },
-    common::as_text,
+    common::{as_text, relative_path},
 };
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, time::Duration};

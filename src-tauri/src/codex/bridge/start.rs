@@ -3,8 +3,8 @@
 use super::{job::Job, write};
 use crate::{
     ai::Run,
-    codex::server::{Server, guarded, words},
-    common::{Reason, Res, as_list},
+    codex::server::{Server, check_guard, guarded, words},
+    common::{Res, as_list},
 };
 use serde_json::{Map, Value, json};
 
@@ -43,10 +43,7 @@ pub(super) fn open_thread(
         how["excludeTurns"] = json!(true);
         server.ask("thread/resume", how)?
     };
-    // The rules of a company can change what was asked for.
-    if opened["approvalPolicy"] != "untrusted" || opened["approvalsReviewer"] != "user" {
-        return Err(Reason::CodexUnguarded.with(&opened["approvalPolicy"]));
-    }
+    check_guard(&opened)?;
     let id = opened["thread"]["id"].clone();
     write(&json!({"method": "lacrax/opened", "params": {
         "threadId": id, "model": opened["model"], "agent": job.plugin}}));

@@ -2,9 +2,9 @@
 
 use super::{Engine, ImageAttachment};
 use crate::{
-    ai::Ai,
+    ai::{Ai, Attached},
     common::{Reason, Res, unreadable},
-    db::{Attached, Turn},
+    db::Turn,
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde::Serialize;

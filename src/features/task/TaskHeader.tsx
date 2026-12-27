@@ -7,7 +7,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { api, type Task } from '@lacrax/lib/api';
 import { aiNames } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
-import { editorName } from '@lacrax/utils/editors';
+import { openInEditor } from '@lacrax/utils/editors';
 import { effortNameOf } from '@lacrax/utils/models';
 import { isChat, isClosed, modelName, statusLabels } from '@lacrax/utils/tasks';
 import { StatusIcon } from './StatusIcon';
@@ -21,8 +21,7 @@ export function TaskHeader({ task }: { task: Task }) {
   const inChat = isChat(task);
   // A closed one has no copy to open: its work is in its branch.
   const hasCopy = !inChat && !isClosed(task);
-  const editor = editorName(app.settings);
-  const openIn = t`Open in ${editor}`;
+  const openIn = openInEditor(t, app.settings);
   return (
     <header className={classes(styles.header, inChat && styles.alone)}>
       <TaskFace task={task} />

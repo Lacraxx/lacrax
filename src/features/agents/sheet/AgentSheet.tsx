@@ -1,6 +1,7 @@
 import { useT } from '@verbaly/react';
-import { Check, Plug, Sparkles, UserRound, Zap } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { PIECE_ICONS } from '@lacrax/components/page/pieceIcons';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Button } from '@lacrax/components/ui/Button';
 import { Lines } from '@lacrax/components/ui/Skeleton';
@@ -137,19 +138,18 @@ function WhatItKnows({ pieces, isComing }: { pieces: Piece[]; isComing: boolean 
     <section aria-label={t`What it knows how to do`}>
       <h3>{t`What it knows how to do`}</h3>
       <ul className={styles.list}>
-        {pieces.map(({ file, kind, name, when }) => (
-          <li key={file} className="arrives">
-            {kind === 'skill' ? (
-              <Sparkles size={15} aria-hidden />
-            ) : (
-              <UserRound size={15} aria-hidden />
-            )}
-            <span className="selectable">
-              <b>{name}</b>
-              {when && <small className="muted">{when}</small>}
-            </span>
-          </li>
-        ))}
+        {pieces.map(({ file, kind, name, when }) => {
+          const Icon = PIECE_ICONS[kind];
+          return (
+            <li key={file} className="arrives">
+              <Icon size={15} aria-hidden />
+              <span className="selectable">
+                <b>{name}</b>
+                {when && <small className="muted">{when}</small>}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!pieces.length && <Lines of={2} />}
     </section>
@@ -169,30 +169,29 @@ function OnItsOwn({
       <h3>{t`Runs on its own, without asking you`}</h3>
       {pieces.length ? (
         <ul className={styles.list}>
-          {pieces.map((piece) => (
-            <li key={piece.hook || piece.name}>
-              {piece.kind === 'hook' ? (
-                <Zap size={15} aria-hidden />
-              ) : (
-                <Plug size={15} aria-hidden />
-              )}
-              <span className="selectable">
-                <b>{piece.name}</b>
-                <small className="muted">
-                  {piece.kind === 'hook' ? whenRuns(t, piece) : t`Connection`}
-                </small>
-              </span>
-              {piece.kind === 'hook' && onTurn && (
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label={piece.name}
-                  checked={piece.is_on}
-                  onChange={(e) => onTurn(piece.hook, e.target.checked)}
-                />
-              )}
-            </li>
-          ))}
+          {pieces.map((piece) => {
+            const Icon = PIECE_ICONS[piece.kind];
+            return (
+              <li key={piece.hook || piece.name}>
+                <Icon size={15} aria-hidden />
+                <span className="selectable">
+                  <b>{piece.name}</b>
+                  <small className="muted">
+                    {piece.kind === 'hook' ? whenRuns(t, piece) : t`Connection`}
+                  </small>
+                </span>
+                {piece.kind === 'hook' && onTurn && (
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={piece.name}
+                    checked={piece.is_on}
+                    onChange={(e) => onTurn(piece.hook, e.target.checked)}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p>{t`Nothing. If you ask for it one day, you will have to approve it.`}</p>

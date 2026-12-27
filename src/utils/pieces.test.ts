@@ -20,7 +20,8 @@ test('a hook says when it runs, and one that nobody knows says its name', () => 
   expect(whenRuns(t, { when: 'PreToolUse', tools: 'Bash|Edit' })).toBe(
     'Before an action (Bash, Edit)',
   );
-  expect(whenRuns(t, { when: 'Brand', tools: '' })).toBe('Brand');
+  // Nor does a name of JavaScript itself find what is not there
+  for (const when of ['Brand', 'constructor']) expect(whenRuns(t, { when, tools: '' })).toBe(when);
 });
 
 test('of a long file only what is near a change is shown', () => {

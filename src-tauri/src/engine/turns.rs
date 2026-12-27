@@ -2,8 +2,8 @@
 
 use super::{Engine, Prompt, Said};
 use crate::{
-    ai::{self, Ai},
-    common::{Reason, Res, lock, now},
+    ai::Ai,
+    common::{Reason, Res, lock, now, truncate_text},
     db::{Decision, Project, SavedTask, Status, Task, Turn},
     git,
 };
@@ -27,7 +27,7 @@ struct Place {
 
 impl Engine {
     pub fn create(&self, project: &str, p: Prompt) -> Res<Task> {
-        let text = p.words()?;
+        let (text, permissions) = (p.words()?, valid_mode(&p.permissions)?);
         // Without one it is a chat.
         let proj = if project.is_empty() { None } else { Some(self.db().project(project)?) };
         // First of all: one that cannot do it leaves nothing half made.
@@ -55,17 +55,19 @@ impl Engine {
             agent: p.agent.clone(),
             model: p.model.clone(),
             effort: p.effort.clone(),
-            permissions: valid_mode(&p.permissions)?.into(),
+            permissions: permissions.into(),
             created_at: now(),
             started_from: place.started_from,
             ..Default::default()
         };
         {
-            // Together: the watcher never sees a task without its instruction.
+            // Without its instruction nobody would know what to do, and it could never go on.
             let db = self.db();
-            db.create_task(&task)?;
-            db.set_plugin(&id, &plugin)?;
-            db.create_turn(&id, &turn)?;
+            db.together(|| {
+                db.create_task(&task)?;
+                db.set_plugin(&id, &plugin)?;
+                db.create_turn(&id, &turn)
+            })?;
         }
         drop(creating);
         self.dispatch();
@@ -136,6 +138,7 @@ impl Engine {
 
     /// The same, but in the queue until that moment.
     fn send_at(&self, id: &str, p: Prompt, starts_at: i64) -> Res<()> {
+        let permissions = valid_mode(&p.permissions)?;
         let _copies = self.lock_copies();
         let t = self.db().task(id)?;
         if t.status.is_open() {
@@ -168,18 +171,20 @@ impl Engine {
         let turn = self.prepare_turn(t.ai, &text, &images, &attached)?;
         {
             let db = self.db();
-            db.set_options(id, &p.model, &p.effort, valid_mode(&p.permissions)?)?;
-            match &unread {
-                // Kept, the person and the agent would read it twice.
-                Some(before) => {
-                    db.replace_turn(id, &before.id, &turn, &Uuid::new_v4().to_string())?;
+            db.together(|| {
+                db.set_options(id, &p.model, &p.effort, permissions)?;
+                match &unread {
+                    // Kept, the person and the agent would read it twice.
+                    Some(before) => {
+                        db.replace_turn(id, &before.id, &turn, &Uuid::new_v4().to_string())?;
+                    }
+                    None => db.create_turn(id, &turn)?,
                 }
-                None => db.create_turn(id, &turn)?,
-            }
-            db.set_start(id, starts_at)?;
-            db.set_status(id, Status::Queued, None)?;
-            // Whatever it does now is not there yet.
-            db.set_merged(id, "")?;
+                db.set_start(id, starts_at)?;
+                db.set_status(id, Status::Queued, None)?;
+                // Whatever it does now is not there yet.
+                db.set_merged(id, "")
+            })?;
         }
         match &unread {
             Some(before) => drop(fs::remove_dir_all(self.run(&before.id).folder())),
@@ -268,7 +273,7 @@ pub(super) fn valid_mode(p: &str) -> Res<&str> {
 
 /// What names something of the person: short enough for the sidebar.
 pub(super) fn first_line(text: &str, most: usize) -> String {
-    ai::truncate_text(text.lines().next().unwrap_or_default().trim(), most)
+    truncate_text(text.lines().next().unwrap_or_default().trim(), most)
 }
 
 /// A short, safe name for the branch: "Añadir envío" becomes "anadir-envio".

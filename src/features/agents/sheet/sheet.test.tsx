@@ -1,18 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import {
-  configure,
-  dialog,
-  goTo,
-  hook,
-  open,
-  page,
-  proposal,
-  sheet,
-  whole,
-} from '@lacrax/test/agents';
+import { configure, goTo, hook, open, page, proposal, sheet, whole } from '@lacrax/test/agents';
 import { agent, agentPage, piece, settings, state } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
+import { dialog } from '@lacrax/test/window';
 
 moveClock();
 

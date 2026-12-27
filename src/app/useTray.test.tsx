@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import type { TrayWords } from '@lacrax/lib/api';
+import { formatMoment } from '@lacrax/utils/format';
 import {
   claude,
   codex,
@@ -13,7 +14,6 @@ import {
 } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
 import { choose, open, opened, sidebar } from '@lacrax/test/window';
-import { formatMoment } from '@lacrax/utils/format';
 
 moveClock();
 

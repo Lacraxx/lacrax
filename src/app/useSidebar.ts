@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useMedia } from '@lacrax/hooks/useMedia';
 import type { AppValue } from '@lacrax/state/context';
+import { useMedia } from '@lacrax/hooks/useMedia';
 
 // Narrower than this, an open sidebar leaves no room to read the code.
 const NARROW = '(max-width: 1279px)';

@@ -5,6 +5,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Choice } from '@lacrax/components/ui/Choice';
 import { Option } from '@lacrax/components/ui/Option';
 import { Popover } from '@lacrax/components/ui/Popover';
+import { Face } from '@lacrax/components/who/Face';
 import { useLeftOut } from '@lacrax/hooks/useLeftOut';
 import { useUsage } from '@lacrax/hooks/useUsage';
 import type { Prompt } from '@lacrax/lib/api';
@@ -12,7 +13,6 @@ import { askedOf, crewOf } from '@lacrax/utils/agents';
 import { type AiInfo, aiNames, aiOf, canWork, offeredAis } from '@lacrax/utils/ais';
 import { moveFocus } from '@lacrax/utils/focus';
 import { choiceFor } from '@lacrax/utils/models';
-import { Face } from '@lacrax/components/who/Face';
 import styles from './WhoMenu.module.css';
 
 // Who does it: an AI as it comes, or an agent of the person, with its model and what it can do.

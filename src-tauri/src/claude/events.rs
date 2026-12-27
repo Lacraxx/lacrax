@@ -1,11 +1,8 @@
 //! What the events of a turn of Claude Code mean.
 
 use crate::{
-    ai::{
-        Ai, EventReader, Finish, Limit, Message, Verb, permissions, relative_path, said_in,
-        truncate_text,
-    },
-    common::{as_list, as_text},
+    ai::{Ai, EventReader, Finish, Limit, Message, Verb, permissions, said_in},
+    common::{as_list, as_text, relative_path, truncate_text},
 };
 use serde_json::Value;
 use std::path::Path;

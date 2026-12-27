@@ -1,7 +1,7 @@
 //! Where a command can read without asking: the copy of its task, and what it was given.
 
 use super::commands::Takes;
-use crate::ai::relative_path;
+use crate::common::relative_path;
 use std::path::{Component, Path, PathBuf};
 
 /// Another computer, with any mix of the two bars that Windows takes.

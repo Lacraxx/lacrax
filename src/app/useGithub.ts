@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
+import type { GithubCheck } from '@lacrax/state/context';
 import { useOneAtATime } from '@lacrax/hooks/useOneAtATime';
 import { useOnFocus } from '@lacrax/hooks/useOnFocus';
 import { api } from '@lacrax/lib/api';
 import { toProblem } from '@lacrax/utils/problems';
-import type { GithubCheck } from '@lacrax/state/context';
 
 const UNKNOWN: Omit<GithubCheck, 'refresh'> = { info: null, error: null, running: false };
 

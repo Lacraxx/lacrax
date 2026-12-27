@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { useMedia } from '@lacrax/hooks/useMedia';
 import type { AppValue } from '@lacrax/state/context';
+import { useMedia } from '@lacrax/hooks/useMedia';
 
 // The one the person chose, or that of the system, on the whole page.
 export function useTheme(preference?: string): AppValue['theme'] {

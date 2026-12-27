@@ -4,12 +4,12 @@ import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { Choice } from '@lacrax/components/ui/Choice';
 import { Popover } from '@lacrax/components/ui/Popover';
+import { AiOrb } from '@lacrax/components/who/AiOrb';
 import type { Prompt } from '@lacrax/lib/api';
 import { agentOf } from '@lacrax/utils/agents';
 import { aiOf } from '@lacrax/utils/ais';
 import { moveFocus } from '@lacrax/utils/focus';
 import { effortFor, effortOf, modelNameOf, modelsOf } from '@lacrax/utils/models';
-import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { AiChoice } from './AiChoice';
 import { EffortChoice } from './EffortChoice';
 import { OnlyHere, Usual } from './Usual';
@@ -19,14 +19,14 @@ import styles from './ModelMenu.module.css';
 export function ModelMenu({
   prompt,
   inChat,
-  forAgent,
+  choosesAi,
   side = 'above',
   onChange,
 }: {
   prompt: Prompt;
   inChat?: boolean;
-  // How the agent works from now on, and not one of its tasks: any AI can do them.
-  forAgent?: boolean;
+  // It is not for a task, which takes the AI of whoever does it: here that is chosen too.
+  choosesAi?: boolean;
   side?: 'above' | 'below' | 'end';
   onChange: (prompt: Prompt) => void;
 }) {
@@ -36,7 +36,7 @@ export function ModelMenu({
   const name = modelNameOf(t, own, prompt.model);
   const effort = effortOf(t, own, prompt.model, prompt.effort);
   const level = effort?.name;
-  const agent = forAgent ? undefined : agentOf(app, prompt);
+  const agent = choosesAi ? undefined : agentOf(app, prompt);
   // With the other AI, none of these is the one it works with.
   const usual = agent?.ai === own.id ? agent : undefined;
   const about = t`Model and effort`;
@@ -52,7 +52,7 @@ export function ModelMenu({
           tip={about}
           {...opens}
         >
-          {forAgent && <AiOrb ai={own.id} />}
+          {choosesAi && <AiOrb ai={own.id} />}
           <span className="truncate">{name}</span>
           {level && <span className={styles.second}>{level}</span>}
           <ChevronDown size={14} aria-hidden />
@@ -60,7 +60,7 @@ export function ModelMenu({
       )}
     >
       {agent && <OnlyHere agent={agent} inChat={inChat} />}
-      {forAgent && <AiChoice prompt={prompt} onChange={onChange} />}
+      {choosesAi && <AiChoice prompt={prompt} onChange={onChange} />}
       <div
         role="menu"
         aria-label={t`Model`}

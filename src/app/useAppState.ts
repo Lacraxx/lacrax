@@ -1,8 +1,8 @@
 import { useT } from '@verbaly/react';
 import { useMemo, useState } from 'react';
+import type { AppValue, DialogName } from '@lacrax/state/context';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { api, type Notice } from '@lacrax/lib/api';
-import type { AppValue, DialogName } from '@lacrax/state/context';
 import { noticeWords } from '@lacrax/utils/notices';
 import { useAis } from './useAis';
 import { useData } from './useData';
@@ -15,6 +15,7 @@ import { useShortcuts } from './useShortcuts';
 import { useSidebar } from './useSidebar';
 import { useTheme } from './useTheme';
 import { useTray } from './useTray';
+import { useUpdate } from './useUpdate';
 
 // Everything the window knows, put together: each part is in its own hook, next to this one.
 export function useAppState() {
@@ -27,8 +28,8 @@ export function useAppState() {
   const theme = useTheme(data?.settings.theme);
   const ais = useAis(data?.accounts);
   const github = useGithub();
+  const update = useUpdate(!!data?.settings.check_updates, navigation.selected?.id);
   const [dialog, setDialog] = useState<DialogName>('');
-  const [newVersion, offerVersion] = useState('');
   // The backend says what happened, and here it gets its words.
   useBackendEvent<Notice>('notice', (n) =>
     api.notify({ task: n.task, project: n.project, ...noticeWords(t, n) }),
@@ -43,9 +44,8 @@ export function useAppState() {
       ...sidebar,
       ais,
       github,
+      update,
       theme,
-      newVersion,
-      offerVersion,
       openDialog: setDialog,
       project: (id) => data.projects.find((p) => p.id === id),
       agent: (id) => data.agents.find((a) => a.id === id),
@@ -61,8 +61,8 @@ export function useAppState() {
     sidebar,
     ais,
     github,
+    update,
     theme,
-    newVersion,
     updateSettings,
     addProject,
     run,

@@ -1,22 +1,22 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
+import { useUpdate } from '@lacrax/app/useUpdate';
 import { AppContext, type AppValue } from '@lacrax/state/context';
-import { backend, failure, settings, task } from '@lacrax/test/backend';
+import { backend, failure, task } from '@lacrax/test/backend';
 import { UpdateButton } from './UpdateButton';
 
-const offerVersion = vi.fn();
-
-function open(answers: Record<string, unknown>, check_updates = true) {
-  const rust = backend(answers);
-  const tasks = [task('running'), task('permission')];
-  const known = { settings: { ...settings, check_updates }, tasks, selected: tasks[1] };
-  const app = { ...known, offerVersion } as unknown as AppValue;
-  render(
-    <AppContext value={app}>
+function Window({ looks }: { looks: boolean }) {
+  const app = { tasks: [task('running')], update: useUpdate(looks, 'permission') };
+  return (
+    <AppContext value={app as unknown as AppValue}>
       <UpdateButton />
-    </AppContext>,
+    </AppContext>
   );
+}
+function open(answers: Record<string, unknown>, looks = true) {
+  const rust = backend(answers);
+  render(<Window looks={looks} />);
   return rust;
 }
 const button = () => screen.queryByRole('button', { name: 'Update' });
@@ -35,8 +35,6 @@ test('a new version comes on its own, and goes in only when asked', async () => 
   expect(await screen.findByRole('button', { name: 'Update' })).toBeTruthy();
   expect(screen.getByRole('heading').textContent).toBe('Lacrax 0.2.0 is ready');
   expect(rust.asked('install_update')).toEqual([]);
-  // From now on it can be asked for next to the clock too, a moment after it is drawn
-  await waitFor(() => expect(offerVersion.mock.calls).toEqual([[''], ['0.2.0']]));
   await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
   const cover = screen.getByRole('status');
   expect(cover.textContent).toContain('Updating to 0.2.0');

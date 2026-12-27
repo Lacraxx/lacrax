@@ -1,0 +1,340 @@
+//! A task from the first instruction to its end: what it asks, what it says and what is seen of it.
+
+use super::*;
+
+#[test]
+fn finishes_and_shows_changes() {
+    let m = bench();
+    let t = m.create("arregla el título\ncon detalle");
+    let t = m.wait_for(&t.id, Status::Review);
+    assert_eq!(
+        (t.title.as_str(), t.branch.as_str(), t.actual_model.as_str()),
+        ("arregla el título", "lacrax/arregla-el-titulo", "fake-claude-1")
+    );
+    assert_eq!((t.added, t.removed, t.tokens), (3, 1, 100));
+    let c = Work::Copy(Path::new(&t.folder));
+    let paths: Vec<_> =
+        c.changes(&t.base).unwrap().into_iter().map(|c| (c.path, c.added, c.removed)).collect();
+    assert_eq!(paths, [("README.md".to_string(), 1, 1), ("new.txt".to_string(), 2, 0)]);
+    let d = c.diff(&t.base, "README.md").unwrap();
+    assert_eq!(
+        d.iter().map(|l| (l.sign, l.n)).collect::<Vec<_>>(),
+        [('@', None), ('-', None), ('+', Some(1))]
+    );
+    assert_eq!(c.diff(&t.base, "new.txt").unwrap().len(), 2);
+    assert_eq!(c.files().unwrap(), ["README.md", "new.txt"]);
+    // The original repo is left alone.
+    assert_eq!(fs::read_to_string(m.dir.join("shop/README.md")).unwrap().trim(), "# Shop");
+    let thread = m.engine.conversation(&t.id).unwrap();
+    assert_eq!(
+        thread.iter().map(|x| x.kind).collect::<Vec<_>>(),
+        [MessageKind::User, MessageKind::Text]
+    );
+    m.engine.close(&t.id, true).unwrap();
+    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Done);
+}
+
+#[test]
+fn a_notice_is_old_once_the_person_has_answered() {
+    let m = bench();
+    let t = m.wait_for(&m.create("permission echo hi").id, Status::Permission);
+    let told = |m: &Bench| {
+        let events = m.events.lock().unwrap();
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Notice(n) if n.task == t.id => Some(format!("asks from {}", n.project)),
+                Event::Settled(id) if *id == t.id => Some("settled".into()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(told(&m), ["settled", "asks from shop"]);
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+    assert_eq!(told(&m), ["settled", "asks from shop", "settled"]);
+    m.wait_for(&t.id, Status::Review);
+    m.engine.close(&t.id, true).unwrap();
+    assert_eq!(told(&m)[3..], ["settled", "asks from shop", "settled"]);
+}
+
+#[test]
+fn what_ended_is_new_until_the_person_opens_it() {
+    let m = bench();
+    let t = m.wait_for(&m.create("fix it").id, Status::Review);
+    assert!(!t.is_seen);
+    m.events.lock().unwrap().clear();
+    let see = || {
+        m.engine.see(&t.id).unwrap();
+        m.engine.db().task(&t.id).unwrap()
+    };
+    let seen = see();
+    assert!(seen.is_seen && seen.since == t.since && seen.status == Status::Review);
+    see();
+    assert_eq!(*m.events.lock().unwrap(), [Event::Tasks], "seen again, it says nothing");
+    // Looking around does not make it old, and one more answer is new again.
+    m.engine.tick();
+    assert!(m.engine.db().task(&t.id).unwrap().is_seen);
+    m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
+    assert!(!m.wait_for(&t.id, Status::Review).is_seen);
+}
+
+#[test]
+fn what_the_person_let_through_is_told_apart() {
+    let m = bench();
+    let t = m.wait_for(&m.create("permission echo hi").id, Status::Permission);
+    let action = |id: &str| {
+        let all = m.engine.conversation(id).unwrap();
+        all.into_iter().find(|x| x.kind == MessageKind::Action).unwrap()
+    };
+    assert!(!action(&t.id).allowed);
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let done = action(&t.id);
+    assert!(done.allowed && done.denied.is_none());
+    let t = m.wait_for(&m.create("permission echo no").id, Status::Permission);
+    m.engine.answer(&t.id, &Bench::id(&t), false, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!((action(&t.id).allowed, action(&t.id).denied), (false, Some(Denier::Person)));
+}
+
+#[test]
+fn stopping_a_task_takes_away_what_it_was_asking() {
+    let m = bench();
+    let t = m.wait_for(&m.create("permission echo hi").id, Status::Permission);
+    m.events.lock().unwrap().clear();
+    m.engine.stop(&t.id).unwrap();
+    // First the old one, whether or not the window lets the new one out.
+    let events = m.events.lock().unwrap();
+    let at = |f: &dyn Fn(&Event) -> bool| events.iter().position(f).unwrap();
+    assert!(
+        at(&|e| matches!(e, Event::Settled(id) if *id == t.id))
+            < at(&|e| matches!(e, Event::Notice(_)))
+    );
+}
+
+#[test]
+fn allowing_runs_and_denying_does_not() {
+    let m = bench();
+    let (a, b) = (m.create("permission npm test"), m.create("permission rm all"));
+    assert_ne!(a.branch, b.branch);
+    let (a, b) = (m.wait_for(&a.id, Status::Permission), m.wait_for(&b.id, Status::Permission));
+    assert_eq!(asked(&a)["code"], "npm test");
+    // Nothing runs while there is no answer.
+    assert!(!Path::new(&a.folder).join("executed.txt").exists());
+    m.engine.answer(&a.id, &Bench::id(&a), true, None, false).unwrap();
+    m.engine.answer(&b.id, &Bench::id(&b), false, Some("use something else"), false).unwrap();
+    m.wait_for(&a.id, Status::Review);
+    m.wait_for(&b.id, Status::Review);
+    assert_eq!(fs::read_to_string(Path::new(&a.folder).join("executed.txt")).unwrap(), "npm test");
+    assert!(!Path::new(&b.folder).join("executed.txt").exists());
+    let action = &m.engine.conversation(&b.id).unwrap()[1];
+    assert_eq!(
+        (action.denied, action.result.as_str()),
+        (Some(Denier::Person), "use something else")
+    );
+    // Answering twice does not count.
+    assert!(m.engine.answer(&b.id, &Bench::id(&b), true, None, false).is_err());
+}
+
+#[test]
+fn always_allow_matches_the_exact_command() {
+    let m = bench();
+    let a = m.create("permission npm test");
+    let a = m.wait_for(&a.id, Status::Permission);
+    m.engine.answer(&a.id, &Bench::id(&a), true, None, true).unwrap();
+    m.wait_for(&a.id, Status::Review);
+    let normalize = m.create("permission npm test");
+    m.wait_for(&normalize.id, Status::Review);
+    assert!(Path::new(&normalize.folder).join("executed.txt").exists());
+    let other = m.create("permission npm test && rm all");
+    m.wait_for(&other.id, Status::Permission);
+}
+
+#[test]
+fn question_and_answer_share_the_session() {
+    let m = bench();
+    let t = m.create("question color");
+    let t = m.wait_for(&t.id, Status::Question);
+    assert_eq!(asked(&t)["options"][1], "Green");
+    assert_eq!(m.engine.conversation(&t.id).unwrap()[1].text, "I need to know something.");
+    m.engine.send(&t.id, Prompt { text: "Green".into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let c = m.engine.conversation(&t.id).unwrap();
+    assert_eq!(c.last().unwrap().text, "Got: Green");
+}
+
+#[test]
+fn errors_and_crashes_end_stopped() {
+    let m = bench();
+    let (e, c, engine) = (m.create("error"), m.create("crash"), m.create("silent"));
+    assert_eq!(asked(&m.wait_for(&e.id, Status::Stopped))["detail"], "Overloaded");
+    assert_eq!(asked(&m.wait_for(&c.id, Status::Stopped))["reason"], "process_closed");
+    assert_eq!(asked(&m.wait_for(&engine.id, Status::Stopped))["detail"], "Invalid API key");
+    let chosen = Prompt { model: "haiku".into(), ..Default::default() };
+    m.engine.resume(&c.id, chosen, "Go on").unwrap();
+    assert_eq!(m.wait_for(&c.id, Status::Review).model, "haiku");
+    assert_eq!(m.engine.conversation(&c.id).unwrap().last().unwrap().text, "Got: Go on");
+}
+
+#[test]
+fn every_task_starts_as_soon_as_it_is_asked_for() {
+    let m = bench();
+    let all: Vec<_> = (0..6).map(|_| m.create("slow").id).collect();
+    let status = |id: &String| m.engine.db().task(id).unwrap().status;
+    assert_eq!(all.iter().map(status).collect::<Vec<_>>(), vec![Status::Running; 6]);
+}
+
+#[test]
+fn what_an_agent_writes_is_seen_live_and_stays_if_it_is_stopped() {
+    let m = bench();
+    let a = m.create("slow");
+    let t0 = Instant::now();
+    while m.engine.conversation(&a.id).unwrap().len() < 2 {
+        assert!(t0.elapsed() < Duration::from_secs(10));
+        sleep(Duration::from_millis(50));
+    }
+    let live = m.engine.conversation(&a.id).unwrap().pop().unwrap();
+    assert!(live.live && live.text == "Half wa");
+    m.engine.stop(&a.id).unwrap();
+    assert_eq!(m.engine.db().task(&a.id).unwrap().status, Status::Stopped);
+    let rest_message = m.engine.conversation(&a.id).unwrap().pop().unwrap();
+    assert!(!rest_message.live && rest_message.text == "Half wa");
+}
+
+#[test]
+fn a_working_task_says_what_it_is_on_and_an_ended_one_nothing() {
+    let m = bench();
+    let t = m.create("busy");
+    let doing = || {
+        let tasks = m.engine.load_state().unwrap().tasks;
+        tasks[0].doing.clone().map(|d| (d.verb, d.text))
+    };
+    let t0 = Instant::now();
+    while doing().is_none() {
+        assert!(t0.elapsed() < Duration::from_secs(20));
+        m.events.lock().unwrap().clear();
+        m.engine.tick();
+        sleep(Duration::from_millis(50));
+    }
+    assert_eq!(doing(), Some((Verb::Edit, "src/cart.rs".to_owned())));
+    assert!(m.events.lock().unwrap().contains(&Event::Tasks), "the window was not told");
+    m.events.lock().unwrap().clear();
+    m.engine.tick();
+    assert!(m.events.lock().unwrap().is_empty(), "nothing new, nothing to tell");
+    m.engine.stop(&t.id).unwrap();
+    assert_eq!(doing(), None);
+}
+
+#[test]
+fn counts_the_changes_while_it_waits_for_a_permission() {
+    let m = bench();
+    let t = m.create("draft npm test");
+    let t = m.wait_for(&t.id, Status::Permission);
+    assert_eq!((t.added, t.removed), (2, 0));
+}
+
+#[test]
+fn hostile_input_is_refused() {
+    let m = bench();
+    let img = |mime: &str| Prompt {
+        text: "look".into(),
+        images: vec![ImageAttachment { mime: mime.into(), data: "aG9sYQ==".into() }],
+        ..Default::default()
+    };
+    assert!(m.engine.create(&m.project, img("image/svg+xml")).is_err());
+    let t = m.engine.create(&m.project, img("image/png")).unwrap();
+    let t = m.wait_for(&t.id, Status::Review);
+    assert!(m.engine.conversation(&t.id).unwrap()[1].text.contains("1.png"));
+    assert!(Work::Copy(Path::new(&t.folder)).read("../../../lacrax.db").is_err());
+    assert!(m.engine.add_project(&std::env::temp_dir()).is_err());
+    assert!(
+        m.engine
+            .create(
+                &m.project,
+                Prompt {
+                    text: "x".into(),
+                    permissions: "bypassPermissions".into(),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn asking_claude_writes_nothing() {
+    let fake = Path::new(env!("CARGO_BIN_EXE_fake-claude"));
+    let before = fs::read_dir(".").unwrap().count();
+    assert_eq!(lacrax_lib::claude::version(fake).unwrap(), "0.0.0");
+    assert_eq!(fs::read_dir(".").unwrap().count(), before);
+}
+
+#[test]
+fn an_action_that_never_ended_is_not_told_as_done() {
+    let m = bench();
+    let t = m.wait_for(&m.create("permission rm all").id, Status::Permission);
+    let action = || m.engine.conversation(&t.id).unwrap().pop().unwrap();
+    assert!(action().live && !action().unfinished);
+    m.engine.stop(&t.id).unwrap();
+    assert!(!action().live && action().unfinished);
+    let t = m.wait_for(&m.create("permission ls").id, Status::Permission);
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let all = m.engine.conversation(&t.id).unwrap();
+    assert!(all.iter().all(|x| !x.live && !x.unfinished));
+}
+
+#[test]
+fn what_is_attached_is_read_from_the_first_message_to_the_last() {
+    let m = bench();
+    let (own, brand) = (m.dir.join("own"), m.dir.join("brand"));
+    fs::create_dir_all(&own).unwrap();
+    fs::create_dir_all(&brand).unwrap();
+    fs::write(own.join("invoice.txt"), "as it was").unwrap();
+    let looked = |paths: &[&Path]| {
+        look_at(&paths.iter().map(|p| p.to_path_buf()).collect::<Vec<_>>()).unwrap().attached
+    };
+    let with = |text: &str, paths: &[&Path]| Prompt {
+        text: text.into(),
+        attached: looked(paths),
+        ..Default::default()
+    };
+    // Its agent never opens: what it was given goes again with the next message.
+    let first = with("silent one", &[&own.join("invoice.txt"), &brand]);
+    let t = m.engine.create(&m.project, first).unwrap();
+    m.wait_for(&t.id, Status::Stopped);
+    fs::write(own.join("invoice.txt"), "changed later").unwrap();
+    let more = with("", &[&own.join("invoice.txt")]);
+    m.engine.resume(&t.id, more, "Go on").unwrap();
+    m.wait_for(&t.id, Status::Stopped);
+    let turn = m.engine.db().turns(&t.id).unwrap().pop().unwrap();
+    let names: Vec<_> = turn.attached.iter().map(|x| x.name.as_str()).collect();
+    assert_eq!(names, ["invoice.txt", "brand", "invoice-2.txt"]);
+    let files = m.dir.join("home/runs").join(&turn.id).join("files");
+    let read = |name: &str| fs::read_to_string(files.join(name)).unwrap();
+    assert_eq!([read("invoice.txt"), read("invoice-2.txt")], ["as it was", "changed later"]);
+    let shown = &m.engine.conversation(&t.id).unwrap()[0];
+    assert_eq!((shown.attached.len(), shown.text.contains("Attached")), (3, false));
+    // Two more messages, with nothing: it can still go back to all of it, and only to read.
+    let first = with("anything", &[&own.join("invoice.txt"), &brand]);
+    let t = m.engine.create(&m.project, first).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let turn = m.engine.db().turns(&t.id).unwrap().pop().unwrap();
+    m.engine.send(&t.id, with("given", &[])).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let said = m.engine.conversation(&t.id).unwrap().pop().unwrap().text;
+    let rules: Value = serde_json::from_str(&said).unwrap();
+    let place = m.dir.file_name().unwrap().to_string_lossy();
+    for folder in [format!("home/runs/{}/files", turn.id), "brand".into()] {
+        let end = format!("{place}/{folder}/**)");
+        for (what, tool) in [("allow", "Read("), ("ask", "Edit(")] {
+            let all = rules[what].as_array().unwrap().iter().filter_map(|r| r.as_str());
+            let is_there = |r: &str| r.starts_with(tool) && r.ends_with(&end);
+            assert!(all.clone().any(is_there), "{what} {end}: {rules}");
+            assert!(all.clone().all(|r| r.starts_with(tool)), "{rules}");
+        }
+    }
+    let gone = Prompt { attached: looked(&[&brand]), ..with("anything", &[]) };
+    fs::remove_dir(&brand).unwrap();
+    assert_eq!(m.engine.send(&t.id, gone).unwrap_err().reason, Reason::FileUnreadable);
+}

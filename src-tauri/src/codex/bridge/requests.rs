@@ -11,7 +11,7 @@ use crate::{
         permissions::{CHANGE, plain_command},
         reads,
     },
-    common::{as_list, as_text, lock},
+    common::{as_list, as_text, lock, relative_path},
 };
 use serde_json::{Value, json};
 use std::{
@@ -138,7 +138,7 @@ impl Turn {
     fn is_own_work(&self, changes: &Value) -> bool {
         let folder = &self.job.folder;
         let is_own = |path: &str| {
-            let is_hidden = crate::ai::relative_path(&folder.to_string_lossy(), path)
+            let is_hidden = relative_path(&folder.to_string_lossy(), path)
                 .split('/')
                 .any(|part| part.starts_with('.'));
             !is_hidden && reads::is_inside(folder, folder, path)

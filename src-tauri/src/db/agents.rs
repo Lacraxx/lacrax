@@ -93,8 +93,10 @@ impl Db {
 
     /// Only of one that nobody created: no task can name it.
     pub fn forget_agent(&self, id: &str) -> Res<()> {
-        self.change("delete from agent_turns where agent = ?1", [id])?;
-        self.change("delete from agents where id = ?1 and is_draft = 1", [id])
+        self.together(|| {
+            self.change("delete from agent_turns where agent = ?1", [id])?;
+            self.change("delete from agents where id = ?1 and is_draft = 1", [id])
+        })
     }
 
     /// One that got no answer, once it has been asked for again.

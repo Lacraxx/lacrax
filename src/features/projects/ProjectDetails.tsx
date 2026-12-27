@@ -8,8 +8,9 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import type { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Project, type ProjectPage } from '@lacrax/lib/api';
+import { openInEditor } from '@lacrax/utils/editors';
+import { repoPage } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
-import { editorName } from '@lacrax/utils/editors';
 import styles from './ProjectDetails.module.css';
 
 // Where a project is, and what it already tells to whoever works in it. It is read right here.
@@ -86,7 +87,6 @@ export function ProjectDetails({
 function OnThisPc({ id, path }: Pick<Project, 'id' | 'path'>) {
   const app = useApp();
   const t = useT();
-  const editor = editorName(app.settings);
   return (
     <section>
       <h3>{t`On your PC`}</h3>
@@ -94,7 +94,7 @@ function OnThisPc({ id, path }: Pick<Project, 'id' | 'path'>) {
       <div className={styles.actions}>
         <Button onClick={() => void app.run(() => api.openProject(id))}>
           <CodeXml size={16} aria-hidden />
-          {t`Open in ${editor}`}
+          {openInEditor(t, app.settings)}
         </Button>
         <Button onClick={() => void app.run(() => api.openProjectFolder(id))}>
           <FolderOpen size={16} aria-hidden />
@@ -115,7 +115,7 @@ function OnGithub({ repo }: { repo: string }) {
         <Button
           variant="faint"
           className={styles.repo}
-          onClick={() => void app.run(() => api.openLink(`https://github.com/${repo}`))}
+          onClick={() => void app.run(() => api.openLink(repoPage(repo)))}
         >
           {repo}
         </Button>

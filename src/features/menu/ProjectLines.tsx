@@ -10,7 +10,8 @@ import {
 import { type OpenMenu, useApp } from '@lacrax/state/context';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Project } from '@lacrax/lib/api';
-import { editorName } from '@lacrax/utils/editors';
+import { openInEditor } from '@lacrax/utils/editors';
+import { repoPage } from '@lacrax/utils/links';
 import { Lines } from './Lines';
 import { useActions } from './useActions';
 
@@ -29,7 +30,6 @@ export function ProjectLines({
   const t = useT();
   const { rename, pin } = useActions(menu);
   const { id } = project;
-  const editor = editorName(app.settings);
   const { data: repos, error } = useLoad('repos', api.projectRepos, 'every');
   const repo = repos?.find((r) => r.project === id)?.repo;
   return (
@@ -47,7 +47,7 @@ export function ProjectLines({
         [
           {
             icon: CodeXml,
-            text: t`Open in ${editor}`,
+            text: openInEditor(t, app.settings),
             run: () => app.run(() => api.openProject(id)),
           },
           {
@@ -61,7 +61,7 @@ export function ProjectLines({
             // Always there and as tall: coming late, it would move the rest under the mouse.
             note: repo || (repo === '' || error ? t`It lives only on this PC` : t`Looking for it…`),
             isOff: !repo,
-            run: () => app.run(() => api.openLink(`https://github.com/${repo}`)),
+            run: () => app.run(() => api.openLink(repoPage(repo!))),
           },
         ],
         [rename(t`Change its name`), pin(project.is_pinned)],

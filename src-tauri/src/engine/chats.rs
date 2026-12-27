@@ -2,8 +2,7 @@
 
 use super::{Engine, copies::throw};
 use crate::{
-    ai,
-    common::{Reason, Res},
+    common::{Reason, Res, truncate_text},
     db::Task,
 };
 use std::{
@@ -17,7 +16,7 @@ const ENOUGH: usize = 2000;
 
 pub(super) fn clean(title: &str) -> String {
     let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    ai::truncate_text(words.trim_matches(['"', '“', '”', '«', '»', '`']), LONGEST)
+    truncate_text(words.trim_matches(['"', '“', '”', '«', '»', '`']), LONGEST)
 }
 
 impl Engine {
@@ -37,7 +36,7 @@ impl Engine {
                 return Ok(());
             }
             let said: Vec<_> = turns.iter().map(|turn| turn.instruction.as_str()).collect();
-            let said = ai::truncate_text(&said.join("\n\n"), ENOUGH);
+            let said = truncate_text(&said.join("\n\n"), ENOUGH);
             let asked = self.program(t.ai).and_then(|p| t.ai.title(&p, &self.home, &said));
             // If it cannot, nobody has to do anything: what was asked for is a name too.
             let title = match asked {

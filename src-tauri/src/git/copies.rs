@@ -30,13 +30,18 @@ pub fn restore_worktree(repo: &Path, target: &Path, branch: &str) -> Res<()> {
 }
 
 /// The folder that has this branch checked out.
-pub(super) fn open_in(repo: &Path, branch: &str) -> Res<Option<String>> {
+fn open_in(repo: &Path, branch: &str) -> Res<Option<String>> {
     let all = git(repo, &["worktree", "list", "--porcelain"])?;
     // Each one is a few lines, and its folder is the first.
     let head = format!("branch refs/heads/{branch}");
     let found = all.split("\n\n").find(|w| w.lines().any(|l| l == head));
     let folder = found.and_then(|w| w.lines().next()?.strip_prefix("worktree "));
     Ok(folder.map(str::to_owned))
+}
+
+/// Whether somebody has the branch open outside the copy of its task.
+pub fn open_elsewhere(repo: &Path, branch: &str, copy: &Path) -> Res<Option<String>> {
+    Ok(open_in(repo, branch)?.filter(|f| !same_folder(Path::new(f), copy)))
 }
 
 fn add_worktree(repo: &Path, target: &Path, branch: &str) -> Res<()> {
@@ -126,7 +131,7 @@ pub fn save(repo: &Path, copy: &Path, branch: &str, message: &str) -> Res<()> {
     };
     if before.as_ref() != Some(&commit) {
         // With the agent in another branch, the person may have opened this one.
-        if let Some(other) = open_in(repo, branch)?.filter(|f| !same_folder(Path::new(f), copy)) {
+        if let Some(other) = open_elsewhere(repo, branch, copy)? {
             return Err(Reason::BranchInUse.with(other));
         }
         ask(&["update-ref", &name, &commit])?;

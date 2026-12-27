@@ -1,9 +1,9 @@
 //! Creates tasks, watches their processes and decides their status. Knows nothing of the window.
 
 use crate::{
-    ai::{self, Ai, Run, permissions},
+    ai::{self, Ai, Attached, Run, permissions},
     common::{Log, Problem, Reason, Res, lock},
-    db::{Agent, Attached, Db, Decision, Key, Project, SavedTask, Settings, Status, Task, Turn},
+    db::{Agent, Db, Decision, Key, Project, SavedTask, Settings, Status, Task, Turn},
 };
 use serde::{Deserialize, Serialize};
 use std::{

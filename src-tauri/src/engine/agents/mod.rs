@@ -5,9 +5,9 @@ use super::{
     turns::{self, first_line},
 };
 use crate::{
-    ai::{self, Ai},
+    ai::Ai,
     claude::{plugin, plugin::Files},
-    common::{Reason, Res},
+    common::{Reason, Res, truncate_text, unless_blank},
     db::{Agent, Proposal},
 };
 use serde::Deserialize;
@@ -55,10 +55,6 @@ fn with(files: &Files, proposal: Option<&Proposal>) -> Files {
 
 const LONGEST: usize = 40;
 
-fn or<'a>(new: &'a str, old: &'a str) -> &'a str {
-    if new.trim().is_empty() { old } else { new.trim() }
-}
-
 fn new_agent(own: &NewAgent) -> Res<Agent> {
     let id = Uuid::new_v4().to_string();
     let (name, job) = (first_line(&own.name, LONGEST), first_line(&own.job, LONGEST));
@@ -66,12 +62,12 @@ fn new_agent(own: &NewAgent) -> Res<Agent> {
         is_named: !name.is_empty() || !job.is_empty(),
         name,
         job,
-        face: ai::truncate_text(or(&own.face, &id), 200),
+        face: truncate_text(unless_blank(&own.face, &id), 200),
         id,
         ai: own.ai,
         model: own.model.clone(),
         effort: own.effort.clone(),
-        permissions: turns::valid_mode(or(&own.permissions, "default"))?.into(),
+        permissions: turns::valid_mode(unless_blank(&own.permissions, "default"))?.into(),
         is_draft: true,
         ..Default::default()
     })

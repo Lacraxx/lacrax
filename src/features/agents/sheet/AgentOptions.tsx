@@ -20,7 +20,7 @@ export function Works({ prompt, onChange }: { prompt: Prompt; onChange: (p: Prom
     <div className={styles.works}>
       <div>
         <span className="grow">{t`Model`}</span>
-        <ModelMenu forAgent side="end" prompt={prompt} onChange={onChange} />
+        <ModelMenu choosesAi side="end" prompt={prompt} onChange={onChange} />
       </div>
       <div>
         <span className="grow">{t`Permissions`}</span>

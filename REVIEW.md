@@ -33,6 +33,7 @@ What CI already checks (types, lint, format, clippy, comments), `Cargo.lock`, `p
 ## Known and accepted
 
 - The copy of a closed task stays in `~/.lacrax/worktrees`, with its `.env` files, while something has it open or there is another repository inside. It is tried again on the next close and the next start.
+- If Lacrax is killed in the instant between opening an agent and writing down its process, it does not know of that agent when it opens again.
 - Clicking a Windows notification opens its task only while it is on screen, not later from the notification center.
 - Every turn of a very long conversation is in the page, although only what is in sight is laid out.
 - The installer is not signed: Windows warns about an unknown publisher.

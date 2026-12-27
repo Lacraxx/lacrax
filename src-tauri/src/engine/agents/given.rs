@@ -1,9 +1,9 @@
-//! What the person gives to build an agent, in letters: whoever builds it opens nothing.
+//! What the person gives to build an agent.
 
 use crate::{
-    ai::Run,
+    ai::{Attached, Run},
     common::{Reason, Res, unreadable},
-    db::{AgentTurn, Attached},
+    db::AgentTurn,
     engine::{ImageAttachment, attached},
 };
 use std::{fs, path::Path};

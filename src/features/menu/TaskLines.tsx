@@ -2,7 +2,7 @@ import { useT } from '@verbaly/react';
 import { CodeXml, Copy, Repeat, Trash2, Undo2 } from 'lucide-react';
 import { type OpenMenu, useApp } from '@lacrax/state/context';
 import { api, type Task } from '@lacrax/lib/api';
-import { editorName } from '@lacrax/utils/editors';
+import { openInEditor } from '@lacrax/utils/editors';
 import { emptyPrompt, isActive, isClosed } from '@lacrax/utils/tasks';
 import { Lines } from './Lines';
 import { useActions } from './useActions';
@@ -25,7 +25,6 @@ export function TaskLines({
   const { rename } = useActions(menu);
   const { id, branch } = task;
   const isAtWork = isActive(task);
-  const editor = editorName(app.settings);
   // What it was asked for at the beginning, for whoever does it now.
   const save = async () => {
     const [first] = await api.conversation(id);
@@ -51,7 +50,7 @@ export function TaskLines({
         [
           !isClosed(task) && {
             icon: CodeXml,
-            text: t`Open in ${editor}`,
+            text: openInEditor(t, app.settings),
             run: () => app.run(() => api.openEditor(id)),
           },
           !task.discarded && {

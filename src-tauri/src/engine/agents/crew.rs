@@ -21,12 +21,12 @@ struct Crew {
 
 impl Engine {
     /// The agent of a task, next to its copy and with the same life.
-    pub(crate) fn crew_folder(&self, task: &str) -> PathBuf {
+    pub(in crate::engine) fn crew_folder(&self, task: &str) -> PathBuf {
         self.home.join("crew").join(task)
     }
 
     /// The agent that a new task asks for, as it is right now. Empty when it asks for none.
-    pub(crate) fn plugin_for(&self, p: &Prompt) -> Res<String> {
+    pub(in crate::engine) fn plugin_for(&self, p: &Prompt) -> Res<String> {
         if p.agent.is_empty() {
             return Ok(String::new());
         }
@@ -48,7 +48,7 @@ impl Engine {
     }
 
     /// What it is told and the folder of its agent: new each turn, whatever it did to it.
-    pub(crate) fn crew_of(&self, t: &Task) -> Res<(String, Option<PathBuf>)> {
+    pub(in crate::engine) fn crew_of(&self, t: &Task) -> Res<(String, Option<PathBuf>)> {
         let general = if t.is_chat() { CHAT } else { RULES };
         if t.agent.is_empty() {
             return Ok((general.into(), None));

@@ -1,7 +1,7 @@
 //! A name for a conversation. Codex gives none, so it is asked for one, in a turn of its own.
 
 use super::{
-    server::{Server, guarded, words},
+    server::{Server, check_guard, guarded, words},
     servers,
 };
 use crate::common::{Reason, Res, as_text};
@@ -22,9 +22,7 @@ pub fn title(codex: &Path, folder: &Path, said: &str) -> Res<Option<String>> {
     let mut how = guarded(folder, NAMING, &servers);
     how["ephemeral"] = json!(true);
     let opened = server.ask("thread/start", how)?;
-    if opened["approvalPolicy"] != "untrusted" {
-        return Err(Reason::CodexUnguarded.with(&opened["approvalPolicy"]));
-    }
+    check_guard(&opened)?;
     let input = [words(&format!("<message>\n{said}\n</message>"))];
     let thread = &opened["thread"]["id"];
     server.ask("turn/start", json!({"threadId": thread, "input": input, "effort": "low"}))?;

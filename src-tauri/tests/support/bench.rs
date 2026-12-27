@@ -8,6 +8,7 @@ use lacrax_lib::{
     db::{Key, Settings, Status, Task},
     engine::{Engine, Event, Prompt},
 };
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -70,6 +71,14 @@ pub(crate) fn git_says(d: &Path, args: &[&str]) -> String {
     let s = Command::new("git").args(args).current_dir(d).output().unwrap();
     assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stderr));
     String::from_utf8_lossy(&s.stdout).trim().to_owned()
+}
+
+/// From now on the history does not take this change, as if Lacrax had closed right before it.
+pub(crate) fn cut_before(m: &Bench, change: &str) -> Connection {
+    let history = Connection::open(m.dir.join("home/lacrax.db")).unwrap();
+    let cut = format!("create trigger cut before {change} begin select raise(abort, 'cut'); end");
+    history.execute_batch(&cut).unwrap();
+    history
 }
 
 /// What the person is asked for in it, as the window gets it.

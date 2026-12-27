@@ -95,29 +95,6 @@ pub struct Question {
     pub options: Vec<String>,
 }
 
-/// Path inside the worktree. Those outside are shown whole.
-pub fn relative_path(folder: &str, path: &str) -> String {
-    let normalize = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_owned();
-    let (c, r) = (normalize(folder), normalize(path));
-    match r.get(..c.len()) {
-        Some(p) if !c.is_empty() && p.eq_ignore_ascii_case(&c) => {
-            match r[c.len()..].strip_prefix('/') {
-                Some(x) => x.to_owned(),
-                None if r.len() == c.len() => ".".into(),
-                None => r,
-            }
-        }
-        _ => r,
-    }
-}
-
-pub fn truncate_text(s: &str, max: usize) -> String {
-    match s.char_indices().nth(max) {
-        Some((i, _)) => format!("{}…", &s[..i]),
-        None => s.to_owned(),
-    }
-}
-
 /// Splits off a closing question. If its JSON is not valid, everything stays as plain text.
 pub fn split_question(text: &str) -> (String, Option<Question>) {
     match find_question(text) {
@@ -150,14 +127,6 @@ fn find_question(text: &str) -> Option<(String, Question)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths() {
-        assert_eq!(relative_path("C:\\x\\copy", "c:/X/copy/src/a.rs"), "src/a.rs");
-        assert_eq!(relative_path("C:/x/copy", "C:/x/copy2/a.rs"), "C:/x/copy2/a.rs");
-        assert_eq!(relative_path("C:/x/copy", "C:\\x\\copy"), ".");
-        assert_eq!(relative_path("", "C:/a"), "C:/a");
-    }
 
     #[test]
     fn a_question_is_found_however_the_model_dresses_it() {

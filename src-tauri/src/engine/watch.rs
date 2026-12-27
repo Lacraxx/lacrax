@@ -3,7 +3,7 @@
 use super::{Engine, Event, Notice};
 use crate::{
     ai::{self, Ai, Finish, Launch, Limit, Run, permissions},
-    common::{Reason, Res, now},
+    common::{Reason, Res, now, truncate_text},
     db::{Decision, Review, SpentLimit, Status, Task, Turn},
     git::{self, Work},
 };
@@ -42,7 +42,7 @@ fn ran_out(f: &Finish) -> Option<Limit> {
 }
 
 fn review(text: &str) -> Decision {
-    Decision::Review(Review { summary: ai::truncate_text(text, 600) })
+    Decision::Review(Review { summary: truncate_text(text, 600) })
 }
 
 impl Engine {

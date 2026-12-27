@@ -2,11 +2,8 @@
 
 use super::reads;
 use crate::{
-    ai::{
-        permissions::{PermissionRequest, RequestKind},
-        relative_path,
-    },
-    common::{as_list, as_text},
+    ai::permissions::{PermissionRequest, RequestKind},
+    common::{as_list, as_text, relative_path},
 };
 use serde_json::Value;
 use std::path::Path;

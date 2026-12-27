@@ -29,7 +29,7 @@ export function BuiltBy({ prompt, choose }: { prompt: Prompt; choose: (choice: C
     <span className={styles.by}>
       <span className="muted">{t`Built by`}</span>
       <ModelMenu
-        forAgent
+        choosesAi
         prompt={prompt}
         onChange={({ ai, model, effort }) => choose({ ai, model, effort })}
       />

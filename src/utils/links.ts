@@ -14,6 +14,9 @@ export const INSTALL_AI: Record<Ai, string> = {
 // Where the code that GitHub CLI gives is pasted.
 export const GITHUB_SIGN_IN = 'https://github.com/login/device';
 
+// "ana/shop" is how a project is called there.
+export const repoPage = (repo: string) => `https://github.com/${repo}`;
+
 export const RELEASES = `${REPO}/releases`;
 
 export const releasePage = (version: string) => `${RELEASES}/tag/v${version}`;

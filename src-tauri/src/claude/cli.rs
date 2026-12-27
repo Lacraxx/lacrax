@@ -3,7 +3,7 @@
 use super::plugin;
 use crate::{
     ai::{self, Launch, RULES, Run},
-    common::{Program, Reason, Res, drop_variables, find, no_window},
+    common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
@@ -170,7 +170,7 @@ pub fn update(claude: &Path, folder: &Path) -> Res<()> {
     }
     let said = [&s.stderr, &s.stdout].map(|t| String::from_utf8_lossy(t).trim().to_owned());
     let said = said.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
-    Err(Reason::ClaudeNotUpdated.with(ai::truncate_text(&said, 400)))
+    Err(Reason::ClaudeNotUpdated.with(truncate_text(&said, 400)))
 }
 
 #[cfg(test)]

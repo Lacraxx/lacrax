@@ -1,6 +1,6 @@
 //! Brings the work of a task to the folder of the person, who reads it before making the commit.
 
-use super::{ask, call, git, open_in, same_folder};
+use super::{ask, branch_exists, call, git};
 use crate::common::{Reason, Res};
 use serde::Serialize;
 use std::{collections::HashSet, fs, path::Path};
@@ -116,10 +116,10 @@ fn look(repo: &Path, branch: &str) -> Res<(MergeCheck, Trees)> {
     let Some(into) = current_branch(repo) else {
         return Ok((found(Fit::NoBranch, "", vec![]), Trees::default()));
     };
-    let tip = format!("refs/heads/{branch}");
-    if git(repo, &["rev-parse", "--verify", "--quiet", &tip]).is_err() {
+    if !branch_exists(repo, branch) {
         return Err(Reason::BranchMissing.with(branch));
     }
+    let tip = format!("refs/heads/{branch}");
     let before = ask(repo, &["rev-parse", "HEAD^{tree}"])?;
     // It only writes objects: neither the folder nor a branch.
     let args = ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", "HEAD", &tip];
@@ -209,14 +209,9 @@ pub fn moved_base(repo: &Path, copy: &Path, base: &str, started_from: &str) -> S
     base
 }
 
-/// Whether somebody has the branch open outside the copy of its task.
-pub fn open_elsewhere(repo: &Path, branch: &str, copy: &Path) -> Res<Option<String>> {
-    Ok(open_in(repo, branch)?.filter(|f| !same_folder(Path::new(f), copy)))
-}
-
 /// Also while its copy has it open, which "git branch -D" would refuse.
 pub fn delete_branch(repo: &Path, branch: &str) -> Res<()> {
-    if !super::branch_exists(repo, branch) {
+    if !branch_exists(repo, branch) {
         return Ok(());
     }
     git(repo, &["update-ref", "-d", &format!("refs/heads/{branch}")]).map(drop)

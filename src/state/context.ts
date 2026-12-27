@@ -34,9 +34,19 @@ export interface GithubCheck {
   refresh: () => Promise<void>;
 }
 
+// A newer Lacrax. Until it is here nothing is told of it, unless it could not be brought.
+export interface Update {
+  version: string;
+  stage: 'none' | 'ready' | 'retrying' | 'restarting' | Problem;
+  retry: () => void;
+  // With its task open again. If it cannot go in, it is told once its button is back.
+  restart: (onFailed: () => void) => Promise<void>;
+}
+
 export interface AppValue extends AppState {
   ais: AiInfo[];
   github: GithubCheck;
+  update: Update;
   theme: 'dark' | 'light';
   // The sidebar is only its icons: the person chose it, or the window is narrow.
   folded: boolean;
@@ -66,9 +76,6 @@ export interface AppValue extends AppState {
   // Whose name is being written, and where.
   naming: ItemAt | null;
   setNaming: (item: ItemAt | null) => void;
-  // The version of Lacrax that is here, ready to go in. Empty: none.
-  newVersion: string;
-  offerVersion: (version: string) => void;
   project: (id: string) => Project | undefined;
   // Also one that was deleted: its tasks still say who did them.
   agent: (id: string) => Agent | undefined;

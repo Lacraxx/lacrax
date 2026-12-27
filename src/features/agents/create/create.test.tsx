@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import type { AppState } from '@lacrax/lib/api';
-import { goTo, open, page, sheet, side } from '@lacrax/test/agents';
+import { goTo, open, page, sheet } from '@lacrax/test/agents';
 import {
   agent,
   agentPage,
@@ -18,7 +18,7 @@ import {
   talk,
 } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
-import { start } from '@lacrax/test/window';
+import { side, start } from '@lacrax/test/window';
 
 moveClock();
 

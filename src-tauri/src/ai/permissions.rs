@@ -1,7 +1,7 @@
 //! A permission waits on disk and outlives the window. Any failure or silence is a no.
 
-use super::{Run, truncate_text};
-use crate::common::{Reason, Res, write_whole};
+use super::Run;
+use crate::common::{Reason, Res, truncate_text, write_whole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

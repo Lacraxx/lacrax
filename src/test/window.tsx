@@ -34,6 +34,9 @@ export const done = (change: Partial<Task> = {}) => task('done', { added: 3, ...
 
 export const start = () => within(screen.getByRole('main', { name: 'Start' }));
 export const sidebar = () => within(screen.getByRole('complementary'));
+// The first one: what is next to a page has its own name
+export const side = () => within(screen.getAllByRole('complementary')[0]!);
+export const dialog = (name: string | RegExp) => within(screen.getByRole('dialog', { name }));
 export const inMain = () => within(screen.getByRole('main'));
 // Under the box of a project, all its tasks
 export const list = () => within(screen.getByRole('region', { name: 'Tasks' }));

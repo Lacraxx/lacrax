@@ -1,0 +1,153 @@
+//! The account of an AI and its plan, and what waits when its session is over.
+
+use super::*;
+
+#[test]
+fn the_account_is_known_before_any_task_and_each_answer_brings_it_up_to_date() {
+    let m = bench();
+    assert!(m.engine.load_state().unwrap().accounts[0].account.is_none());
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    let mut s = m.engine.load_state().unwrap();
+    let account = s.accounts.remove(0).account.unwrap();
+    assert_eq!((account.email.as_str(), account.plan.as_str()), ("someone@example.com", "Max"));
+    assert_eq!(account.models[0].efforts, ["low", "high"]);
+    let used = |m: &Bench| -> Vec<(String, i64)> {
+        let limits = m.engine.load_state().unwrap().accounts.remove(0).limits;
+        limits.into_iter().map(|l| (l.kind, l.used.round() as i64)).collect()
+    };
+    assert_eq!(used(&m), [("session".into(), 20), ("weekly_scoped".into(), 5)]);
+    let t = m.wait_for(&m.create("fix it").id, Status::Review);
+    let known = [("session".into(), 55), ("weekly_all".into(), 29), ("weekly_scoped".into(), 5)];
+    assert_eq!(used(&m), known);
+    // It needed one instruction, and only counts once the person says it is done.
+    assert!(m.engine.db().model_records().unwrap().is_empty());
+    m.engine.close(&t.id, true).unwrap();
+    let record = ModelRecord { model: "fake-claude-1".into(), tasks: 1, first_try: 1 };
+    assert_eq!(m.engine.db().model_records().unwrap(), [record]);
+    m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    m.engine.close(&t.id, true).unwrap();
+    assert_eq!(m.engine.db().model_records().unwrap()[0].first_try, 0);
+}
+
+#[test]
+fn claude_code_brings_its_own_new_version_or_says_why_not() {
+    let m = bench();
+    m.engine.update_program(Ai::Claude).unwrap();
+    fs::write(m.dir.join("home/offline"), "").unwrap();
+    let problem = m.engine.update_program(Ai::Claude).unwrap_err();
+    assert_eq!(problem.reason, Reason::ClaudeNotUpdated);
+    assert_eq!(problem.detail, "Unable to fetch latest version");
+}
+
+#[test]
+fn what_is_left_of_the_plan_is_learned_also_if_the_window_reads_it_first() {
+    let m = bench();
+    let t = m.create("fix it");
+    m.read_to_the_end(&t.id);
+    m.wait_for(&t.id, Status::Review);
+    let limits = m.engine.load_state().unwrap().accounts.remove(0).limits;
+    assert_eq!(limits.iter().map(|l| l.used.round()).collect::<Vec<_>>(), [55.0, 29.0]);
+}
+
+fn signed_in(m: &Bench) -> bool {
+    m.engine.load_state().unwrap().accounts.remove(0).account.unwrap().signed_in
+}
+
+#[test]
+fn without_a_session_it_says_so_and_nothing_of_that_stays_in_the_conversation() {
+    let m = bench();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    let t = m.create("expired one");
+    let session = t.session.clone();
+    let stopped = m.wait_for(&t.id, Status::Stopped);
+    assert_eq!(asked(&stopped)["reason"], "claude_signed_out");
+    assert!(!signed_in(&m), "the sidebar asks to sign in");
+    assert_eq!(told(&m, &t.id), [(MessageKind::User, "expired one".into())]);
+    // Pressing again without signing in: neither it nor "go on" pile up.
+    m.engine.resume(&t.id, Prompt::default(), "Go on").unwrap();
+    m.wait_for(&t.id, Status::Stopped);
+    fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
+    m.engine
+        .resume(&t.id, Prompt { text: "and be brief".into(), ..Default::default() }, "Go on")
+        .unwrap();
+    let t = m.wait_for(&t.id, Status::Review);
+    let asked = "expired one\n\nand be brief".to_owned();
+    let answer = (MessageKind::Text, format!("Got: {asked}"));
+    assert_eq!(told(&m, &t.id), [(MessageKind::User, asked), answer]);
+    assert_ne!(t.session, session, "a conversation with nothing before it");
+    assert!(signed_in(&m), "it worked: there is a session");
+}
+
+#[test]
+fn a_message_that_failed_after_others_goes_again_as_it_was() {
+    let m = bench();
+    let t = m.wait_for(&m.create("fix it").id, Status::Review);
+    let first = told(&m, &t.id);
+    m.engine.send(&t.id, Prompt { text: "expired and more".into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Stopped);
+    fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
+    m.engine.resume(&t.id, Prompt::default(), "Go on").unwrap();
+    let after = m.wait_for(&t.id, Status::Review);
+    assert_eq!(after.session, t.session, "what was said before is still there");
+    let new = [
+        (MessageKind::User, "expired and more".into()),
+        (MessageKind::Text, "Got: expired and more".into()),
+    ];
+    assert_eq!(told(&m, &t.id), [first, new.into()].concat());
+}
+
+#[test]
+fn signing_in_sends_again_what_was_left_waiting_and_only_that() {
+    let m = bench();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    let (waits, other) = (m.create("expired one"), m.create("error"));
+    let waits = m.wait_for(&waits.id, Status::Stopped);
+    m.wait_for(&other.id, Status::Stopped);
+    // It still says whose account it is: that proves nothing.
+    let expired = m.dir.join("home/expired");
+    fs::write(&expired, "").unwrap();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    assert!(!signed_in(&m));
+    assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Stopped);
+    fs::remove_file(&expired).unwrap();
+    fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    assert!(signed_in(&m));
+    m.wait_for(&waits.id, Status::Review);
+    assert_eq!(told(&m, &waits.id).len(), 2);
+    assert_eq!(m.engine.db().task(&other.id).unwrap().status, Status::Stopped);
+    // Once: what is opened later finds nothing left to send.
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Review);
+}
+
+#[test]
+fn a_message_changes_its_turn_whole_or_not_at_all() {
+    let m = bench();
+    let (t, other) = (m.create("expired one"), m.create("expired two"));
+    m.wait_for(&t.id, Status::Stopped);
+    m.wait_for(&other.id, Status::Stopped);
+    let db = m.engine.db();
+    let ids = |task: &str| db.turns(task).unwrap().into_iter().map(|t| t.id).collect::<Vec<_>>();
+    let before = ids(&t.id);
+    // It cannot go in: that turn is already of another task.
+    let taken = db.turns(&other.id).unwrap().remove(0);
+    assert!(db.replace_turn(&t.id, &before[0], &taken, "another").is_err());
+    assert_eq!(ids(&t.id), before, "what was asked for is still there");
+    assert_eq!(db.task(&t.id).unwrap().session, t.session);
+}
+
+#[test]
+fn one_that_was_halfway_does_not_keep_the_others_from_being_sent_again() {
+    let m = bench();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    let all = ["expires one", "expired one", "expires two"].map(|text| m.create(text));
+    let [half, waits, _] = all.map(|t| m.wait_for(&t.id, Status::Stopped));
+    fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.wait_for(&waits.id, Status::Review);
+    // What to do with it is up to the person: its AI did read it.
+    assert_eq!(m.engine.db().task(&half.id).unwrap().status, Status::Stopped);
+    assert_eq!(told(&m, &half.id).len(), 2);
+}

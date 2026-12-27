@@ -1,11 +1,11 @@
-//! An agent, as its page shows it.
+//! The page of an agent: what it is made of, what waits for a yes and what was said of it.
 
 use super::{LONGEST, made::Made, made::Stage, with};
 use crate::{
-    ai::{Ai, diff_lines},
+    ai::{Ai, Attached, diff_lines},
     claude::{Piece, PieceKind, plugin, plugin::Files},
     common::{Problem, Reason, Res},
-    db::{Agent, AgentTurn, Attached, Proposal},
+    db::{Agent, AgentTurn, Proposal},
     engine::{Engine, turns::first_line},
 };
 use serde::Serialize;

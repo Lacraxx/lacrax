@@ -341,6 +341,9 @@ impl Codex {
                 // The company of this one does not let anybody change how it asks.
                 let is_managed = fs::exists("managed").unwrap_or(false);
                 self.policy = if is_managed { json!("never") } else { p["approvalPolicy"].clone() };
+                // Nor who answers what it asks for.
+                let is_reviewed = fs::exists("reviewed").unwrap_or(false);
+                let reviewer = if is_reviewed { &json!("auto") } else { &p["approvalsReviewer"] };
                 self.config = p["config"].clone();
                 self.rules = p["developerInstructions"].as_str().unwrap_or_default().into();
                 let features = &self.config["features"];
@@ -357,7 +360,7 @@ impl Codex {
                     }
                     _ => format!("thread-{}", std::process::id()),
                 };
-                json!({"thread": {"id": self.thread}, "model": "gpt-large", "approvalPolicy": self.policy, "approvalsReviewer": p["approvalsReviewer"]})
+                json!({"thread": {"id": self.thread}, "model": "gpt-large", "approvalPolicy": self.policy, "approvalsReviewer": reviewer})
             }
             "turn/start" => {
                 fs::write(env::current_dir().unwrap().join("../turn.json"), p.to_string()).unwrap();

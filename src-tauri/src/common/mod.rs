@@ -10,6 +10,7 @@ mod program;
 pub(crate) mod system;
 #[cfg(test)]
 mod testing;
+mod text;
 #[cfg(unix)]
 mod unix;
 
@@ -20,6 +21,7 @@ pub use problem::{Problem, Reason};
 pub(crate) use program::{Program, drop_variables, find, no_window};
 #[cfg(test)]
 pub(crate) use testing::TestFolder;
+pub(crate) use text::{relative_path, truncate_text, unless_blank};
 #[cfg(unix)]
 pub(crate) use unix::{learn_path, own_session, see_off};
 

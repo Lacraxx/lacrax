@@ -2,9 +2,9 @@
 
 use super::{Engine, ImageAttachment, Prompt, attached};
 use crate::{
-    ai::{Run, said},
+    ai::{Attached, Run, said},
     common::{Reason, Res, write_whole},
-    db::{Attached, Status, Task, Turn},
+    db::{Status, Task, Turn},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -109,9 +109,11 @@ impl Engine {
         self.end_turn(t, turn)?;
         {
             let db = self.db();
-            db.create_turn(&t.id, &next)?;
-            db.set_start(&t.id, 0)?;
-            db.set_status(&t.id, Status::Queued, None)?;
+            db.together(|| {
+                db.create_turn(&t.id, &next)?;
+                db.set_start(&t.id, 0)?;
+                db.set_status(&t.id, Status::Queued, None).map(drop)
+            })?;
         }
         // Now that they are in the history: closing Lacrax in between loses none.
         self.forget_unsaid(turn);

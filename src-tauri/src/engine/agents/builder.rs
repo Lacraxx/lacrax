@@ -5,14 +5,14 @@ use super::{
     draft::{Draft, so_far, split_draft, write_draft},
     given::{self, given_before},
     made::Stage,
-    new_agent, or,
+    new_agent,
     page::edits,
     with,
 };
 use crate::{
     ai::{self, EventReader, Launch},
     claude::{plugin, plugin::Files},
-    common::{Problem, Reason, Res, now},
+    common::{Problem, Reason, Res, now, unless_blank},
     db::{Agent, AgentTurn, Proposal},
     engine::{Engine, Prompt, attached::read_images, turns::first_line, watch::ending},
 };
@@ -24,7 +24,7 @@ use uuid::Uuid;
 const BUILDING: &str = include_str!("building.md");
 
 /// What the AI of an agent has said so far, and what the window was told of it.
-pub(crate) struct Builder {
+pub(in crate::engine) struct Builder {
     reader: EventReader,
     told: (usize, String, Stage),
 }
@@ -52,11 +52,11 @@ impl Engine {
     }
 
     fn ask_builder(&self, a: &Agent, p: &Prompt, told: &[AgentTurn]) -> Res<()> {
-        p.words()?;
+        let text = p.words()?;
         let program = self.program(p.ai)?;
         let id = Uuid::new_v4().to_string();
         let run = self.run(&id);
-        self.open_builder(a, p, told, &program, &id).inspect_err(|_| {
+        self.open_builder(a, p, text, told, &program, &id).inspect_err(|_| {
             // Nobody was asked, and copies of what the person gave would be left there.
             let _ = fs::remove_dir_all(run.folder());
         })
@@ -66,11 +66,12 @@ impl Engine {
         &self,
         a: &Agent,
         p: &Prompt,
+        text: &str,
         told: &[AgentTurn],
         program: &Path,
         id: &str,
     ) -> Res<()> {
-        let (run, text) = (self.run(id), p.words()?);
+        let run = self.run(id);
         let failed = |e: std::io::Error| Reason::PromptNotSaved.with(e);
         fs::create_dir_all(run.folder()).map_err(failed)?;
         let files = with(&self.files_of(a)?, a.proposal.as_ref());
@@ -137,7 +138,7 @@ impl Engine {
     }
 
     /// Those that ended, also while Lacrax was closed, leave their proposal for the person.
-    pub(crate) fn check_builders(&self) -> Res<()> {
+    pub(in crate::engine) fn check_builders(&self) -> Res<()> {
         // Read before: the history cannot be asked for twice at once.
         let open = self.db().open_agent_turns()?;
         for turn in open {
@@ -168,7 +169,7 @@ impl Engine {
         so_far(&builder.reader.said())
     }
 
-    pub(crate) fn stop_builders(&self) -> Res<()> {
+    pub(in crate::engine) fn stop_builders(&self) -> Res<()> {
         let open = self.db().open_agent_turns()?;
         open.iter().try_for_each(|turn| self.stop_builder(turn))
     }
@@ -222,8 +223,11 @@ impl Engine {
         };
         {
             let db = self.db();
-            db.close_agent_turn(&turn.id, &said, &json!(made))?;
-            db.set_proposal(&agent.id, &proposal, &problem)?;
+            // Closed without its proposal, nobody would look for it again.
+            db.together(|| {
+                db.close_agent_turn(&turn.id, &said, &json!(made))?;
+                db.set_proposal(&agent.id, &proposal, &problem)
+            })?;
         }
         self.tasks_changed();
         Ok(())
@@ -239,7 +243,7 @@ impl Engine {
             (&mut all.job, &draft.job, LONGEST),
             (&mut all.about, &draft.about, 300),
         ] {
-            *old = first_line(or(new, old), most);
+            *old = first_line(unless_blank(new, old), most);
         }
         all.files.extend(draft.files);
         all.files.retain(|path, text| files.get(path) != text.as_ref());

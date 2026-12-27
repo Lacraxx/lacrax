@@ -1,7 +1,7 @@
 //! Reads what the agent of a turn writes, in parts: only what is new since last time.
 
-use super::{Ai, Doing, Limit, Message, MessageKind, Run, permissions, truncate_text};
-use crate::common::{Reason, as_list};
+use super::{Ai, Doing, Limit, Message, MessageKind, Run, permissions};
+use crate::common::{Reason, as_list, truncate_text};
 use serde_json::Value;
 use std::{
     fs::File,

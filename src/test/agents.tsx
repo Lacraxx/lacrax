@@ -13,7 +13,7 @@ import {
   talk,
   task,
 } from './backend';
-import { open as openWindow, start } from './window';
+import { open as openWindow, side, start } from './window';
 
 // The window with an agent in it, Mara, and what is looked for in her pages
 
@@ -50,8 +50,6 @@ export function open(change: Partial<AppState> = {}, answers: Record<string, unk
 
 export const choose = (person: UserEvent, name: RegExp) =>
   person.click(start().getByRole('menuitemradio', { name }));
-// The first one: what is next to a page has its own name
-export const side = () => within(screen.getAllByRole('complementary')[0]!);
 export const goTo = (person: UserEvent, name: RegExp) =>
   person.click(side().getByRole('button', { name }));
 export const page = async (name: string) => within(await screen.findByRole('main', { name }));
@@ -62,7 +60,6 @@ export const configure = async (person: UserEvent) => {
 };
 export const card = async () =>
   within(await screen.findByRole('region', { name: 'Pending decision' }));
-export const dialog = (name: string) => within(screen.getByRole('dialog', { name }));
 // How the agent is, next to the conversation
 export const sheet = async (person: UserEvent, name = 'How it is') => {
   if (!screen.queryByRole('complementary', { name }))

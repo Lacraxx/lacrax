@@ -22,6 +22,14 @@ pub(super) fn guarded(folder: &Path, rules: &str, servers: &Value) -> Value {
     })
 }
 
+/// Whether it opened like that: the rules of a company can change what was asked for.
+pub(super) fn check_guard(opened: &Value) -> Res<()> {
+    if opened["approvalPolicy"] == "untrusted" && opened["approvalsReviewer"] == "user" {
+        return Ok(());
+    }
+    Err(Reason::CodexUnguarded.with(&opened["approvalPolicy"]))
+}
+
 /// What it is told in words, as it takes it.
 pub(super) fn words(text: &str) -> Value {
     json!({"type": "text", "text": text, "text_elements": []})

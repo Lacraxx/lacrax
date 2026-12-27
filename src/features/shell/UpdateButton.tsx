@@ -7,7 +7,6 @@ import { Popover } from '@lacrax/components/ui/Popover';
 import { api } from '@lacrax/lib/api';
 import { releasePage } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
-import { useUpdate } from './useUpdate';
 import styles from './UpdateButton.module.css';
 
 // A newer Lacrax comes on its own, and is told once it is here. Not in orange: nobody waits for it.
@@ -15,11 +14,12 @@ export function UpdateButton() {
   const app = useApp();
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
-  // The person asked for it, and the cover took its place: opening it again is the answer.
-  const { version, stage, retry, restart } = useUpdate(() => panel.current?.showPopover?.());
+  const { version, stage, retry, restart } = app.update;
   if (stage === 'none') return null;
   if (stage === 'restarting') return <UpdatingCover version={version} />;
   const problem = typeof stage === 'object' ? stage : null;
+  // The person asked for it, and the cover took its place: opening it again is the answer.
+  const enter = () => void restart(() => panel.current?.showPopover?.());
   return (
     <Popover
       ref={panel}
@@ -49,7 +49,7 @@ export function UpdateButton() {
         <Button
           variant="primary"
           disabled={stage === 'retrying'}
-          onClick={stage === 'ready' ? restart : retry}
+          onClick={stage === 'ready' ? enter : retry}
         >
           {stage === 'ready' ? t`Restart now` : t`Try again`}
         </Button>

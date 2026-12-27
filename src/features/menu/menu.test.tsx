@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { App } from '@lacrax/app/App';
 import type { AppState } from '@lacrax/lib/api';
 import {
@@ -13,12 +13,10 @@ import {
   state,
   task,
 } from '@lacrax/test/backend';
+import { moveClock } from '@lacrax/test/clock';
+import { dialog, side } from '@lacrax/test/window';
 
-// This clock moves on its own, and never back between tests
-let now = Date.now() + 2e8;
-beforeEach(() => {
-  vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
-});
+moveClock();
 
 const chat = task('idle', { id: 'chat', project: '', title: 'About dates', is_seen: true });
 const done = task('done', { title: 'The filter' });
@@ -31,14 +29,12 @@ async function open(change: Partial<AppState> = {}, answers: Record<string, unkn
   return { rust, person: userEvent.setup() };
 }
 type Person = Awaited<ReturnType<typeof open>>['person'];
-const side = () => within(screen.getAllByRole('complementary')[0]!);
 const row = (name: RegExp) => side().getByRole('button', { name });
 const rightClick = (el: Element) =>
   fireEvent.contextMenu(el, { button: 2, clientX: 40, clientY: 90 });
 const lines = () => screen.queryAllByRole('menuitem').map((x) => x.textContent);
 const press = (person: Person, name: string | RegExp) =>
   person.click(screen.getByRole('menuitem', { name }));
-const dialog = (name: RegExp) => within(screen.getByRole('dialog', { name }));
 const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
 
 const OF_AN_AGENT = [

@@ -86,6 +86,22 @@ fn what_it_did_not_get_to_read_goes_next_by_itself() {
 }
 
 #[test]
+fn what_could_not_go_by_itself_goes_with_the_next_one_and_only_once() {
+    let m = bench();
+    let t = m.wait_for(&m.create("waits").id, Status::Running);
+    m.engine.send_at_work(&t.id, says("In blue")).unwrap();
+    let turns = || m.engine.db().turns(&t.id).unwrap();
+    let history = cut_before(&m, "update of status on tasks when new.status = 'queued'");
+    let_go(&t);
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!(turns().len(), 1, "a message that nobody would send");
+    history.execute_batch("drop trigger cut").unwrap();
+    m.engine.send(&t.id, says("and bigger")).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!((turns().len(), turns()[1].instruction.as_str()), (2, "In blue\n\nand bigger"));
+}
+
+#[test]
 fn what_waits_goes_with_the_answer_if_it_stopped_to_ask() {
     let m = bench();
     let question = "waits QUESTION: {\"question\": \"Which?\", \"options\": [\"A\", \"B\"]}";

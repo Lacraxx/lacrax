@@ -2,11 +2,8 @@
 
 use super::{account::read_limits, reads};
 use crate::{
-    ai::{
-        Ai, EventReader, Finish, Message, MessageKind, Verb, permissions, relative_path, said_in,
-        truncate_text,
-    },
-    common::{Reason, as_list, as_text},
+    ai::{Ai, EventReader, Finish, Message, MessageKind, Verb, permissions, said_in},
+    common::{Reason, as_list, as_text, relative_path, truncate_text},
 };
 use serde_json::Value;
 

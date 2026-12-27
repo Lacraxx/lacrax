@@ -72,8 +72,11 @@ impl Db {
         self.0.execute(sql, values).map_err(db_error).map(|n| n > 0)
     }
 
-    /// Several changes, or none of them.
-    fn together(&self, changes: impl FnOnce() -> Res<()>) -> Res<()> {
+    /// Several changes or none, also if Lacrax closes in between. Inside another, it is part of it.
+    pub(crate) fn together(&self, changes: impl FnOnce() -> Res<()>) -> Res<()> {
+        if !self.0.is_autocommit() {
+            return changes();
+        }
         let all = self.0.unchecked_transaction().map_err(db_error)?;
         changes()?;
         all.commit().map_err(db_error)

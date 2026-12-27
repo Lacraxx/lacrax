@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     common::{TestFolder, system},
-    git::{create_worktree, save},
+    git::{create_worktree, open_elsewhere, save},
 };
 use std::{fs, path::PathBuf};
 

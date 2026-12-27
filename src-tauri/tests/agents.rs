@@ -426,6 +426,42 @@ fn an_agent_that_goes_away_leaves_nothing_of_what_was_given_for_it() {
 }
 
 #[test]
+fn what_its_ai_proposed_is_not_lost_if_lacrax_closes_while_it_is_kept() {
+    let m = bench();
+    let history = cut_before(&m, "update of proposal on agents");
+    let id = build(&m, Ai::Claude, "Writes for the shop");
+    let since = Instant::now();
+    while !m.events.lock().unwrap().iter().any(|e| matches!(e, Event::Trouble(_))) {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never ended");
+        sleep(Duration::from_millis(50));
+        m.engine.tick();
+    }
+    history.execute_batch("drop trigger cut").unwrap();
+    assert!(built(&m, &id).suggestion.is_some());
+}
+
+#[test]
+fn an_agent_comes_whole_and_goes_whole_or_stays_as_it_was() {
+    let m = bench();
+    let theirs = m.dir.join("plugin");
+    fs::create_dir_all(theirs.join(".claude-plugin")).unwrap();
+    let about = r#"{"name": "seo", "description": "Finds what to fix."}"#;
+    fs::write(theirs.join(".claude-plugin/plugin.json"), about).unwrap();
+    let history = cut_before(&m, "update of proposal on agents");
+    assert_eq!(m.engine.bring_agent(&theirs).unwrap_err().reason, Reason::HistoryError);
+    assert!(m.engine.db().agents().unwrap().is_empty(), "one with nothing in it");
+    history.execute_batch("drop trigger cut").unwrap();
+    let id = build(&m, Ai::Claude, "Writes for the shop");
+    built(&m, &id);
+    let history = cut_before(&m, "delete on agents");
+    assert_eq!(m.engine.discard_proposal(&id).unwrap_err().reason, Reason::HistoryError);
+    assert_eq!(m.engine.agent_page(&id).unwrap().talk.len(), 1);
+    history.execute_batch("drop trigger cut").unwrap();
+    m.engine.discard_proposal(&id).unwrap();
+    assert!(m.engine.db().agents().unwrap().is_empty());
+}
+
+#[test]
 fn choosing_a_face_does_not_choose_its_name() {
     let m = bench();
     let id = build(&m, Ai::Claude, "Writes for the shop");

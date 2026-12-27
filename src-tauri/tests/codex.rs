@@ -294,13 +294,30 @@ fn if_it_would_not_ask_for_everything_it_does_not_start() {
         (&asked(&t)["reason"], &asked(&t)["detail"]),
         (&"codex_unguarded".into(), &"brand-new".into())
     );
-    // The rules of a company that are above what Lacrax asks for.
-    fs::write(m.dir.join("shop/managed"), "").unwrap();
-    git_in(&m.dir.join("shop"), &["add", "."]);
-    git_in(&m.dir.join("shop"), &["commit", "-qm", "managed"]);
-    let t = m.wait_for(&create(&m, "permission rm all").id, Status::Stopped);
-    assert_eq!(asked(&t)["reason"], "codex_unguarded");
-    assert!(!has_run(&t));
+    // The rules of a company that are above what Lacrax asks for: what it asks, and who answers.
+    let shop = m.dir.join("shop");
+    fs::write(shop.join("managed"), "").unwrap();
+    for rules in ["managed", "reviewed"] {
+        if rules == "reviewed" {
+            fs::rename(shop.join("managed"), shop.join(rules)).unwrap();
+        }
+        git_in(&shop, &["add", "."]);
+        git_in(&shop, &["commit", "-qm", rules]);
+        let t = m.wait_for(&create(&m, "permission rm all").id, Status::Stopped);
+        assert_eq!(asked(&t)["reason"], "codex_unguarded", "{rules}");
+        assert!(!has_run(&t), "{rules}");
+    }
+}
+
+#[test]
+fn it_is_not_asked_for_a_title_either_if_somebody_else_would_answer_for_the_person() {
+    let m = bench();
+    fs::write(m.dir.join("home/reviewed"), "").unwrap();
+    let text = "the cart adds up wrong";
+    let prompt = Prompt { ai: Ai::Codex, text: text.into(), ..Default::default() };
+    let t = m.engine.create("", prompt).unwrap();
+    m.engine.name(&t.id);
+    assert_eq!(m.engine.db().task(&t.id).unwrap().title, text);
 }
 
 #[test]

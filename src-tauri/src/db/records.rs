@@ -1,10 +1,9 @@
 //! What the history keeps, as the rest of Lacrax and the window see it.
 
 use super::Decision;
-pub use crate::ai::Attached;
 use crate::{
-    ai::{Ai, Doing},
-    common::Problem,
+    ai::{Ai, Attached, Doing},
+    common::{Problem, unless_blank},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -163,11 +162,11 @@ pub struct Agent {
 impl Agent {
     /// Its name, its job and what is said of it, once this is applied.
     pub fn after<'a>(&'a self, p: &'a Proposal) -> [&'a str; 3] {
-        let or = |new: &'a str, old: &'a str| if new.trim().is_empty() { old } else { new.trim() };
         // What the person left blank is still up to its AI.
-        let own =
-            |new: &'a str, old: &'a str| if self.is_named { or(old, new) } else { or(new, old) };
-        [own(&p.name, &self.name), own(&p.job, &self.job), or(&p.about, &self.about)]
+        let own = |new: &'a str, old: &'a str| {
+            if self.is_named { unless_blank(old, new) } else { unless_blank(new, old) }
+        };
+        [own(&p.name, &self.name), own(&p.job, &self.job), unless_blank(&p.about, &self.about)]
     }
 }
 

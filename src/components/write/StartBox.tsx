@@ -1,18 +1,19 @@
 import { useT } from '@verbaly/react';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
 import { useApp } from '@lacrax/state/context';
+import { useCreate } from '@lacrax/state/useCreate';
 import { type NewTask, usePossible } from '@lacrax/state/useNewTask';
+import { ConnectAi } from '@lacrax/components/page/ConnectAi';
+import { StartPage } from '@lacrax/components/page/StartPage';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { api } from '@lacrax/lib/api';
 import { canWork } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
-import { explain, type Problem, toProblem } from '@lacrax/utils/problems';
+import { explain } from '@lacrax/utils/problems';
 import { Composer } from './Composer';
-import { ConnectAi } from '@lacrax/components/page/ConnectAi';
 import { HowMenus } from './HowMenus';
 import { PlaceMenu } from './PlaceMenu';
 import { SendButton } from './SendButton';
-import { StartPage } from '@lacrax/components/page/StartPage';
 import { WhoMenu } from './WhoMenu';
 import styles from './StartBox.module.css';
 
@@ -26,29 +27,6 @@ export function useStart(place: string, empty: NewTask, keepsChoice = false) {
   // Where the place is already known, a box with nothing written follows its agent or its project.
   const [kept, write, clear] = useDraft<NewTask>(place, empty, keepsChoice ? undefined : isWritten);
   return { draft: usePossible()(kept), write, clear };
-}
-
-// Creates what was written, and goes to it. If it cannot be, it stays written.
-function useCreate({ draft: { prompt, project }, clear }: Start) {
-  const app = useApp();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<Problem | null>(null);
-  const canSend = !creating && app.ais.some(canWork) && !!prompt.text.trim();
-  const send = async () => {
-    if (!canSend) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const { id } = await api.create(project, prompt);
-      await app.reload();
-      clear();
-      app.openTask(id);
-    } catch (e) {
-      setError(toProblem(e));
-      setCreating(false);
-    }
-  };
-  return { canSend, send: () => void send(), error };
 }
 
 // The first thing of a page: whom to ask, and under the box what is said of it and what it did.
@@ -74,7 +52,11 @@ export function StartBox({
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const { prompt, project } = start.draft;
-  const { canSend, send, error } = useCreate(start);
+  const { busy, error, create } = useCreate(start.clear, app.openTask);
+  const canSend = !busy && app.ais.some(canWork) && !!prompt.text.trim();
+  const send = () => {
+    if (canSend) void create(async () => (await api.create(project, prompt)).id);
+  };
   const place = app.project(project)?.name;
   const agent = app.agent(prompt.agent)?.name;
   // Whoever comes here comes to write in it, unless it is to change a name in its header.

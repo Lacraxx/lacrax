@@ -17,6 +17,9 @@ test('the models are those of the account, and the known ones until it answers',
   // Ours in the language of the person; of a new one, what Claude Code says.
   expect(modelsOf(t, aiInfo())[0]!.note).toBe('For long or difficult work');
   expect(modelsOf(t, aiInfo())[2]!.note).toBe('A new one');
+  const odd = { id: 'constructor', name: 'Odd', note: 'Its own', efforts: [], default_effort: '' };
+  const strange = aiInfo({ account: account({ models: [odd] }) });
+  expect(modelsOf(t, strange)[0]!.note).toBe('Its own');
   // Codex chooses its own while it has not said which ones there are.
   expect(modelsOf(t, aiInfo({ id: 'codex', account: null }))).toEqual([]);
 });

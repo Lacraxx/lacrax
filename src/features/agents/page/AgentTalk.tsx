@@ -1,23 +1,15 @@
 import { useT } from '@verbaly/react';
-import { Check, CircleMinus, FileText, Plug, Sparkles, UserRound, Zap } from 'lucide-react';
+import { Check, CircleMinus, UserRound } from 'lucide-react';
 import { Fragment } from 'react';
+import { PIECE_ICONS } from '@lacrax/components/page/pieceIcons';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
-import { Face } from '@lacrax/components/who/Face';
 import { Working } from '@lacrax/components/talk/Working';
-import type { PieceKind, Talk } from '@lacrax/lib/api';
+import { Face } from '@lacrax/components/who/Face';
+import type { Talk } from '@lacrax/lib/api';
 import { aiNames } from '@lacrax/utils/ais';
 import { madeWords, stageWords } from '@lacrax/utils/pieces';
 import styles from './AgentTalk.module.css';
-
-const ICONS: Record<PieceKind, typeof Zap> = {
-  instructions: FileText,
-  rule: FileText,
-  skill: Sparkles,
-  helper: UserRound,
-  hook: Zap,
-  server: Plug,
-};
 
 // What the person has asked of it since the first day, and what whoever builds it did and said.
 export function AgentTalk({ talk, isDraft }: { talk: Talk[]; isDraft: boolean }) {
@@ -34,7 +26,11 @@ export function AgentTalk({ talk, isDraft }: { talk: Talk[]; isDraft: boolean })
             {made.length > 0 && (
               <ul className={styles.made} aria-label={t`What it did`}>
                 {made.map((one, i) => {
-                  const Icon = one.is_gone ? CircleMinus : one.kind ? ICONS[one.kind] : UserRound;
+                  const Icon = one.is_gone
+                    ? CircleMinus
+                    : one.kind
+                      ? PIECE_ICONS[one.kind]
+                      : UserRound;
                   const [did, what] = madeWords(t, one);
                   return (
                     <li key={i} className="arrives">

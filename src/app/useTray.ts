@@ -1,5 +1,6 @@
 import { useT } from '@verbaly/react';
 import { useEffect } from 'react';
+import type { AppValue } from '@lacrax/state/context';
 import { isNearEnd } from '@lacrax/components/ui/Meter';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { useNow } from '@lacrax/hooks/useNow';
@@ -11,7 +12,6 @@ import { formatMoment } from '@lacrax/utils/format';
 import { waitingOf } from '@lacrax/utils/lists';
 import { needsYou } from '@lacrax/utils/tasks';
 import { standingOf, tightest } from '@lacrax/utils/usage';
-import type { AppValue } from '@lacrax/state/context';
 
 // The plan of an AI in its line. Near the end, also when it is back.
 function planOf(t: T, ai: AiInfo, now: number) {
@@ -31,7 +31,7 @@ export function useTray(app: AppValue | null) {
   const waiting = waitingOf(app?.tasks ?? []);
   const pending = waiting.length;
   const working = app?.tasks.filter((x) => x.status === 'running').length ?? 0;
-  const { newVersion = '' } = app ?? {};
+  const newVersion = app?.update.stage === 'ready' ? app.update.version : '';
   const status = [
     pending && t`{${pending} | one: # task waits for you | other: # tasks wait for you}`,
     working && t`{${working} | one: # agent working | other: # agents working}`,

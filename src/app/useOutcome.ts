@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import type { AppValue } from '@lacrax/state/context';
+import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { type Problem, toProblem } from '@lacrax/utils/problems';
 
 const SHOWN = 6000;

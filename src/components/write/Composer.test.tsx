@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { AppContext, type AppValue } from '@lacrax/state/context';
 import type { Prompt } from '@lacrax/lib/api';
-import { aiInfo, backend, emptyPrompt } from '@lacrax/test/backend';
 import { toProblem } from '@lacrax/utils/problems';
+import { aiInfo, backend, emptyPrompt } from '@lacrax/test/backend';
 import { Composer } from './Composer';
 import { HowMenus } from './HowMenus';
 

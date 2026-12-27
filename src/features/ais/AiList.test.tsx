@@ -3,8 +3,8 @@ import { expect, test, vi } from 'vitest';
 import { AppContext, type AppValue } from '@lacrax/state/context';
 import type { Task } from '@lacrax/lib/api';
 import { showOrb } from '@lacrax/lib/orbs';
-import { account, aiInfo, task } from '@lacrax/test/backend';
 import type { AiInfo } from '@lacrax/utils/ais';
+import { account, aiInfo, task } from '@lacrax/test/backend';
 import { AiList } from './AiList';
 
 vi.mock('../../lib/orbs', () => ({ showOrb: vi.fn(() => () => {}) }));

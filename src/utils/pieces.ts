@@ -33,21 +33,22 @@ export const kindNames = (t: T): Record<PieceKind, string> => ({
   server: t`Connections`,
 });
 
-const moments = (t: T): Record<string, string> => ({
-  SessionStart: t`When it starts`,
-  UserPromptSubmit: t`When it gets a message of yours`,
-  PreToolUse: t`Before an action`,
-  PostToolUse: t`After an action`,
-  PostToolUseFailure: t`After an action that fails`,
-  SubagentStop: t`When one of its helpers ends`,
-  PreCompact: t`Before it sums up a long conversation`,
-  Stop: t`Before it says that it finished`,
-  SessionEnd: t`When it ends`,
-});
+const moments = (t: T) =>
+  new Map([
+    ['SessionStart', t`When it starts`],
+    ['UserPromptSubmit', t`When it gets a message of yours`],
+    ['PreToolUse', t`Before an action`],
+    ['PostToolUse', t`After an action`],
+    ['PostToolUseFailure', t`After an action that fails`],
+    ['SubagentStop', t`When one of its helpers ends`],
+    ['PreCompact', t`Before it sums up a long conversation`],
+    ['Stop', t`Before it says that it finished`],
+    ['SessionEnd', t`When it ends`],
+  ]);
 
 // When a hook runs. A project can have some that Lacrax does not know: those, by their name.
 export function whenRuns(t: T, { when, tools }: Pick<Piece, 'when' | 'tools'>) {
-  const moment = moments(t)[when] ?? when;
+  const moment = moments(t).get(when) ?? when;
   return tools ? `${moment} (${tools.replaceAll('|', ', ')})` : moment;
 }
 

@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { choose, goTo, open, side, whole } from '@lacrax/test/agents';
+import { choose, goTo, open, whole } from '@lacrax/test/agents';
 import {
   agent,
   claude,
@@ -13,7 +13,7 @@ import {
   task,
 } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
-import { start } from '@lacrax/test/window';
+import { side, start } from '@lacrax/test/window';
 
 moveClock();
 

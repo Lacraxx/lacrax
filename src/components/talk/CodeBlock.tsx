@@ -1,8 +1,8 @@
 import { useT } from '@verbaly/react';
 import { Copy } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
-import { CodeText } from './CodeText';
 import { IconButton } from '@lacrax/components/ui/IconButton';
+import { CodeText } from './CodeText';
 import styles from './CodeBlock.module.css';
 
 // Code that an agent wrote in what it says.

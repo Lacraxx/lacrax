@@ -21,7 +21,7 @@ pub use run::Run;
 
 use crate::{
     claude, codex,
-    common::{Problem, Reason, Res},
+    common::{Problem, Reason, Res, truncate_text},
 };
 use permissions::PermissionRequest;
 use serde::{Deserialize, Deserializer, Serialize};

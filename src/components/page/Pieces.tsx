@@ -1,14 +1,5 @@
 import { useT } from '@verbaly/react';
-import {
-  BookOpen,
-  ChevronRight,
-  FileText,
-  Pencil,
-  Plug,
-  Sparkles,
-  UserRound,
-  Zap,
-} from 'lucide-react';
+import { ChevronRight, FileText, Pencil } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { IconButton } from '@lacrax/components/ui/IconButton';
@@ -17,17 +8,10 @@ import type { Piece, PieceKind } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { fileName } from '@lacrax/utils/format';
 import { kindNames, whenRuns } from '@lacrax/utils/pieces';
+import { PIECE_ICONS } from './pieceIcons';
 import styles from './Pieces.module.css';
 
-const ICONS: Record<PieceKind, typeof Zap> = {
-  instructions: FileText,
-  rule: BookOpen,
-  skill: Sparkles,
-  helper: UserRound,
-  hook: Zap,
-  server: Plug,
-};
-const KINDS = Object.keys(ICONS) as PieceKind[];
+const KINDS = Object.keys(PIECE_ICONS) as PieceKind[];
 
 // Those that do not run now, and why.
 interface Idle {
@@ -54,7 +38,7 @@ export function PieceList({
     <nav className={styles.list} aria-label={t`Pieces`}>
       {KINDS.map((kind) => {
         const own = pieces.filter((p) => p.kind === kind);
-        const Icon = ICONS[kind];
+        const Icon = PIECE_ICONS[kind];
         return (
           own.length > 0 && (
             <section key={kind} aria-label={kindNames(t)[kind]}>

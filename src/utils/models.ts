@@ -14,20 +14,21 @@ const KNOWN: Record<Ai, Model[]> = {
   codex: [],
 };
 
-const notes = (t: T): Record<string, string> => ({
-  opus: t`For long or difficult work`,
-  sonnet: t`A balance between quality and usage`,
-  haiku: t`The fastest, for simple tasks`,
-  fable: t`For the hardest and longest work`,
-  'gpt-6-luna': t`Fast and affordable, for easier tasks`,
-  'gpt-5.6-luna': t`The one before, for simpler tasks`,
-});
+const notes = (t: T) =>
+  new Map([
+    ['opus', t`For long or difficult work`],
+    ['sonnet', t`A balance between quality and usage`],
+    ['haiku', t`The fastest, for simple tasks`],
+    ['fable', t`For the hardest and longest work`],
+    ['gpt-6-luna', t`Fast and affordable, for easier tasks`],
+    ['gpt-5.6-luna', t`The one before, for simpler tasks`],
+  ]);
 
 // The models to choose from, each with what it is good for.
 export const modelsOf = (t: T, { id, account }: AiInfo): Model[] =>
   (account?.models.length ? account.models : KNOWN[id]).map((m) => ({
     ...m,
-    note: notes(t)[m.id] ?? m.note,
+    note: notes(t).get(m.id) ?? m.note,
   }));
 
 interface Effort {
