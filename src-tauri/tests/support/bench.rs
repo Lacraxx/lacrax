@@ -34,8 +34,8 @@ impl std::ops::Deref for TempFolder {
 
 impl Drop for TempFolder {
     fn drop(&mut self) {
-        // Windows takes a moment to let go of the files of a stopped process.
-        let removed_dir = (0..50).any(|_| {
+        // Windows takes its time to let go, more so in CI. One left alive has them for a minute.
+        let removed_dir = (0..200).any(|_| {
             sleep(Duration::from_millis(100));
             fs::remove_dir_all(&self.0).is_ok() || !self.0.exists()
         });

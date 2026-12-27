@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The last thing that it reads when there is nothing to tell of the checks.
+const UNCHECKED: &str = "not even that there are none or that nobody ran them.";
+
 /// Closed, with its work in its branch.
 fn closed(m: &Bench, text: &str) -> Task {
     let t = m.wait_for(&m.create(text).id, Status::Review);
@@ -98,10 +101,12 @@ fn a_pull_request_tells_only_the_checks_of_these_very_files() {
     m.engine.close(&t.id, true).unwrap();
     let all = shown(&m, &t);
     assert!(all.contains("- Tests: passed\n- Whole: nobody ran it"), "{all}");
+    assert!(!all.contains(UNCHECKED), "{all}");
     assert!(all.contains("## Why"), "{all}");
     let other = closed(&m, "fix it");
     m.engine.save_checks(&m.project, Vec::new()).unwrap();
-    assert!(!shown(&m, &other).contains("results of the checks"));
+    let all = shown(&m, &other);
+    assert!(!all.contains("results of the checks") && all.ends_with(UNCHECKED), "{all}");
 }
 
 #[test]

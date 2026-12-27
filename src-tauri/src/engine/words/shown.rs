@@ -23,6 +23,10 @@ const MOST_FILES: usize = 60;
 /// Where a project says how its commits and its pull requests are written.
 const TOLD: [&str; 3] = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"];
 
+const ONE_LANGUAGE: &str = "\nWrite it in the language of the last commits above, although what was said in the task is in another one.\n";
+const IN_ITS_LANGUAGE: &str = "\nWrite the title and all of the text in the language of the last commits above, although what was said in the task is in another one.\n";
+const UNCHECKED: &str = "There are no results of checks. So the text says nothing of tests or checks, not even that there are none or that nobody ran them.\n";
+
 pub(super) struct Shown {
     pub(super) rules: &'static str,
     pub(super) words: String,
@@ -69,13 +73,17 @@ impl Engine {
         let mut words = self.asked_and_said(&t)?;
         words.push_str(&self.changes_of(&t, &repo)?);
         words.push_str(&form(&repo)?);
-        if what == WordsFor::Pull {
-            words.push_str(&self.results_of(&t, &repo)?);
+        let is_pull = what == WordsFor::Pull;
+        let results = if is_pull { self.results_of(&t, &repo)? } else { String::new() };
+        words.push_str(&results);
+        if is_pull {
             words.push_str(&template(&repo)?);
         }
-        // The last thing it reads: what was said in the task pulls it to another language.
-        words.push_str("\nAll of it in the language of the last commits above.\n");
-        let is_pull = what == WordsFor::Pull;
+        // The last thing it reads weighs the most: what was said in the task pulls the other way.
+        words.push_str(if is_pull { IN_ITS_LANGUAGE } else { ONE_LANGUAGE });
+        if is_pull && results.is_empty() {
+            words.push_str(UNCHECKED);
+        }
         let rules = if is_pull { include_str!("pull.md") } else { include_str!("commit.md") };
         Ok(Shown { rules, words })
     }
