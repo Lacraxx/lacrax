@@ -2,7 +2,16 @@ import { verbaly } from 'verbaly/app';
 import { expect, test } from 'vitest';
 import type { Message, Status } from '@lacrax/lib/api';
 import { message, task } from '@lacrax/test/backend';
-import { isActive, isClosed, modelName, needsYou, requestTitle, taskLine, verbFor } from './tasks';
+import {
+  isActive,
+  isClosed,
+  modelName,
+  needsYou,
+  permissionModes,
+  requestTitle,
+  taskLine,
+  verbFor,
+} from './tasks';
 
 const { t } = verbaly;
 const STATUSES: Status[] = [
@@ -16,6 +25,14 @@ const STATUSES: Status[] = [
   'done',
   'cancelled',
 ];
+
+test('accepting edits says that files are also deleted without asking', () => {
+  const noteOf = (id: string) => permissionModes(t).find(([mode]) => mode === id)?.[2];
+  // Claude Code runs rm on its own in this mode, and Codex deletes as one more edit.
+  expect(noteOf('acceptEdits')).toMatch(/deletes files .*without asking/);
+  expect(noteOf('acceptEdits')).toMatch(/other commands/i);
+  expect(noteOf('default')).toMatch(/asks before/);
+});
 
 test('every status needs the person, works or is closed', () => {
   const those = (is: (x: ReturnType<typeof task>) => boolean) =>

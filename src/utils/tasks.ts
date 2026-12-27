@@ -6,7 +6,11 @@ import { fileName, formatMoment } from './format';
 export const permissionModes = (t: T) =>
   [
     ['default', t`Ask for permission`, t`It asks before changing or running something`],
-    ['acceptEdits', t`Accept edits`, t`It changes files without asking. Commands, it asks`],
+    [
+      'acceptEdits',
+      t`Accept edits`,
+      t`It changes and deletes files where it works, without asking. Other commands, it asks`,
+    ],
     ['plan', t`Plan only`, t`It reads and proposes. It changes nothing`],
   ] as const;
 
