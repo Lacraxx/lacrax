@@ -2,7 +2,7 @@
 
 use super::Decision;
 use crate::{
-    ai::{Ai, Attached, Doing},
+    ai::{Ai, Attached, Comment, Doing},
     common::{Problem, unless_blank},
 };
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,7 @@ pub struct Turn {
     pub instruction: String,
     pub images: u32,
     pub attached: Vec<Attached>,
+    pub comments: Vec<Comment>,
     pub pid: u32,
     pub started_at: u64,
     pub closed: bool,
@@ -252,6 +253,15 @@ pub struct Rewind {
     /// Those that it changed in the copy.
     pub files: u32,
     pub created_at: i64,
+}
+
+/// A file that the person has seen in the changes of a task, and which version of it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SeenFile {
+    pub path: String,
+    /// Empty: it was gone.
+    pub version: String,
 }
 
 /// When a check is for a task.
@@ -399,6 +409,8 @@ pub struct Settings {
     pub folded: Vec<String>,
     /// What was explained already, or put away for good. Not an enum either.
     pub seen: Vec<String>,
+    /// The changes of a task in two columns: before and now.
+    pub two_columns: bool,
 }
 
 impl Default for Settings {
@@ -425,6 +437,7 @@ impl Default for Settings {
             panel_width: 324,
             folded: Vec::new(),
             seen: Vec::new(),
+            two_columns: false,
         }
     }
 }

@@ -26,6 +26,7 @@ mod copies;
 mod helper;
 mod projects;
 mod pulls;
+mod review;
 mod rewind;
 mod said;
 mod turns;
@@ -40,6 +41,7 @@ use conversation::Readers;
 pub use copies::Loss;
 pub use projects::ProjectPage;
 pub use pulls::{ProjectRepo, PullCheck, PullOffer};
+pub use review::{Delivery, PlacedComment, TaskReview};
 pub use rewind::RewindCheck;
 pub use said::Said;
 
@@ -89,6 +91,8 @@ pub struct Prompt {
     pub images: Vec<ImageAttachment>,
     /// Files and folders of the person. Only their paths count.
     pub attached: Vec<Attached>,
+    /// Those of its comments that go with it, by their id. A new task has none.
+    pub comments: Vec<String>,
     /// Only for a new task: one that goes on keeps its own.
     pub ai: Ai,
     /// The same: who does it, if it is not the AI as it comes.

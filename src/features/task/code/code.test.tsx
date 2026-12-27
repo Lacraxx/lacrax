@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { failure, state, task } from '@lacrax/test/backend';
+import { failure, fileChange, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
 import { inMain, open } from '@lacrax/test/window';
 
@@ -8,7 +8,7 @@ moveClock();
 
 const review = { load_state: state([task('review', { files: 1 })]) };
 const list_files = ['src/cart/index.ts', 'src/cart/price.ts', 'docs/read.md', 'package.json'];
-const list_changes = [{ path: 'src/cart/price.ts', added: 3, removed: 1 }];
+const list_changes = [fileChange('src/cart/price.ts', { added: 3, removed: 1 })];
 const names = () =>
   within(screen.getByRole('navigation', { name: 'Project files' }))
     .getAllByRole('button')

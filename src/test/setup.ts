@@ -26,6 +26,18 @@ HTMLDialogElement.prototype.close = function (value) {
   if (isHere) openers.get(this)?.focus();
 };
 
+// Everything is in sight: there is no page to scroll
+window.IntersectionObserver = class extends IntersectionObserver {
+  private readonly tell: IntersectionObserverCallback;
+  constructor(tell: IntersectionObserverCallback) {
+    super(tell);
+    this.tell = tell;
+  }
+  observe(target: Element) {
+    this.tell([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+  }
+};
+
 beforeEach(() => applyLanguage('en'));
 afterEach(async () => {
   cleanup();

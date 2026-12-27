@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 
 mod agents;
 mod checks;
+mod comments;
 mod decision;
 mod history;
 mod key;
@@ -16,6 +17,7 @@ mod projects;
 mod records;
 mod rewinds;
 mod saved;
+mod seen;
 mod tasks;
 mod turns;
 

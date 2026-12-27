@@ -4,6 +4,7 @@ import { useApp } from '@lacrax/state/context';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
 import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
+import type { Review } from '@lacrax/features/task/code/useReview';
 import { emptyPrompt, hasChanges, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
@@ -12,7 +13,7 @@ const HOLD = 700;
 export type Answer = ReturnType<typeof useAnswer>;
 
 // All the person can say to a task: what is written in its box, and what is decided in its chat.
-export function useAnswer(task: Task) {
+export function useAnswer(task: Task, review: Review) {
   const app = useApp();
   const t = useT();
   const { id, status, branch } = task;
@@ -32,18 +33,26 @@ export function useAnswer(task: Task) {
   const written = prompt.text.trim();
   const isWorking = status === 'running' || status === 'queued';
   const goOn = t`Go on from where you left off.`;
+  // What was said of some lines goes with the next message, whatever it is.
+  const { unsent } = review;
+  const whole = { ...prompt, comments: unsent };
+  // A denial only takes words.
+  const canSend = !!written || (unsent.length > 0 && status !== 'permission');
 
   // Sending takes a moment, and meanwhile the person goes on writing: that is not in it.
   const latest = useRef(prompt);
+  const hasComments = useRef(false);
   useLayoutEffect(() => {
     latest.current = prompt;
+    hasComments.current = unsent.length > 0;
   });
   // It asked for something while the person was writing: what they send is not for that yet.
   const last = useRef({ turn, at: 0 });
   useEffect(() => {
     if (last.current.turn === turn) return;
-    // With an empty box, all that is sent was written knowing what it means now.
-    last.current = { turn, at: latest.current.text.trim() ? Date.now() : 0 };
+    // With nothing to send, all that is sent was written knowing what it means now.
+    const hasMessage = latest.current.text.trim() || hasComments.current;
+    last.current = { turn, at: hasMessage ? Date.now() : 0 };
   }, [turn]);
 
   const textLeft = () => {
@@ -60,6 +69,7 @@ export function useAnswer(task: Task) {
     };
     if (left.text || left.images.length || left.attached.length) write(left);
     else clear(left);
+    void review.refresh();
   };
   const decide = (action: () => Promise<unknown>, notice = '', onDone = () => {}) =>
     void settle(action, notice, () => {
@@ -72,16 +82,16 @@ export function useAnswer(task: Task) {
       if (always) await app.reload();
     });
   const deny = () => decide(() => api.answer(id, request, false));
-  const resume = () => decide(() => api.resume(id, prompt, goOn), t`Task resumed.`, sent);
-  const wait = (notice: string) => decide(() => api.waitForLimit(id, prompt, goOn), notice, sent);
+  const resume = () => decide(() => api.resume(id, whole, goOn), t`Task resumed.`, sent);
+  const wait = (notice: string) => decide(() => api.waitForLimit(id, whole, goOn), notice, sent);
 
   const send = () => {
-    if (!written || isSending) return;
+    if (!canSend || isSending) return;
     if (Date.now() - last.current.at < HOLD && !isWorking) return;
     if (isWorking) {
       setSending(true);
       void app
-        .run(() => api.send(id, prompt, true))
+        .run(() => api.send(id, whole, true))
         .then((ok) => {
           setSending(false);
           if (ok) sent();
@@ -94,13 +104,15 @@ export function useAnswer(task: Task) {
         () => write({ ...latest.current, text: textLeft() }),
       );
     else if (status === 'stopped' || status === 'limit') resume();
-    else decide(() => api.send(id, prompt), '', sent);
+    else decide(() => api.send(id, whole), '', sent);
   };
 
   return {
     prompt,
     write,
-    written,
+    canSend,
+    unsent,
+    forgetUnsent: () => void review.forget(unsent),
     busy: busy || isSending,
     settled,
     hasDecided,
@@ -134,6 +146,7 @@ export function useAnswer(task: Task) {
       write(isThere ? { ...now, ...back } : joinPrompts({ ...now, ...back }, now));
       setDecided(true);
       setReturned((n) => n + 1);
+      void review.refresh();
     },
     recover: ({ id: aside, messages }: Aside) =>
       decide(
@@ -145,6 +158,7 @@ export function useAnswer(task: Task) {
           const asked = messages.find((m) => m.kind === 'user')?.text.trim();
           if (asked && now.text.trim() === asked) clear({ ...now, ...emptyPrompt(now) });
           setReturned((n) => n + 1);
+          void review.refresh();
         },
       ),
     takeBack: (said: string) =>
@@ -152,6 +166,7 @@ export function useAnswer(task: Task) {
         const back = await api.takeBack(id, said);
         const now = latest.current;
         if (back) write(joinPrompts({ ...now, ...back }, now));
+        void review.refresh();
       }),
   };
 }

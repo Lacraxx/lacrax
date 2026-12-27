@@ -83,6 +83,13 @@ const MIGRATIONS: &[&str] = &[
        tree text not null, by_agent integer not null default 0, pid integer not null default 0, started_at integer not null default 0,
        closed integer not null default 0, steps text not null default '[]', moved text not null default '[]', created_at integer not null);
      create index check_runs_of_a_task on check_runs (task);",
+    "alter table turns add column comments text not null default '[]';
+     create table comments (
+       id text primary key, task text not null references tasks (id), path text not null, line integer not null,
+       code text not null, version text not null, words text not null);
+     create index comments_of_a_task on comments (task);
+     create table seen_files (
+       task text not null references tasks (id), path text not null, version text not null, primary key (task, path));",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

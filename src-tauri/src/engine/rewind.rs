@@ -162,6 +162,7 @@ impl Engine {
             text: asked.instruction.clone(),
             images: self.images_of(asked),
             attached: self.attached_of(asked),
+            comments: Vec::new(),
         })
     }
 
@@ -234,8 +235,17 @@ impl Engine {
                 if let Some(r) = to.back {
                     let is_of_it = |x: &&Turn| x.aside == r.id;
                     let all = db.every_turn(&t.id)?;
-                    all.iter().filter(is_of_it).try_for_each(|x| db.put_aside(&x.id, ""))?;
+                    let unsent = db.comments(&t.id)?;
+                    for x in all.iter().filter(is_of_it) {
+                        db.put_aside(&x.id, "")?;
+                        // It is sent again, unless the person has said something else since.
+                        let same = x.comments.iter().filter(|c| unsent.contains(c)).map(|c| &c.id);
+                        db.forget_comments(&t.id, same)?;
+                    }
                     db.forget_rewind(&r.id)?;
+                } else if let Some(asked) = to.aside.first() {
+                    // With their message back in the box, they are to be sent again.
+                    db.keep_comments(&t.id, &asked.comments)?;
                 }
                 if is_empty {
                     db.forget_rewind(&left.id)?;

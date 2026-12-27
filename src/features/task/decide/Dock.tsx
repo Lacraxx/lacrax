@@ -10,6 +10,7 @@ import { MergeOffer } from '@lacrax/features/task/finish/MergeOffer';
 import type { Task } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
 import { hasWork, isActive, isBlocked, isChat, isClosed, titleOf } from '@lacrax/utils/tasks';
+import { Comments } from './Comments';
 import type { Answer } from './useAnswer';
 import styles from './Dock.module.css';
 
@@ -17,7 +18,7 @@ import styles from './Dock.module.css';
 export function Dock({ task, answer }: { task: Task; answer: Answer }) {
   const t = useT();
   const { status } = task;
-  const { prompt, write, written, busy, isWorking, send, stop } = answer;
+  const { prompt, write, canSend, unsent, busy, isWorking, send, stop } = answer;
   const dock = useRef<HTMLDivElement>(null);
   // The button that decided took the focus with it. In the box, no key allows anything.
   const isFree = answer.hasDecided && !isBlocked(task);
@@ -53,6 +54,7 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
     cancelled: t`Write to pick this task up again`,
   }[status];
   const isAsking = status === 'permission';
+  const many = unsent.length;
   return (
     <div ref={dock} className={styles.dock}>
       {hasWork(task) && (
@@ -67,7 +69,12 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
           onChange={write}
           send={send}
           label={t`Your message`}
-          placeholder={asks}
+          placeholder={
+            many && !isAsking
+              ? t`{${many} | one: Add something else, or send only the comment | other: Add something else, or send only the comments}`
+              : asks
+          }
+          above={many > 0 && <Comments many={many} forget={answer.forgetUnsent} />}
           tail={
             isAsking
               ? t`On sending it you deny this permission, and it goes on with what you tell it.`
@@ -88,7 +95,7 @@ export function Dock({ task, answer }: { task: Task; answer: Answer }) {
               )}
               <SendButton
                 name={isAsking ? t`Deny and send` : t`Send`}
-                disabled={busy || !written}
+                disabled={busy || !canSend}
                 onClick={send}
               />
             </>

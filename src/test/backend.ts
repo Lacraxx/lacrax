@@ -13,6 +13,7 @@ import type {
   Piece,
   Check,
   CheckRow,
+  FileChange,
   Project,
   ProjectChecks,
   Prompt,
@@ -44,6 +45,7 @@ export const settings: Settings = {
   stay_open: true,
   sidebar_width: 236,
   panel_width: 324,
+  two_columns: false,
   folded: [],
   seen: [],
 };
@@ -284,6 +286,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   result: '',
   images: 0,
   attached: [],
+  comments: [],
   denied: null,
   allowed: false,
   waiting: null,
@@ -331,10 +334,21 @@ export const projectChecks = (change: Partial<ProjectChecks> = {}): ProjectCheck
   ...change,
 });
 
+export const fileChange = (path: string, own: Partial<FileChange> = {}): FileChange => ({
+  path,
+  added: 1,
+  removed: 0,
+  state: 'changed',
+  is_binary: false,
+  version: `${path} 1`,
+  ...own,
+});
+
 export const emptyPrompt: Prompt = {
   text: '',
   images: [],
   attached: [],
+  comments: [],
   ai: 'claude',
   agent: '',
   model: 'opus',
@@ -369,6 +383,8 @@ export function backend(answers: Record<string, unknown> = {}) {
     model_records: [],
     conversation: [],
     list_changes: [],
+    file_diff: [],
+    task_review: { seen: [], comments: [] },
     discard_loss: { files: 1, added: 12, kept_in: '', aside: 0 },
     check_merge: { fit: 'ready', into: 'develop', files: [] },
     pull_offer: { repo: '', is_behind: false },

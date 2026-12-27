@@ -53,7 +53,7 @@ impl<'a> Index<'a> {
     pub(super) fn leave_keys_out(&self, repo: &Path, from: &str) -> Res<()> {
         let new =
             ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", from];
-        let is_key = |p: &&str| copies::is_env(p) && copies::is_ignored(repo, p);
+        let is_key = |p: &&str| copies::are_keys(repo, p);
         for path in self.ask(&new)?.split('\0').filter(is_key) {
             self.ask(&["rm", "--cached", "--quiet", "--", path])?;
         }

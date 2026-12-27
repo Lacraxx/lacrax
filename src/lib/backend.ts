@@ -134,6 +134,8 @@ export type Settings = {
   folded: Array<string>;
   // What was explained already, or put away for good. Not an enum either.
   seen: Array<string>;
+  // The changes of a task in two columns: before and now.
+  two_columns: boolean;
 };
 
 export type AllowedCommand = { project: string; command: string };
@@ -174,6 +176,8 @@ export type Prompt = {
   images: Array<ImageAttachment>;
   // Files and folders of the person. Only their paths count.
   attached: Array<Attached>;
+  // Those of its comments that go with it, by their id. A new task has none.
+  comments: Array<string>;
   // Only for a new task: one that goes on keeps its own.
   ai: Ai;
   // The same: who does it, if it is not the AI as it comes.
@@ -293,6 +297,17 @@ export type Aside = {
   messages: Array<Message>;
 };
 
+export type Comment = {
+  id: string;
+  path: string;
+  // Which line it was when the person wrote this, and what it said.
+  line: number;
+  code: string;
+  // Its whole file then, by the name that git gives to it.
+  version: string;
+  words: string;
+};
+
 export type Message = {
   kind: MessageKind;
   text: string;
@@ -303,6 +318,8 @@ export type Message = {
   images: number;
   // The files and the folders that went with them.
   attached: Array<Attached>;
+  // What the person said of some lines of the changes.
+  comments: Array<Comment>;
   // Who did not allow it. What the person asked for is in `result`.
   denied: Denier | null;
   // The person was asked for it, and let it through.
@@ -320,12 +337,25 @@ export type Message = {
   aside: Aside | null;
 };
 
-export type FileChange = { path: string; added: number; removed: number };
+export type FileState = 'new' | 'changed' | 'gone';
+
+export type FileChange = {
+  path: string;
+  added: number;
+  removed: number;
+  state: FileState;
+  // An image, or any other that has no lines to compare.
+  is_binary: boolean;
+  // What it says now, by the name that git gives to it. Empty: it is gone, or was not named.
+  version: string;
+};
 
 export type DiffLine = {
   // "+", "-", " " or "@" where another part of the file starts.
   sign: '+' | '-' | ' ' | '@';
+  // Which line it is now, and which one it was.
   n: number | null;
+  was: number | null;
   text: string;
 };
 
@@ -354,6 +384,31 @@ export type RewindCheck = {
   back: Array<string>;
   // Those of them that somebody touched after its agent ended.
   own: Array<string>;
+};
+
+export type SeenFile = {
+  path: string;
+  // Empty: it was gone.
+  version: string;
+};
+
+export type Delivery = 'unsent' | 'waiting' | 'sent';
+
+export type PlacedComment = {
+  comment: Comment;
+  delivery: Delivery;
+  // With 0, nobody kept when.
+  sent_at: number;
+  // Which line it is now. Nothing: it is not there any more.
+  now: number | null;
+  // It says something else since then.
+  is_changed: boolean;
+};
+
+export type TaskReview = {
+  seen: Array<SeenFile>;
+  // Those to send, and those of the last message that had any.
+  comments: Array<PlacedComment>;
 };
 
 export type Connection = 'ready' | 'signed_out' | 'missing';
@@ -429,6 +484,8 @@ export type Reason =
   | 'attached_too_long'
   | 'permission_mode'
   | 'request_gone'
+  | 'line_gone'
+  | 'keys_not_kept'
   | 'file_not_saved'
   | 'file_unreadable'
   | 'file_outside'

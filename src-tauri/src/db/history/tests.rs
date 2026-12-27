@@ -106,6 +106,9 @@ fn version_1_opens_with_the_program_of_today() {
         assert!(db.agents().unwrap().is_empty() && db.saved_tasks().unwrap().is_empty());
         // And before anything but an image could be attached.
         assert!(db.turns("t1").unwrap()[0].attached.is_empty());
+        // And before anybody could say something of a line, or have seen a file.
+        assert!(db.turns("t1").unwrap()[0].comments.is_empty());
+        assert!(db.comments("t1").unwrap().is_empty() && db.seen_files("t1").unwrap().is_empty());
     }
 }
 

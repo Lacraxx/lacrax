@@ -94,6 +94,11 @@ pub(crate) fn is_env(path: &str) -> bool {
     path.rsplit('/').next().is_some_and(|name| name.starts_with(".env"))
 }
 
+/// The keys of the person, wherever they are: Lacrax makes no copy of these in git.
+pub fn are_keys(repo: &Path, path: &str) -> bool {
+    is_env(path) && is_ignored(repo, path)
+}
+
 pub(super) fn is_ignored(folder: &Path, path: &str) -> bool {
     git(folder, &["check-ignore", "--quiet", "--", path]).is_ok()
 }

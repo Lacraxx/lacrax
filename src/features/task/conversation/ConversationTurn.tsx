@@ -39,6 +39,9 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
       {asked && (
         <Asked
           {...asked}
+          openFile={(path) =>
+            around.changes.some((x) => x.path === path) ? () => around.openChanges(path) : undefined
+          }
           near={
             (asked.asked_at > 0 || asked.turn) && (
               <>

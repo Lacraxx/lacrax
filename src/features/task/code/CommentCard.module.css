@@ -1,0 +1,20 @@
+/* In a file wider than the window it stays in sight, after the number of its line. */
+.card {
+  position: sticky;
+  left: var(--from, 52px);
+  width: min(640px, 100cqw - 20px - var(--from, 52px));
+  margin: 8px 16px 10px var(--from, 52px);
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  font-family: var(--font);
+  font-size: var(--text-m);
+  line-height: 1.5;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}

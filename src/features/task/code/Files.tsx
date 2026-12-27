@@ -2,7 +2,7 @@ import { useT } from '@verbaly/react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@lacrax/components/ui/EmptyState';
 import { useLoad } from '@lacrax/hooks/useLoad';
-import { api, type DiffLine, type FileChange, type Task } from '@lacrax/lib/api';
+import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { explain } from '@lacrax/utils/problems';
 import { isClosed } from '@lacrax/utils/tasks';
 import { ComingNames, Explorer } from './Explorer';
@@ -11,11 +11,7 @@ import { OpenFile } from './OpenFile';
 import { treeOf } from './tree';
 
 // Without the end of the last one, which is not one more.
-const linesOf = (text: string): DiffLine[] =>
-  text
-    .replace(/\r?\n$/, '')
-    .split(/\r?\n/)
-    .map((line, i) => ({ sign: ' ', n: i + 1, text: line }));
+const linesOf = (text: string) => text.replace(/\r?\n$/, '').split(/\r?\n/);
 
 export function Files({ task, changes }: { task: Task; changes: FileChange[] }) {
   const t = useT();
@@ -47,8 +43,16 @@ export function Files({ task, changes }: { task: Task; changes: FileChange[] }) 
     <Explorer
       listName={t`Project files`}
       name={t`File`}
-      path={selected}
-      note={t`Read only`}
+      bar={
+        selected && (
+          <>
+            <span className="grow code selectable truncate" data-tip={selected}>
+              {selected}
+            </span>
+            <span className="muted">{t`Read only`}</span>
+          </>
+        )
+      }
       list={
         list.data ? (
           <FileTree

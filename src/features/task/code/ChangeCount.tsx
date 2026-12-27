@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
 import type { FileChange } from '@lacrax/lib/api';
 
-export function ChangeCount({ added, removed }: Omit<FileChange, 'path'>) {
+export function ChangeCount({ added, removed }: Pick<FileChange, 'added' | 'removed'>) {
   const t = useT();
   if (!added && !removed) return <span className="muted">{t`None`}</span>;
   return (

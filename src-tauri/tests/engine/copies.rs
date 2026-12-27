@@ -74,7 +74,7 @@ fn a_task_with_a_mode_that_nobody_knows_leaves_no_copy_behind() {
 /// Everything the window shows of the work of a task.
 fn shown(m: &Bench, id: &str) -> impl PartialEq + std::fmt::Debug + use<> {
     let shown = m.engine.work(id, |work, base| {
-        let changes = work.changes(base)?;
+        let changes = work.named_changes(base)?;
         let mut diffs = Vec::new();
         for c in &changes {
             let lines = work.diff(base, &c.path)?;

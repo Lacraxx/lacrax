@@ -1,0 +1,119 @@
+.code {
+  container-type: inline-size;
+  overflow: auto clip;
+  padding: 6px 0;
+  line-height: 1.6;
+}
+/* Its header covers what goes out of it. */
+.code:focus-visible {
+  outline-offset: -2px;
+}
+/* As wide as its longest line: the color of the others goes with it to the end. */
+.one {
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+}
+.row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.number {
+  flex: 0 0 52px;
+  padding-right: 14px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+.sign {
+  flex: 0 0 16px;
+  user-select: none;
+}
+.line {
+  white-space: pre;
+  padding-right: 20px;
+}
+/* With half of the room, a long line goes on under itself. */
+.two .line {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pair > * + * {
+  border-left: 1px solid var(--border);
+}
+.nothing {
+  background: var(--soft);
+}
+.added {
+  background: var(--added-background);
+}
+.removed {
+  background: var(--removed-background);
+}
+.add {
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--control-checked);
+  color: white;
+  font: 600 15px/1 var(--font);
+  opacity: 0;
+}
+.add::before {
+  content: '+';
+}
+.row:hover > .add,
+.add:focus-visible,
+.add[data-on] {
+  opacity: 1;
+}
+/* With no mouse there is nothing to pass over it. */
+@media (hover: none) {
+  .add {
+    opacity: 0.6;
+  }
+}
+.gap {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100cqw;
+  height: 28px;
+  margin: 4px 0;
+  padding: 0 0 0 28px;
+  border: 0;
+  background: var(--soft);
+  font-family: var(--font);
+  font-size: var(--text-s);
+  color: var(--muted);
+  transition: background var(--fast);
+}
+.gap:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.cut {
+  height: 9px;
+  margin: 6px 0;
+  border-block: 1px solid var(--border);
+  background: var(--soft);
+}
+.rest {
+  padding: 10px 52px;
+}

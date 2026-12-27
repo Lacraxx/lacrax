@@ -1,0 +1,73 @@
+.file {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding-right: 12px;
+  border-radius: 9px 9px 0 0;
+  background: var(--soft);
+}
+.header:last-child {
+  border-radius: 9px;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-radius: 9px 0 0;
+  background: none;
+  text-align: left;
+}
+.name svg {
+  flex: none;
+}
+.tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--text-s);
+  color: var(--muted);
+}
+.tag[data-news] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+.counts {
+  flex: none;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.seen {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-s);
+}
+.odd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+.odd svg {
+  flex: none;
+}
+.said {
+  container-type: inline-size;
+  padding-bottom: 4px;
+}

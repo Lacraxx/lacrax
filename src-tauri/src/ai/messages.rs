@@ -46,6 +46,8 @@ pub struct Message {
     pub images: u32,
     /// The files and the folders that went with them.
     pub attached: Vec<Attached>,
+    /// What the person said of some lines of the changes.
+    pub comments: Vec<Comment>,
     /// Who did not allow it. What the person asked for is in `result`.
     pub denied: Option<Denier>,
     /// The person was asked for it, and let it through.
@@ -77,6 +79,21 @@ pub struct Aside {
     /// Those that going back changed.
     pub files: u32,
     pub messages: Vec<Message>,
+}
+
+/// What the person says of a line of a file, for whoever changed it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Comment {
+    pub id: String,
+    pub path: String,
+    /// Which line it was when the person wrote this, and what it said.
+    pub line: u32,
+    pub code: String,
+    /// Its whole file then, by the name that git gives to it.
+    pub version: String,
+    pub words: String,
 }
 
 /// A file or a folder that the person gave with a message.

@@ -97,9 +97,9 @@ impl Db {
     /// With all that was said in it, or nothing at all.
     pub fn delete_task(&self, id: &str) -> Res<()> {
         self.together(|| {
-            self.change("delete from turns where task = ?1", [id])?;
-            self.change("delete from rewinds where task = ?1", [id])?;
-            self.change("delete from check_runs where task = ?1", [id])?;
+            for table in ["turns", "rewinds", "check_runs", "comments", "seen_files"] {
+                self.change(&format!("delete from {table} where task = ?1"), [id])?;
+            }
             self.change("delete from tasks where id = ?1", [id])
         })
     }

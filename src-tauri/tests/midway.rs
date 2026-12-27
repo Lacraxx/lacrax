@@ -9,7 +9,7 @@ use lacrax_lib::{
     ai::{Ai, MessageKind},
     common::Reason,
     db::{Status, Task},
-    engine::{Event, ImageAttachment, Prompt, look_at},
+    engine::{Delivery, Event, ImageAttachment, Prompt, look_at},
 };
 use std::{fs, path::Path, thread::sleep, time::Duration};
 
@@ -83,6 +83,36 @@ fn what_it_did_not_get_to_read_goes_next_by_itself() {
     // One notice, when all of it was done.
     let events = m.events.lock().unwrap();
     assert_eq!(events.iter().filter(|e| matches!(e, Event::Notice(_))).count(), 1);
+}
+
+#[test]
+fn a_comment_waits_until_nothing_moves_any_more() {
+    let m = bench();
+    let t = m.wait_for(&m.create("waits").id, Status::Running);
+    let write = |text: &str| fs::write(Path::new(&t.folder).join("new.txt"), text).unwrap();
+    write("one\ntwo\n");
+    let comment = || m.engine.comment(&t.id, "new.txt", 2, "two", "Better three").unwrap();
+    let chosen = || {
+        let all = m.engine.db().comments(&t.id).unwrap();
+        Prompt { comments: all.into_iter().map(|c| c.id).collect(), ..Default::default() }
+    };
+    let delivery = || m.engine.review(&t.id).unwrap().comments[0].delivery;
+    comment();
+    m.engine.send_at_work(&t.id, chosen()).unwrap();
+    assert_eq!(delivery(), Delivery::Waiting);
+    // Taken back, it is to be sent again. With nothing else said, it goes just the same.
+    let waiting = || m.engine.conversation(&t.id).unwrap().into_iter().find_map(|x| x.waiting);
+    assert!(m.engine.take_back(&t.id, &waiting().unwrap()).unwrap().unwrap().text.is_empty());
+    assert_eq!((delivery(), waiting()), (Delivery::Unsent, None));
+    m.engine.send_at_work(&t.id, chosen()).unwrap();
+    // Its agent goes on writing, and only at the end it is told which line it is.
+    write("zero\none\ntwo\n");
+    let_go(&t);
+    let t = m.wait_for(&t.id, Status::Review);
+    let all = m.engine.conversation(&t.id).unwrap();
+    assert!(all.last().unwrap().text.contains("- new.txt, line 3: `two`\n  Better three"));
+    assert_eq!((delivery(), all[2].comments.len()), (Delivery::Sent, 1));
+    assert!(m.engine.db().comments(&t.id).unwrap().is_empty());
 }
 
 #[test]

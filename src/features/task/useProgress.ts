@@ -3,6 +3,7 @@ import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Task } from '@lacrax/lib/api';
 import { isChat } from '@lacrax/utils/tasks';
+import { useReview } from './code/useReview';
 
 // Changes come from git: once every couple of seconds is enough.
 const PAUSE = 2000;
@@ -16,15 +17,21 @@ export function useProgress(task: Task) {
     async () => (isChat(task) ? [] : api.changes(id)),
     'changes',
   );
+  const review = useReview(task);
   const lastRefresh = useRef(0);
+  // What is said of a line goes with it.
+  const look = () => {
+    void changes.refresh();
+    void review.refresh();
+  };
   useBackendEvent<string>('conversation', (of) => {
     if (of !== id) return;
     void thread.refresh();
     if (Date.now() - lastRefresh.current <= PAUSE) return;
     lastRefresh.current = Date.now();
-    void changes.refresh();
+    look();
   });
   // What a check leaves in the copy is part of the work from then on.
-  useBackendEvent<string>('checks', (of) => of === id && void changes.refresh());
-  return { thread, changes };
+  useBackendEvent<string>('checks', (of) => of === id && look());
+  return { thread, changes, review };
 }

@@ -30,6 +30,7 @@ import type {
   Settings,
   Task,
   TaskChecks,
+  TaskReview,
   TrayLine,
   TrayWords,
 } from './backend';
@@ -126,6 +127,16 @@ export const api = {
   conversation: (task: string) => invoke<Message[]>('conversation', { task }),
   changes: (task: string) => invoke<FileChange[]>('list_changes', { task }),
   diff: (task: string, path: string) => invoke<DiffLine[]>('file_diff', { task, path }),
+  review: (task: string) => invoke<TaskReview>('task_review', { task }),
+  // As it was when the person had it in front.
+  seeFile: (task: string, path: string, version: string, on: boolean) =>
+    invoke<void>('see_file', { task, path, version, on }),
+  comment: (task: string, path: string, line: number, code: string, words: string) =>
+    invoke<void>('add_comment', { task, path, line, code, words }),
+  rewriteComment: (task: string, comment: string, words: string) =>
+    invoke<void>('rewrite_comment', { task, comment, words }),
+  forgetComments: (task: string, comments: string[]) =>
+    invoke<void>('forget_comments', { task, comments }),
   files: (task: string) => invoke<string[]>('list_files', { task }),
   read: (task: string, path: string) => invoke<string>('read_file', { task, path }),
   openEditor: (task: string) => invoke<void>('open_editor', { task }),

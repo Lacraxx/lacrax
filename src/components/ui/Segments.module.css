@@ -1,0 +1,33 @@
+@layer ui {
+  .segments {
+    flex: none;
+    display: flex;
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--soft);
+  }
+  .segment {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: var(--text-s);
+    color: var(--muted);
+    white-space: nowrap;
+    transition: background var(--fast);
+  }
+  .segment:hover {
+    color: var(--text);
+  }
+  .segment:has(:checked) {
+    background: var(--panel);
+    box-shadow: var(--shadow-s);
+    color: var(--text);
+  }
+  .segment:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}

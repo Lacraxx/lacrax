@@ -1,0 +1,28 @@
+.seen {
+  flex: none;
+}
+.seen b {
+  font-weight: 600;
+}
+.talks {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--text-s);
+  color: var(--accent);
+}
+/* What is chosen is looked for by how far it is from here. */
+.all {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: 0;
+  padding: 0 12px 60px;
+}
+.astray {
+  --from: 0px;
+  container-type: inline-size;
+  margin-top: 12px;
+}

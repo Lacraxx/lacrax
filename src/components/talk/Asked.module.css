@@ -59,3 +59,22 @@
 .attached {
   margin: 8px 0 2px;
 }
+.words + .comments {
+  margin-top: 10px;
+}
+.comments ul {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.place {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.place:hover {
+  text-decoration: underline;
+}

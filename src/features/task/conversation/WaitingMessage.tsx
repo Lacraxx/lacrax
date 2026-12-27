@@ -6,7 +6,7 @@ import styles from './WaitingMessage.module.css';
 
 // What the person wrote while it works, until it is read: only then it is part of the chat.
 export function WaitingMessage({
-  message: { text, images, attached },
+  message: { text, images, attached, comments },
   status,
   onTakeBack,
 }: {
@@ -15,13 +15,14 @@ export function WaitingMessage({
   onTakeBack: () => void;
 }) {
   const t = useT();
-  const hasFiles = images + attached.length > 0;
+  // Only with nothing else in it, it is read between two steps.
+  const hasMore = images + attached.length + comments.length > 0;
   return (
-    <Asked text={text} images={images} attached={attached} waits>
+    <Asked text={text} images={images} attached={attached} comments={comments} waits>
       <small className={styles.when}>
         {status === 'question' || status === 'stopped' || status === 'limit'
           ? t`It goes with the next thing you send`
-          : hasFiles
+          : hasMore
             ? t`It reads it when it finishes`
             : t`It reads it when this step ends`}
         <Button variant="faint" onClick={onTakeBack}>

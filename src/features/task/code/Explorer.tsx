@@ -2,20 +2,19 @@ import type { ReactNode } from 'react';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import styles from './Explorer.module.css';
 
-// The files on the left, and next to them the one that is open.
+// The files on the left, and next to them what is in them.
 export function Explorer({
   listName,
   list,
   name,
-  path,
-  note,
+  bar,
   children,
 }: {
   listName: string;
   list: ReactNode;
   name: string;
-  path?: string;
-  note: string;
+  // Over it: which one is open, or how all of them are.
+  bar?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -24,14 +23,7 @@ export function Explorer({
         {list}
       </nav>
       <section className={styles.viewer} aria-label={name}>
-        {path && (
-          <div className={styles.path}>
-            <span className="grow code selectable truncate" data-tip={path}>
-              {path}
-            </span>
-            <span className="muted">{note}</span>
-          </div>
-        )}
+        {bar && <div className={styles.bar}>{bar}</div>}
         {children}
       </section>
     </>

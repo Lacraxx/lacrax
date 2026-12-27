@@ -15,25 +15,9 @@
   color: var(--muted);
   user-select: none;
 }
-.sign {
-  flex: 0 0 16px;
-  user-select: none;
-}
 .line {
   white-space: pre;
   padding-right: 20px;
-}
-.added {
-  background: var(--added-background);
-}
-.removed {
-  background: var(--removed-background);
-}
-.gap {
-  height: 9px;
-  margin: 6px 0;
-  border-block: 1px solid var(--border);
-  background: var(--soft);
 }
 .rest {
   padding: 10px 52px;

@@ -21,6 +21,7 @@ export function Composer({
   onlyText,
   folder,
   tall,
+  above,
   tools,
   after,
 }: {
@@ -37,6 +38,8 @@ export function Composer({
   // What is read of a folder, where it is not all of it.
   folder?: string;
   tall?: boolean;
+  // What goes with it and was not attached here.
+  above?: ReactNode;
   // Where it works, who does it and how: the menus of what can be chosen here.
   tools?: ReactNode;
   // At the end: what sends it.
@@ -46,6 +49,7 @@ export function Composer({
   const { isOver, attach, onPaste } = useAttach(prompt, onChange, onlyText);
   return (
     <div className={classes(styles.box, isOver && styles.over)}>
+      {above && <div className={styles.attached}>{above}</div>}
       <AttachedImages
         images={prompt.images}
         className={styles.attached}

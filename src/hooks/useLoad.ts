@@ -36,5 +36,11 @@ export function useLoad<T>(
   useEffect(() => void refresh(), [key, refresh]);
   const before = name ? (kept.get(name) as T | undefined) : undefined;
   const current: { data?: T; error?: Problem } = loaded?.key === key ? loaded : { data: before };
-  return { data: current.data, error: current.error, refresh };
+  return {
+    data: current.data,
+    // Also of the key before this one: only for who shows the same thing a moment later.
+    last: current.data ?? loaded?.data,
+    error: current.error,
+    refresh,
+  };
 }

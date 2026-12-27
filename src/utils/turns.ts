@@ -47,6 +47,10 @@ export const isChange = (m: Message) => isDone(m) && CHANGES.includes(m.verb);
 // The message that an answer goes back to: the last one that the person can go back to.
 export const lastAsked = (messages: Message[] = []) => messages.findLast((m) => m.turn);
 
+// What a message says of the changes, when that is what it says.
+export const commentsOn = (t: T, many: number) =>
+  t`{${many} | one: # comment on the changes | other: # comments on the changes}`;
+
 // What it ran since that message. Nobody can say what each one did out of the files.
 export function commandsSince(messages: Message[], message: Message) {
   const since = messages.slice(messages.findIndex((m) => m.turn === message.turn));

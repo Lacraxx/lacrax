@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import { App } from '@lacrax/app/App';
 import type { Message, Status, Task } from '@lacrax/lib/api';
-import { backend, goToTasks, message, state, task } from '@lacrax/test/backend';
+import { backend, fileChange, goToTasks, message, state, task } from '@lacrax/test/backend';
 
 const you = (text: string, images = 0) => message({ kind: 'user', text, images });
 const says = (text: string) => message({ text });
@@ -176,7 +176,7 @@ test('what it read goes together, and opens to say which', async () => {
 test('a file it changed leads to its changes', async () => {
   const diff = (path: unknown) => [{ sign: '+', n: 1, text: `inside ${path as string}` }];
   const { person } = await open('running', [you('Do it'), did('edit', 'src/b.txt')], {
-    list_changes: ['src/a.txt', 'src/b.txt'].map((path) => ({ path, added: 1, removed: 0 })),
+    list_changes: ['src/a.txt', 'src/b.txt'].map((path) => fileChange(path)),
     file_diff: (args: { path: string }) => diff(args.path),
   });
   await person.click(await thread().findByRole('button', { name: /^Edited.*b\.txt/ }));
@@ -188,13 +188,14 @@ test('a file it changed leads to its changes', async () => {
 
 test('on its own, the tab of the changes starts in the first file', async () => {
   const { person } = await open('review', [you('Do it'), did('edit', 'b.txt'), says('Done')], {
-    list_changes: ['a.txt', 'b.txt'].map((path) => ({ path, added: 1, removed: 0 })),
+    list_changes: ['a.txt', 'b.txt'].map((path) => fileChange(path)),
     file_diff: ({ path }: { path: string }) => [{ sign: '+', n: 1, text: `inside ${path}` }],
     list_files: ['a.txt'],
   });
   const go = (name: RegExp) => person.click(screen.getByRole('tab', { name }));
   await go(/^Changes/);
-  await person.click(await screen.findByRole('button', { name: /^b\.txt/ }));
+  const files = await screen.findByRole('navigation', { name: 'Changed files' });
+  await person.click(await within(files).findByRole('button', { name: /^b\.txt/ }));
   expect(await screen.findByText('inside b.txt')).toBeTruthy();
   // Pressing the tab that is open moves nothing
   await go(/^Changes/);

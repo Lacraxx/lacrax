@@ -89,6 +89,7 @@ export const emptyPrompt = (
   text: '',
   images: [],
   attached: [],
+  comments: [],
   ai: o.ai,
   agent: '',
   model: o.model,

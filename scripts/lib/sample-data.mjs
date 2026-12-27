@@ -99,6 +99,16 @@ const checked = (i, state, seconds, more = {}) => ({
   ...more,
 });
 
+const change = (path, added, own = {}) => ({
+  path,
+  added,
+  removed: 0,
+  state: 'changed',
+  is_binary: false,
+  version: path,
+  ...own,
+});
+
 const message = (kind, text, verb = null, live = false) => ({
   kind,
   text,
@@ -106,6 +116,7 @@ const message = (kind, text, verb = null, live = false) => ({
   result: '',
   images: 0,
   attached: [],
+  comments: [],
   denied: null,
   allowed: false,
   waiting: null,
@@ -210,6 +221,7 @@ export const sampleAnswers = {
       stay_open: true,
       sidebar_width: 236,
       panel_width: 324,
+      two_columns: false,
       folded: [],
       seen: [],
     },
@@ -332,8 +344,8 @@ export const sampleAnswers = {
     message('action', 'npm run migrate -- --env local', 'run', true),
   ],
   list_changes: [
-    { path: 'db/migrations/014_shipping_status.sql', added: 6, removed: 0 },
-    { path: 'src/orders/model.ts', added: 3, removed: 0 },
+    change('db/migrations/014_shipping_status.sql', 6, { state: 'new' }),
+    change('src/orders/model.ts', 3),
   ],
   check_rewind: {
     gone: ['db/migrations/014_shipping_status.sql'],
@@ -341,6 +353,7 @@ export const sampleAnswers = {
     own: [],
   },
   file_diff: [],
+  task_review: { seen: [], comments: [] },
   list_files: [],
   read_file: '',
 };

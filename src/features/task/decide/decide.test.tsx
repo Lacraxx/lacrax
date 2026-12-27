@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import type { Decision, Message } from '@lacrax/lib/api';
-import { message, permission, state, task } from '@lacrax/test/backend';
+import { fileChange, message, permission, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
 import {
   box,
@@ -236,11 +236,9 @@ test('changes that cannot be read still have their way in', async () => {
 
 test('what ended says what changed, and from there it is read and closed', async () => {
   const review = task('review', { title: 'With code', files: 8, added: 3 });
-  const list_changes = Array.from({ length: 8 }, (_, i) => ({
-    path: `src/${i}.ts`,
-    added: i + 1,
-    removed: 0,
-  }));
+  const list_changes = Array.from({ length: 8 }, (_, i) =>
+    fileChange(`src/${i}.ts`, { added: i + 1 }),
+  );
   const { person } = await open({ load_state: state([review]), list_changes });
   expect(screen.getByRole('tab', { name: 'Conversation', selected: true })).toBeTruthy();
   const card = decision();

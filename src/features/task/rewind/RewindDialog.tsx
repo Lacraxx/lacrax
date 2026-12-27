@@ -19,7 +19,7 @@ import { whoDoes } from '@lacrax/utils/agents';
 import { fileName, formatMoment, shorten } from '@lacrax/utils/format';
 import { explain, type Problem, toProblem } from '@lacrax/utils/problems';
 import { isActive, isClosed, pullName } from '@lacrax/utils/tasks';
-import { commandsSince } from '@lacrax/utils/turns';
+import { commandsSince, commentsOn } from '@lacrax/utils/turns';
 import styles from './RewindDialog.module.css';
 
 const LONGEST = 160;
@@ -76,7 +76,9 @@ export function RewindDialog({
       }
     >
       <blockquote className={styles.message}>
-        <span className="selectable">{shorten(message.text, LONGEST)}</span>
+        <span className="selectable">
+          {shorten(message.text, LONGEST) || commentsOn(t, message.comments.length)}
+        </span>
         {message.asked_at > 0 && <time>{formatMoment(message.asked_at)}</time>}
       </blockquote>
       {problem && (

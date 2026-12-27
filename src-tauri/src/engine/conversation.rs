@@ -28,6 +28,7 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
         turn: has_way_back.then(|| turn.id.clone()),
         images: turn.images,
         attached: turn.attached.clone(),
+        comments: turn.comments.clone(),
         ..Default::default()
     }
 }
@@ -67,6 +68,7 @@ fn still_unread(run: &Run) -> impl Iterator<Item = Message> {
             text: one.text,
             images: one.images,
             attached: one.attached,
+            comments: one.comments,
             waiting: Some(id),
             ..Default::default()
         })

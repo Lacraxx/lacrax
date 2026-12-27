@@ -1,10 +1,10 @@
 //! What the person gives with a message: images, files, and folders to read.
 
-use super::{Engine, ImageAttachment};
+use super::{Engine, ImageAttachment, Said, review};
 use crate::{
     ai::{Ai, Attached},
     common::{Reason, Res, now, unreadable},
-    db::Turn,
+    db::{Task, Turn},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde::Serialize;
@@ -91,18 +91,14 @@ pub(super) fn keep_files(dir: &Path, given: &[Attached]) -> Res<Vec<Attached>> {
 
 impl Engine {
     /// Writes to disk what its AI will receive. A file goes as it is now, and a folder stays put.
-    pub(super) fn prepare_turn(
-        &self,
-        ai: Ai,
-        text: &str,
-        images: &[ImageAttachment],
-        given: &[Attached],
-    ) -> Res<Turn> {
+    pub(super) fn prepare_turn(&self, t: &Task, said: &Said) -> Res<Turn> {
+        let Said { text, images, attached: given, comments } = said;
+        let about = review::tell(t, comments)?;
         let id = Uuid::new_v4().to_string();
         let run = self.run(&id);
         let failed = |e: io::Error| Reason::PromptNotSaved.with(e);
         fs::create_dir_all(run.folder()).map_err(failed)?;
-        let mut full = text.to_owned();
+        let mut full = format!("{text}\n\n{about}").trim().to_owned();
         let mut tell = |what: &str, paths: &[PathBuf]| {
             if !paths.is_empty() {
                 full.push_str(&format!("\n\n{what}:"));
@@ -111,7 +107,7 @@ impl Engine {
         };
         let seen = keep_images(&run.attachments(), images)?;
         // Codex gets them with the message, and Claude has to open them.
-        if ai == Ai::Claude {
+        if t.ai == Ai::Claude {
             tell("Attached images (open them to see them)", &seen);
         }
         let kept = keep_files(&run.files(), given)?;
@@ -130,9 +126,10 @@ impl Engine {
         fs::write(run.instruction(), full).map_err(failed)?;
         Ok(Turn {
             id,
-            instruction: text.into(),
+            instruction: text.clone(),
             images: images.len() as u32,
             attached,
+            comments: comments.clone(),
             asked_at: now(),
             ..Default::default()
         })

@@ -26,9 +26,9 @@ export function TaskView({ task }: { task: Task }) {
   const { tab } = app;
   const tabNames = { conversation: t`Conversation`, changes: t`Changes`, files: t`Files` };
   const inChat = isChat(task);
-  const answer = useAnswer(task);
+  const { thread, changes, review } = useProgress(task);
+  const answer = useAnswer(task, review);
   useSeen(task);
-  const { thread, changes } = useProgress(task);
   // The message that the person is about to go back to.
   const [back, setBack] = useState<Message>();
   const last = lastAsked(thread.data);
@@ -89,10 +89,11 @@ export function TaskView({ task }: { task: Task }) {
         {tab === 'changes' && (
           <Changes
             task={task}
-            changes={changes.data}
+            // Read again when its agent ends: until then, what is being read stays.
+            changes={changes.last}
             error={changes.error}
-            selected={file}
-            onSelect={setFile}
+            review={review}
+            start={file}
           />
         )}
         {tab === 'files' && <Files task={task} changes={changes.data ?? []} />}

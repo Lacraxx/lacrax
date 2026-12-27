@@ -1,6 +1,6 @@
 //! What the person asks for: a new task, one more message, to go on, or to keep it for later.
 
-use super::{Engine, Prompt, Said};
+use super::{Engine, Prompt, Said, review};
 use crate::{
     ai::Ai,
     common::{Reason, Res, lock, now, truncate_text},
@@ -37,7 +37,13 @@ impl Engine {
         let proj = if project.is_empty() { None } else { Some(self.db().project(project)?) };
         // First of all: one that cannot do it leaves nothing half made.
         let plugin = self.plugin_for(&p)?;
-        let turn = self.prepare_turn(p.ai, text, &p.images, &p.attached)?;
+        let said = Said {
+            text: text.into(),
+            images: p.images.clone(),
+            attached: p.attached.clone(),
+            ..Default::default()
+        };
+        let turn = self.prepare_turn(&Task { ai: p.ai, ..Default::default() }, &said)?;
         let creating = lock(&self.creating);
         // Again: somebody may have just taken it out, and nobody would see what works in it.
         let proj = proj.map(|p| self.db().project(&p.id)).transpose()?;
@@ -170,12 +176,14 @@ impl Engine {
             text: turn.instruction.clone(),
             images: self.images_of(turn),
             attached: self.attached_of(turn),
+            comments: turn.comments.clone(),
         });
-        let now = Said { text: p.text, images: p.images, attached: p.attached };
+        let comments = self.chosen_comments(id, &p.comments)?;
+        let now = Said { text: p.text, images: p.images, attached: p.attached, comments };
         let left = last.map(|turn| self.left_unsaid(turn)).unwrap_or_default();
         let all = before.into_iter().chain(left).chain([now]);
-        let Said { text, images, attached } = Said::join(all);
-        if text.is_empty() {
+        let all = Said::join(all);
+        if all.is_empty() {
             return Err(Reason::PromptEmpty.into());
         }
         self.drop_checks(id)?;
@@ -187,7 +195,7 @@ impl Engine {
         let t = self.db().task(id)?;
         let point = self.point_now(&t);
         let _step = self.lock_step();
-        let turn = self.prepare_turn(t.ai, &text, &images, &attached)?;
+        let turn = self.prepare_turn(&t, &all)?;
         let turn = self.at_point(&t, turn, point);
         let kept = turns.len() - usize::from(unread.is_some());
         self.tell_again(self.untold(&t, &turns[..kept]), &turn)?;
@@ -202,6 +210,7 @@ impl Engine {
                     }
                     None => db.create_turn(id, &turn)?,
                 }
+                db.forget_comments(id, &p.comments)?;
                 db.set_start(id, starts_at)?;
                 db.set_status(id, Status::Queued, None)?;
                 // Whatever it does now is not there yet.
@@ -231,7 +240,7 @@ impl Engine {
         let file = self.run(&turn.id).instruction();
         let failed = |e: std::io::Error| Reason::PromptNotSaved.with(e);
         let now = fs::read_to_string(&file).map_err(failed)?;
-        let before: Vec<_> = untold.iter().map(|x| x.instruction.as_str()).collect();
+        let before: Vec<_> = untold.iter().map(review::asked_in).collect();
         let all = format!("{AGAIN}\n\n{}\n\n{NOW}\n\n{now}", before.join("\n\n"));
         fs::write(file, all).map_err(failed)
     }
@@ -243,7 +252,7 @@ impl Engine {
 
     /// If the person wrote nothing the agent reads `otherwise`, which comes in their language.
     fn written_or(&self, t: &Task, mut p: Prompt, otherwise: &str) -> Res<Prompt> {
-        if p.text.trim().is_empty() && !self.has_unread(t)? {
+        if p.text.trim().is_empty() && p.comments.is_empty() && !self.has_unread(t)? {
             p.text = otherwise.into();
         }
         Ok(p)

@@ -36,6 +36,8 @@ const texts = (t: T, detail: string): Record<Reason, string> => ({
   attached_too_long: t`${detail}: it is too much to build an agent with. Up to 200 KB of text in all.`,
   permission_mode: t`That permission mode is not available in Lacrax.`,
   request_gone: t`That request is no longer waiting.`,
+  line_gone: t`That line has just changed. Look at it again.`,
+  keys_not_kept: t`Lacrax keeps no copy of your keys, so nothing can be said here of ${detail}. Tell it in the box.`,
   file_not_saved: t`A file could not be saved: ${detail}`,
   file_unreadable: t`The file could not be read. ${detail}`,
   file_outside: t`That file is outside the project.`,

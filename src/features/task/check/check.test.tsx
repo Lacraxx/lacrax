@@ -6,6 +6,7 @@ import {
   checkRow,
   claude,
   codex,
+  fileChange,
   limits,
   program,
   programs,
@@ -20,7 +21,7 @@ moveClock();
 const asked = { when: 'asked', name: 'From start to end', command: 'npm run e2e' } as const;
 const style = { name: 'Types and style', command: 'npm run lint' };
 const never = checkRow({ is_due: false }, asked);
-const list_changes = [{ path: 'src/cart.ts', added: 3, removed: 1 }];
+const list_changes = [fileChange('src/cart.ts', { added: 3, removed: 1 })];
 
 // A task that ended, whose checks came out like this
 async function finished(
@@ -165,7 +166,7 @@ test('what its agent ran is told as of its agent, and can be run again', async (
 test('what a check leaves in the copy is seen before saying that the work is good', async () => {
   const { rust } = await finished([checkRow()]);
   await decision().findByText('src/cart.ts');
-  const report = { path: 'coverage/index.html', added: 90, removed: 0 };
+  const report = fileChange('coverage/index.html', { added: 90 });
   rust.answer('list_changes', [report, ...list_changes]);
   await rust.tell('checks', 'review');
   expect(await decision().findByText('coverage/index.html')).toBeTruthy();

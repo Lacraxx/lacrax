@@ -160,6 +160,22 @@ describe.for([
     await app.decide('Mark as done');
   });
 
+  walk('a line of the changes is commented, and its agent is told which one', async () => {
+    await create('fix it');
+    await app.see(ENDED);
+    await app.press('Changes');
+    await app.press('Comment on line 2');
+    await app.write('Comment for Claude', 'Better three');
+    await app.press('Save');
+    await app.see('Not sent');
+    await app.press('Send');
+    await app.press('Conversation');
+    await app.see('1 comment on the changes');
+    await app.see('new.txt, line 2: two Better three');
+    await app.see(ENDED);
+    await app.decide('Mark as done');
+  });
+
   walk('an agent is written to while it works, and reads it between two steps', async () => {
     await create('steps');
     const { folder } = await app.task('steps', 'running');
@@ -181,7 +197,7 @@ describe.for([
     await app.press('Changes');
     await app.see('# Shop');
     await app.see('# Changed');
-    await app.press('new.txt');
+    await app.press('new.txt +2');
     await app.see('two');
     await app.press('Files');
     await app.press('README.md');

@@ -35,6 +35,8 @@ pub enum Reason {
     AttachedTooLong,
     PermissionMode,
     RequestGone,
+    LineGone,
+    KeysNotKept,
     FileNotSaved,
     FileUnreadable,
     FileOutside,

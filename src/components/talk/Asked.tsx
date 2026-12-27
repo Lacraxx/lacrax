@@ -3,9 +3,9 @@ import { Image } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@lacrax/components/ui/Button';
 import { AttachedList } from '@lacrax/components/write/AttachedList';
-import type { Attached } from '@lacrax/lib/api';
+import type { Attached, Comment } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
-import { hasColumns } from '@lacrax/utils/turns';
+import { commentsOn, hasColumns } from '@lacrax/utils/turns';
 import styles from './Asked.module.css';
 
 const LINES = 10;
@@ -16,6 +16,8 @@ export function Asked({
   text,
   images = 0,
   attached = [],
+  comments = [],
+  openFile,
   waits,
   near,
   children,
@@ -23,6 +25,10 @@ export function Asked({
   text: string;
   images?: number;
   attached?: Attached[];
+  // What they said of some lines of the changes.
+  comments?: Comment[];
+  // To where that file is, if it can still be seen.
+  openFile?: (path: string) => (() => void) | undefined;
   // Nobody has read it yet.
   waits?: boolean;
   // When it was, and what can be done with it. It shows up with the mouse over it, or the focus.
@@ -37,17 +43,19 @@ export function Asked({
       <h2 className="visually-hidden">{t`You`}</h2>
       {near && <div className={styles.near}>{near}</div>}
       <div className={styles.bubble} data-waits={waits || undefined}>
-        <div className={classes(styles.words, 'selectable', isLong && !isWhole && styles.cut)}>
-          {text.split(/(\n{2,})/).map((part, i) =>
-            hasColumns(part) ? (
-              <span key={i} className="code">
-                {part}
-              </span>
-            ) : (
-              part
-            ),
-          )}
-        </div>
+        {text && (
+          <div className={classes(styles.words, 'selectable', isLong && !isWhole && styles.cut)}>
+            {text.split(/(\n{2,})/).map((part, i) =>
+              hasColumns(part) ? (
+                <span key={i} className="code">
+                  {part}
+                </span>
+              ) : (
+                part
+              ),
+            )}
+          </div>
+        )}
         {isLong && (
           <Button
             variant="faint"
@@ -58,6 +66,7 @@ export function Asked({
             {isWhole ? t`See less` : t`See the whole message`}
           </Button>
         )}
+        <Said comments={comments} openFile={openFile} />
         {images > 0 && (
           <small className={classes(styles.images, 'row muted')}>
             <Image size={14} aria-hidden />
@@ -67,6 +76,40 @@ export function Asked({
         <AttachedList attached={attached} className={styles.attached} />
         {children}
       </div>
+    </div>
+  );
+}
+
+function Said({
+  comments,
+  openFile,
+}: {
+  comments: Comment[];
+  openFile?: (path: string) => (() => void) | undefined;
+}) {
+  const t = useT();
+  if (!comments.length) return null;
+  return (
+    <div className={styles.comments}>
+      <p>{commentsOn(t, comments.length)}</p>
+      <ul>
+        {comments.map(({ id, path, line, words }) => {
+          const place = t`${path}, line ${line}`;
+          const open = openFile?.(path);
+          return (
+            <li key={id}>
+              {open ? (
+                <button type="button" className={classes(styles.place, 'code')} onClick={open}>
+                  {place}
+                </button>
+              ) : (
+                <span className="code muted">{place}</span>
+              )}
+              <p className={classes(styles.words, 'selectable')}>{words}</p>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
