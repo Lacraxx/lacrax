@@ -208,7 +208,7 @@ export const sampleAnswers = {
       ai: 'claude',
       model: 'opus',
       effort: '',
-      permissions: 'default',
+      permissions: 'auto',
       permission_hours: 24,
       editor: 'code',
       claude: '',

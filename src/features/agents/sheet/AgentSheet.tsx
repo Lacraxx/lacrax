@@ -25,7 +25,6 @@ export function AgentSheet({
   isComing = false,
   onLook,
   onOpen,
-  onTurn,
   children,
 }: {
   id: string;
@@ -41,7 +40,6 @@ export function AgentSheet({
   onLook: OnLook;
   // To read all that one of them says.
   onOpen?: (piece: Piece) => void;
-  onTurn?: (hook: string, on: boolean) => void;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -69,7 +67,7 @@ export function AgentSheet({
         <>
           <Instructions piece={of('instructions')[0]} isComing={isComing} onOpen={onOpen} />
           <WhatItKnows pieces={of('skill', 'helper')} isComing={isComing} />
-          {!isComing && <OnItsOwn pieces={of('hook', 'server')} onTurn={onTurn} />}
+          {!isComing && <OnItsOwn pieces={of('hook', 'server')} />}
         </>
       ) : (
         <section>
@@ -156,14 +154,10 @@ function WhatItKnows({ pieces, isComing }: { pieces: Piece[]; isComing: boolean 
   );
 }
 
-function OnItsOwn({
-  pieces,
-  onTurn,
-}: {
-  pieces: Piece[];
-  onTurn?: (hook: string, on: boolean) => void;
-}) {
+// It is part of how it is. Turning one off is a step away, in its file.
+function OnItsOwn({ pieces }: { pieces: Piece[] }) {
   const t = useT();
+  const when = (piece: Piece) => (piece.is_on ? whenRuns(t, piece) : t`Off`);
   return (
     <section aria-label={t`Runs on its own, without asking you`}>
       <h3>{t`Runs on its own, without asking you`}</h3>
@@ -177,18 +171,9 @@ function OnItsOwn({
                 <span className="selectable">
                   <b>{piece.name}</b>
                   <small className="muted">
-                    {piece.kind === 'hook' ? whenRuns(t, piece) : t`Connection`}
+                    {piece.kind === 'hook' ? when(piece) : t`Connection`}
                   </small>
                 </span>
-                {piece.kind === 'hook' && onTurn && (
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label={piece.name}
-                    checked={piece.is_on}
-                    onChange={(e) => onTurn(piece.hook, e.target.checked)}
-                  />
-                )}
               </li>
             );
           })}

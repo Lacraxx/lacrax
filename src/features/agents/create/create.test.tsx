@@ -37,7 +37,7 @@ test('an agent starts from what the person wants it for, and is seen while it is
   expect(how.queryAllByRole('button', { name: 'Codex' })).not.toContain(builder);
   await person.click(builder);
   await person.click(how.getByRole('menuitemradio', { name: /^Haiku/ }));
-  await person.click(how.getByRole('menuitemradio', { name: /^Accept edits/ }));
+  await person.click(how.getByRole('menuitemradio', { name: /^Auto/ }));
   await person.type(how.getByRole('textbox', { name: 'Name' }), 'Lia');
   const lia = agent({ id: 'lia', name: '', job: '', about: '', is_draft: true, builder: 'codex' });
   rust.answer('load_state', state([], { agents: [lia], accounts: [claude(), codex()] }));
@@ -64,7 +64,7 @@ test('an agent starts from what the person wants it for, and is seen while it is
     model: 'gpt-6-luna',
     text: 'Answers customers',
   });
-  const works = { ai: 'claude', model: 'haiku', effort: '', permissions: 'acceptEdits' };
+  const works = { ai: 'claude', model: 'haiku', effort: '', permissions: 'auto' };
   expect(asked!.own).toMatchObject({ name: 'Lia', job: '', ...works });
   const draft = await page('Lia');
   expect(draft.getByText('Preparing what it knows how to do')).toBeTruthy();

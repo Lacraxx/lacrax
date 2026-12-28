@@ -57,7 +57,7 @@ fn a_task_with_a_mode_that_nobody_knows_leaves_no_copy_behind() {
         permissions: permissions.into(),
         ..Default::default()
     };
-    let e = m.engine.create(&m.project, prompt("bypassPermissions")).unwrap_err();
+    let e = m.engine.create(&m.project, prompt("acceptEdits")).unwrap_err();
     assert_eq!(e.reason, Reason::PermissionMode);
     // The name is free: nothing of that try was left.
     let t = m.engine.create(&m.project, prompt("")).unwrap();
@@ -66,7 +66,7 @@ fn a_task_with_a_mode_that_nobody_knows_leaves_no_copy_behind() {
     m.wait_for(&t.id, Status::Review);
     m.engine.close(&t.id, true).unwrap();
     m.engine.release_copies();
-    let e = m.engine.send(&t.id, prompt("bypassPermissions")).unwrap_err();
+    let e = m.engine.send(&t.id, prompt("acceptEdits")).unwrap_err();
     assert_eq!(e.reason, Reason::PermissionMode);
     assert!(!Path::new(&t.folder).exists());
 }

@@ -3,7 +3,7 @@
 use super::reads;
 use crate::{
     ai::permissions::{PermissionRequest, RequestKind},
-    common::{as_list, as_text, relative_path},
+    common::{as_list, as_text, relative_path, unless_blank},
 };
 use serde_json::Value;
 use std::path::Path;
@@ -20,11 +20,11 @@ pub(super) fn plain_command(p: &Value) -> Option<&str> {
     p["command"].as_str().filter(|_| is_plain && p["networkApprovalContext"].is_null())
 }
 
-/// `asked` is what `bridge/` leaves on disk: the request and, for an edit, what it changes.
+/// `asked` is what `bridge/` leaves on disk: the request, its mode and, for an edit, its changes.
 pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
     let p = &asked["params"];
     let copy = worktree.to_string_lossy();
-    match as_text(&asked["method"]) {
+    let request = match as_text(&asked["method"]) {
         CHANGE => describe_changes(id, &asked["changes"], &copy),
         "mcpServer/elicitation/request" => {
             let tool =
@@ -33,7 +33,9 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
         }
         "item/commandExecution/requestApproval" if let Some(line) = plain_command(p) => {
             let code = reads::script(line).unwrap_or_else(|| line.into());
-            let why = as_text(&p["reason"]).to_owned();
+            // Why its reviewer did not let it go on is worth more than why it wants to.
+            let doubt = as_text(&asked["doubt"]);
+            let why = unless_blank(doubt, as_text(&p["reason"])).to_owned();
             let mut r = PermissionRequest::new(id, RequestKind::Command, code, why);
             let from = relative_path(&copy, as_text(&p["cwd"]));
             if p["cwd"].is_string() && from != "." {
@@ -43,6 +45,11 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
             r
         }
         method => PermissionRequest::new(id, RequestKind::Tool, pretty(p), method.to_owned()),
+    };
+    // An agent of before an update goes on with the program that opened it, which says no mode.
+    match asked["mode"].as_str() {
+        Some(mode) => request.asked_in(mode),
+        None => request,
     }
 }
 
@@ -110,6 +117,18 @@ mod tests {
         let elsewhere = command(r"C:\Users\ana");
         assert_eq!((elsewhere.outside.as_str(), elsewhere.command), ("C:/Users/ana", None));
         assert_eq!(command(r"C:\copy\web").outside, "web");
+    }
+
+    #[test]
+    fn what_waited_since_before_the_modes_is_told_as_it_was() {
+        let once = |mode: Value| {
+            let p = json!({"kind": "command", "command": "npm test"});
+            of(json!({"method": "item/commandExecution/requestApproval", "params": p, "mode": mode}))
+                .once
+        };
+        // The program that asked for it said none: another card would be another notice.
+        assert!(!once(Value::Null) && !once(json!("default")));
+        assert!(once(json!("auto")) && once(json!("plan")));
     }
 
     #[test]

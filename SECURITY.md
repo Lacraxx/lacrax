@@ -10,11 +10,13 @@ Please do **not** open a public issue. Use [GitHub private vulnerability reporti
 
 ## What counts as a vulnerability
 
-Lacrax's promise in one line: **an agent does nothing that asks for permission until you allow it**. Whatever breaks it is a vulnerability:
+Lacrax's promise in one line: **an agent does alone only what you let it, and for the rest it waits for you**. Whatever breaks it is a vulnerability:
 
-- An action that runs with no answer, after a denial or after an error.
+- An action that asked you and runs with no answer, after a denial or after an error.
+- A task or an agent that works with fewer questions than you chose for it.
+- A `git push` or the publishing of a package that runs without asking you, in any mode but Without asking.
 - A permission granted for something other than what was shown.
-- A change in a folder that you attached without you allowing it.
+- A change in a folder that you attached without you allowing it, in any mode but Without asking.
 - Text from an agent that manages to run code in the Lacrax window.
 - Another program that can answer a permission from outside your Windows account.
 - A git hook written by an agent that runs because of Lacrax, which turns hooks off in every git command of its own.
@@ -24,9 +26,24 @@ Lacrax's promise in one line: **an agent does nothing that asks for permission u
 - A check of a project that runs a command other than the ones you applied, word by word, or that runs by itself without you having turned that on.
 - Something of a task that reaches GitHub without you pressing Create PR or Upload, or that is not what the window showed before you pressed it.
 
-What Claude Code or Codex allows through its own settings, without asking, does not go through Lacrax. Codex is told to ask every time, also for the tools that you let pass in your own Codex, and Lacrax answers in your place only the commands that plainly read files of the copy, the skills of the agent that does the task or what you attached to it. The plugins and apps of Codex are off in the tasks of Lacrax, because some run code without asking.
+What Claude Code or Codex allows through its own settings, without asking, does not go through Lacrax. Codex is told to ask every time, also for the tools that you let pass in your own Codex, and what Lacrax answers in your place depends on how you let the task work. The plugins and apps of Codex are off in the tasks of Lacrax, because some run code without asking.
 
-With Accept edits, an agent changes and deletes files where it works without asking. With Claude Code that includes a few commands, such as `rm`, `cp` and `sed`, and it asks when the path leaves that folder, also through a link. Codex asks for every command that does more than read. In both, a program you allow, such as the tests of a project, can do anything your account can.
+### How much it does alone
+
+You choose it for each task, for each agent and for the new tasks. Lacrax never raises it by itself.
+
+- **Auto**, where new tasks begin. The agent works without asking you, and its own AI looks at each step before it runs: with Claude Code, its auto mode, and with Codex, its reviewer, which Lacrax asks one step at a time. What that reviewer does not let go on comes to you, and so does everything if it fails or is not there. With Codex, the edits of plain files of the copy need no review, and the tools of a server always ask you. Some models of Claude have no auto mode: with those, it asks as in the next one.
+- **Ask for permission.** It asks before changing or running anything. With Codex, the commands that plainly read files of the copy, the skills of its agent or what you attached do not wait.
+- **Without asking.** It does everything, also deleting, uploading and publishing, with what your account can do. Nobody looks at it, and what you attached can be changed too. Choose it only if you would let that agent use your computer with nobody in front. Claude Code still asks before deleting what it takes for critical, such as your home folder.
+- **Plan only.** It reads and proposes. What it needs to run for that, it asks.
+
+In every mode but Without asking, what takes work out of your computer is asked for each time: `git push`, a pull request or a release with `gh`, and publishing with `npm`, `pnpm`, `yarn`, `bun`, `cargo` or `docker`. Lacrax knows them by the words of the command. Inside of a script or of another shell, only the reviewer can see them.
+
+What you attached is asked for in the same way: any edit in a folder of yours, and any command that names it and does more than plainly read it. With Claude Code also one that only reads, so it is told to look there with its own tools, which do not ask. A command that hides the name of that folder is only seen by the reviewer.
+
+**A reviewer is an AI, and it can be wrong.** It stops what looks dangerous or what you did not ask for, but it is not a wall. A program that it or you let run, such as the tests of a project, can do anything your account can.
+
+"Always allow" leaves that task in Auto from then on, and changes nothing in the others. The commands that you allowed for good before that existed are still allowed, word by word and in their project, until you remove them in Settings, Permissions.
 
 The agents you put together are plugins of Claude Code, and they work with Codex too: there they bring their instructions, their skills and their servers, and their hooks and helpers do not run. The AI that builds one has no tools: it answers with a proposal, and Lacrax writes its files only after you press Create or Apply. Their skills cannot carry anything that grants tools or runs commands. Hooks and servers do run on their own, so you see what they run before saying yes, and if a file of theirs changes, that agent takes no more tasks until you approve it again. Approve one as you would a program: a hook that runs the tests of a project also runs what an agent wrote in them.
 
@@ -52,9 +69,9 @@ The message of a commit, the title and the text of a PR, and what to avoid after
 
 - Lacrax never asks for, reads or stores your Claude or Codex credentials. It uses the Claude Code and the Codex you already have installed, each with its own session.
 - When the session of an AI ends, you sign in again in its own window. Then Lacrax sends, once, the messages that had not got through. When you press Update in Your AIs, it runs `claude update`: Claude Code brings its own new version from Anthropic.
-- What an agent reads goes to the company of its AI, through its own program and as always: Anthropic with Claude Code, OpenAI with Codex.
-- A chat with no project works in an empty folder of its own, in `~/.lacrax/chats`, and, unless you accept its edits, asks before writing there or anywhere else, like any task. To give a conversation its title, the first messages you wrote in it are sent once more to the AI that has it, in a request that uses no tools.
-- What you attach is yours to choose. A file is copied to `~/.lacrax` with its message, and the agent reads that copy. A folder is not copied: its agent can read all of it without asking, for as long as the conversation lasts, and has to ask to change anything there.
+- What an agent reads goes to the company of its AI, through its own program and as always: Anthropic with Claude Code, OpenAI with Codex. In Auto, the reviewer is of that same company: it gets each step and what you asked for.
+- A chat with no project works in an empty folder of its own, in `~/.lacrax/chats`, and asks for the rest as you chose, like any task. To give a conversation its title, the first messages you wrote in it are sent once more to the AI that has it, in a request that uses no tools.
+- What you attach is yours to choose. A file is copied to `~/.lacrax` with its message, and the agent reads that copy. A folder is not copied: its agent can read all of it without asking, for as long as the conversation lasts, and has to ask to change anything there, in any mode but Without asking.
 - What you write to an agent while it works waits in `~/.lacrax` until it reads it, after the action it is on or when it ends. It never answers a permission: what you send while one waits denies it, and the box says so before.
 - Tasks, conversations, what you attach and your agents stay on your machine, in `~/.lacrax`. Deleting a conversation removes from there what was said, what you attached to it and, in a chat, the files it wrote. Removing a project from Lacrax leaves its folder, its branches and what was said in its tasks, which are back if you add it again, and forgets the commands that you always allow in it. Claude Code and Codex keep a history of their own, which Lacrax does not touch. Building an agent, or asking for a change in it, sends to the AI you choose for that its files, what was said about it, and what you attached: the text of a file, an image, and of a folder only its README, its `CLAUDE.md` or `AGENTS.md` and the names of what is in it, never through a link. That AI has no tools: it opens nothing by itself. Deleting an agent removes from `~/.lacrax` its files and what you attached to build it; the tasks it did keep the copy they worked with. Asking an AI how a project is checked sends it the names of its files, its README, its `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`, what says which commands it has (such as `package.json`) and its CI, never a `.env` file. The window shows which ones it opened. That AI has no tools either. What a check says stays in `~/.lacrax`, until you delete its conversation. There are no accounts, no telemetry and no server of ours.
 - The copy of each task gets the `.env` files of your project, only where git ignores them. They stay in `~/.lacrax/worktrees` until the task is closed, and the agent reads them without asking, as Claude Code does in your folder.

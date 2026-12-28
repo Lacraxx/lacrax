@@ -1,6 +1,6 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import type { Decision, Message } from '@lacrax/lib/api';
+import type { Decision, Message, Prompt } from '@lacrax/lib/api';
 import { fileChange, message, permission, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
 import {
@@ -111,21 +111,45 @@ test('denying takes one click', async () => {
   ]);
 });
 
-test('"Always allow" exists only for commands', async () => {
-  const edit: Decision = {
-    id: 'e',
-    kind: 'edit',
-    code: '- a\n+ b',
-    detail: 'src/a.ts',
-    command: null,
-  };
-  const tasks = [permission(), permission({ id: 'edit', title: 'An edit', decision: edit })];
-  const { rust, person } = await open({ load_state: state(tasks) });
-  await choose(person, 'An edit');
-  expect(decision().queryByRole('button', { name: 'Always allow' })).toBeNull();
+test('"Always allow" leaves the task alone, also with what is sent to it next', async () => {
+  const { rust, person } = await open({ load_state: state([permission()]) });
   await choose(person, 'A task in permission');
   await person.click(decision().getByRole('button', { name: 'Always allow' }));
   expect(rust.asked('answer_permission')[0]).toMatchObject({ allow: true, always: true });
+  expect(await screen.findByText('This task goes on in Auto.')).toBeTruthy();
+  rust.answer('load_state', state([task('review', { id: 'permission', permissions: 'auto' })]));
+  await rust.tell('tasks');
+  expect(await screen.findByRole('button', { name: 'Permissions: Auto' })).toBeTruthy();
+  await person.type(box(), 'And now the tests{Enter}');
+  const [{ prompt }] = rust.asked('send_message') as [{ prompt: Prompt }];
+  expect(prompt.permissions).toBe('auto');
+});
+
+test('what leaves the computer says so, and is only for this time', async () => {
+  const push: Decision = {
+    id: 'p',
+    kind: 'command',
+    code: 'git push origin main',
+    leaves: true,
+    once: true,
+  };
+  const { person } = await open({ load_state: state([permission({ decision: push })]) });
+  await choose(person, 'A task in permission');
+  expect(decision().getByText('It leaves your PC, and Lacrax cannot undo it.')).toBeTruthy();
+  const buttons = decision().getAllByRole('button');
+  expect(buttons.map((x) => x.textContent)).toEqual(['Allow', 'Deny']);
+});
+
+test('the mode that asks for nothing is never the first, and says what it does', async () => {
+  const free = task('review', { permissions: 'bypassPermissions' });
+  const { person } = await open({ load_state: state([free]) });
+  await choose(person, 'A task in review');
+  const menu = within(screen.getAllByRole('menu', { name: 'Permissions' })[0]!);
+  const all = menu.getAllByRole('menuitemradio');
+  expect(all[0]!.textContent).toMatch(/^Auto/);
+  expect(menu.getByRole('menuitemradio', { checked: true }).textContent).toMatch(
+    /^Without asking.*also deleting, uploading and publishing/,
+  );
 });
 
 test('an edit of every match says so before it is allowed', async () => {

@@ -6,6 +6,7 @@ import {
   isActive,
   isClosed,
   modelName,
+  modeOf,
   needsYou,
   permissionModes,
   requestTitle,
@@ -26,12 +27,20 @@ const STATUSES: Status[] = [
   'cancelled',
 ];
 
-test('accepting edits says that files are also deleted without asking', () => {
-  const noteOf = (id: string) => permissionModes(t).find(([mode]) => mode === id)?.[2];
-  // Claude Code runs rm on its own in this mode, and Codex deletes as one more edit.
-  expect(noteOf('acceptEdits')).toMatch(/deletes files .*without asking/);
-  expect(noteOf('acceptEdits')).toMatch(/other commands/i);
-  expect(noteOf('default')).toMatch(/asks before/);
+test('each mode says what it does without asking, and none says less than it does', () => {
+  expect(permissionModes(t).map(([id]) => id)).toEqual([
+    'auto',
+    'default',
+    'bypassPermissions',
+    'plan',
+  ]);
+  expect(modeOf(t, 'auto').note).toMatch(/asks you before uploading, publishing/);
+  expect(modeOf(t, 'default').note).toMatch(/asks before/);
+  const free = modeOf(t, 'bypassPermissions');
+  expect(free.note).toMatch(/without asking you, also deleting, uploading and publishing/);
+  expect([free.isFree, modeOf(t, 'auto').isFree]).toEqual([true, false]);
+  // Of a newer Lacrax: it is not told as one that works alone.
+  expect(modeOf(t, 'something').id).toBe('default');
 });
 
 test('every status needs the person, works or is closed', () => {

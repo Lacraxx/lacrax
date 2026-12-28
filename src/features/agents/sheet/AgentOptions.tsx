@@ -10,7 +10,7 @@ import { agentName } from '@lacrax/utils/agents';
 import { aiNames } from '@lacrax/utils/ais';
 import { worksWith } from '@lacrax/utils/models';
 import { leftOut } from '@lacrax/utils/pieces';
-import { emptyPrompt, permissionModes } from '@lacrax/utils/tasks';
+import { emptyPrompt, modeOf } from '@lacrax/utils/tasks';
 import styles from './AgentOptions.module.css';
 
 // With what an agent does its tasks, one line for each thing.
@@ -39,8 +39,7 @@ export function AgentOptions({ agent, pieces }: { agent: Agent; pieces: Piece[] 
   const [next, setNext] = useState<Prompt>();
   const chosen = next ?? now;
   const works = (x: Prompt | Agent) => worksWith(t, app.ais, x);
-  const can = (x: Prompt | Agent) =>
-    permissionModes(t).find(([mode]) => mode === x.permissions)?.[1] ?? '';
+  const can = (x: Prompt | Agent) => modeOf(t, x.permissions).name;
   const [isOther, canOther] = [works(chosen) !== works(agent), can(chosen) !== can(agent)];
   const told = (x: Prompt | Agent) =>
     [isOther && works(x), canOther && can(x)].filter(Boolean).join(', ');

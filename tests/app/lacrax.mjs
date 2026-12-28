@@ -338,7 +338,9 @@ export async function prepare(app) {
   const { settings } = await app.ask('load_state');
   const quiet = { notify_decision: false, notify_done: false, notify_error: false };
   const programs = { claude: FAKE_CLAUDE, codex: FAKE_CLAUDE, gh: FAKE_CLAUDE };
-  const change = { language: 'en', check_updates: false, ...programs, ...quiet };
+  // It asks, which is what most journeys are about. A new Lacrax begins in Auto
+  const calm = { check_updates: false, permissions: 'default' };
+  const change = { language: 'en', ...calm, ...programs, ...quiet };
   await app.ask('save_settings', { settings: { ...settings, ...change } });
   await app.reload();
   await app.see('What can I help you with?');

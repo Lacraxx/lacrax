@@ -481,7 +481,7 @@ fn how_the_person_wants_it_is_there_from_the_start() {
         ai: Ai::Codex,
         model: "gpt".into(),
         effort: "high".into(),
-        permissions: "acceptEdits".into(),
+        permissions: "auto".into(),
         ..Default::default()
     };
     let id = m.engine.build_agent(prompt(Ai::Claude, "Writes for the shop"), own).unwrap();
@@ -494,8 +494,8 @@ fn how_the_person_wants_it_is_there_from_the_start() {
         ("Vera", "Texts", "vera hair=2")
     );
     let works = (a.ai, a.model.as_str(), a.effort.as_str(), a.permissions.as_str());
-    assert_eq!(works, (Ai::Codex, "gpt", "high", "acceptEdits"));
-    let wrong = NewAgent { permissions: "bypassPermissions".into(), ..Default::default() };
+    assert_eq!(works, (Ai::Codex, "gpt", "high", "auto"));
+    let wrong = NewAgent { permissions: "acceptEdits".into(), ..Default::default() };
     let failed = m.engine.build_agent(prompt(Ai::Claude, "x"), wrong).unwrap_err();
     assert_eq!(failed.reason, Reason::PermissionMode);
     assert_eq!(m.engine.db().agents().unwrap().len(), 1);
@@ -559,11 +559,11 @@ fn a_plugin_of_the_person_is_looked_at_before_it_is_an_agent() {
 }
 
 #[test]
-fn an_agent_works_with_the_ai_it_was_told_and_never_without_permissions() {
+fn an_agent_works_with_the_ai_and_in_the_mode_it_was_told() {
     let m = bench();
     let id = mara(&m);
     let set = |ai: Ai, model: &str, how: &str| m.engine.set_agent_options(&id, ai, model, "", how);
-    let off = set(Ai::Claude, "opus", "bypassPermissions").unwrap_err();
+    let off = set(Ai::Claude, "opus", "anything").unwrap_err();
     assert_eq!(off.reason, Reason::PermissionMode);
     set(Ai::Codex, "gpt-small", "plan").unwrap();
     let a = agent(&m, &id);
@@ -646,9 +646,15 @@ fn with_codex_only_the_skills_of_its_own_agent_are_read_without_asking() {
         let p = Prompt { permissions: how.into(), ..prompt(Ai::Codex, text) };
         m.engine.send(&t.id, p).unwrap();
     };
+    let denied = |text: &str, how: &str| {
+        send(text, how);
+        let asks = m.wait_for(&t.id, Status::Permission);
+        m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
+        m.wait_for(&t.id, Status::Review);
+    };
     let own = agents.join(&t.id);
     let read = |file: &Path| format!("permission Get-Content '{}'", file.display());
-    for how in ["default", "acceptEdits", "plan"] {
+    for how in ["default", "auto", "plan"] {
         send(&read(&own.join("skills/post/SKILL.md")), how);
         m.wait_for(&t.id, Status::Review);
     }
@@ -665,12 +671,12 @@ fn with_codex_only_the_skills_of_its_own_agent_are_read_without_asking() {
         read(&folder(&m, &id).join("skills/post/SKILL.md")),
         // More than reading.
         format!("permission git diff '{post}' README.md"),
-        format!("edit {post}"),
     ] {
-        send(&text, "acceptEdits");
-        let asks = m.wait_for(&t.id, Status::Permission);
-        m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
-        m.wait_for(&t.id, Status::Review);
+        denied(&text, "default");
+    }
+    // It was given only to be read, also when it works alone.
+    for how in ["default", "auto"] {
+        denied(&format!("edit {post}"), how);
     }
 }
 
@@ -699,7 +705,7 @@ fn another_one_like_it_works_the_same_and_goes_its_own_way() {
         let pieces = m.engine.agent_page(id).unwrap().pieces;
         pieces.into_iter().find(|p| p.kind == PieceKind::Hook).unwrap()
     };
-    m.engine.set_agent_options(&id, Ai::Codex, "gpt-6-luna", "high", "acceptEdits").unwrap();
+    m.engine.set_agent_options(&id, Ai::Codex, "gpt-6-luna", "high", "auto").unwrap();
     m.engine.turn_hook(&id, &hook(&id).hook, false).unwrap();
     m.engine.pin(Pinnable::Agent, &id, true).unwrap();
     let copy = m.engine.duplicate_agent(&id).unwrap();

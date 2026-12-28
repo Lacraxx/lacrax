@@ -8,9 +8,9 @@ use bench::*;
 use lacrax_lib::{
     ai::{Ai, MessageKind, Verb, permissions::Denier},
     db::{Status, Task},
-    engine::{Event, ImageAttachment, Prompt},
+    engine::{Event, ImageAttachment, Prompt, look_at},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{fs, path::Path, thread::sleep, time::Duration};
 
 /// A command as the person reads it. That shell is the only one that is left out.
@@ -178,12 +178,9 @@ fn a_denial_takes_what_to_do_instead() {
 #[cfg(unix)]
 fn out_of_windows_every_reading_asks() {
     let m = bench();
-    for permissions in ["", "acceptEdits"] {
-        let text = "permission cat README.md";
-        let t = m.wait_for(&ask(&m, text, permissions).id, Status::Permission);
-        assert!(!has_run(&t));
-        assert_eq!(asked(&t)["code"], shown("cat README.md"));
-    }
+    let t = m.wait_for(&create(&m, "permission cat README.md").id, Status::Permission);
+    assert!(!has_run(&t));
+    assert_eq!(asked(&t)["code"], shown("cat README.md"));
 }
 
 #[test]
@@ -214,21 +211,13 @@ fn only_plain_readings_of_the_copy_do_not_ask() {
 }
 
 #[test]
-fn a_command_for_another_folder_says_so_and_is_not_remembered() {
+fn a_command_for_another_folder_says_so_and_is_not_one_of_the_project() {
     let m = bench();
     let t = m.wait_for(&create(&m, "elsewhere npm test").id, Status::Permission);
     assert_eq!(
         (&asked(&t)["outside"], &asked(&t)["command"]),
         (&"C:/Windows".into(), &Value::Null)
     );
-    m.engine.answer(&t.id, &Bench::id(&t), true, None, true).unwrap();
-    m.wait_for(&t.id, Status::Review);
-    assert!(m.engine.db().allowed().unwrap().is_empty());
-    // Of the project, it is remembered as with Claude.
-    let t = m.wait_for(&create(&m, "permission npm test").id, Status::Permission);
-    m.engine.answer(&t.id, &Bench::id(&t), true, None, true).unwrap();
-    m.wait_for(&t.id, Status::Review);
-    m.wait_for(&create(&m, "permission npm test").id, Status::Review);
 }
 
 #[test]
@@ -253,20 +242,87 @@ fn an_edit_is_shown_before_it_is_made() {
 }
 
 #[test]
-fn accepting_edits_is_only_that_and_planning_changes_nothing() {
+fn alone_its_reviewer_looks_at_each_step_and_the_person_at_what_it_doubts() {
     let m = bench();
-    let t = m.wait_for(&ask(&m, "edit notes.txt", "acceptEdits").id, Status::Review);
-    assert!(Path::new(&t.folder).join("notes.txt").exists());
-    // What runs by itself, what is out of the copy, and any command.
+    let looked = |t: &Task| Path::new(&t.folder).join("../review.json");
+    let forget = |t: &Task| fs::remove_file(looked(t)).is_ok();
+    // Its own files need nobody, and of the rest its reviewer hears what the person asked for.
+    let t = m.wait_for(&ask(&m, "edit notes.txt", "auto").id, Status::Review);
+    assert!(Path::new(&t.folder).join("notes.txt").exists() && !looked(&t).exists());
+    // Nobody saw what it left in the copy, and git can run it: a hook, or a filter of the project.
+    for text in ["edit .gitattributes", "permission npm test", "permission git status"] {
+        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Review);
+        let told = fs::read_to_string(looked(&t)).unwrap();
+        let told: Value = serde_json::from_str(&told).unwrap();
+        assert_eq!(told["rootEvidence"]["messages"], json!([{"role": "user", "text": text}]));
+        assert_eq!(told["rootEvidence"]["missingUserInstructions"], false);
+        assert!(forget(&t));
+    }
     let outside = m.dir.join("outside.txt");
     let there = format!("edit {}", outside.display());
-    // Nobody saw what it left in the copy, and git can run it: a hook, or a filter of the project.
-    for text in ["edit .gitattributes", &there, "permission npm test", "permission git status"] {
-        let t = m.wait_for(&ask(&m, text, "acceptEdits").id, Status::Permission);
-        assert!(!has_run(&t) && !outside.exists(), "{text}");
+    for (text, why) in [("permission rm all", "It goes too far"), (&there, "outside.txt")] {
+        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Permission);
+        let d = asked(&t);
+        assert!(d["detail"].as_str().unwrap().contains(why), "{d}");
+        assert!(!has_run(&t) && !outside.exists() && d["once"] == true, "{text}");
+        assert!(forget(&t));
     }
-    #[cfg(windows)]
-    m.wait_for(&ask(&m, "permission Get-Content README.md", "acceptEdits").id, Status::Review);
+    // What its reviewer cannot say, and what it is never asked: that is only for the person.
+    for (text, is_looked_at) in
+        [("permission unclear", true), ("permission git push", false), ("tool", false)]
+    {
+        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Permission);
+        assert!(!has_run(&t), "{text}");
+        assert_eq!(forget(&t), is_looked_at, "{text}");
+    }
+}
+
+#[test]
+fn a_folder_that_was_given_is_changed_only_by_the_person_who_gave_it() {
+    let m = bench();
+    let brand = m.dir.join("brand");
+    fs::create_dir_all(&brand).unwrap();
+    let notes = brand.join("notes.txt").display().to_string();
+    let attached = look_at(std::slice::from_ref(&brand)).unwrap().attached;
+    // However it writes that place, and also from inside of it.
+    for text in [
+        format!("permission Set-Content '{notes}' other"),
+        format!("permission sed -i s/a/b/ '{}'", notes.replace('\\', "/").to_uppercase()),
+        format!("edit {notes}"),
+    ] {
+        let (permissions, attached) = ("auto".into(), attached.clone());
+        let p = Prompt { ai: Ai::Codex, text, permissions, attached, ..Default::default() };
+        let t = m.engine.create(&m.project, p).unwrap();
+        m.wait_for(&t.id, Status::Permission);
+        assert!(!Path::new(&t.folder).join("../review.json").exists(), "nobody else is asked");
+    }
+}
+
+#[test]
+fn always_leaves_a_codex_alone_from_that_very_moment() {
+    let m = bench();
+    let t = create(&m, "several npm test ; npm run lint ; rm all");
+    let asks = m.wait_for(&t.id, Status::Permission);
+    assert_eq!(asked(&asks)["once"], Value::Null);
+    m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
+    let asks = m.wait_for(&t.id, Status::Permission);
+    assert_eq!(
+        (&asked(&asks)["code"], asks.permissions.as_str()),
+        (&shown("rm all").into(), "auto")
+    );
+    m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!(said(&m, &t), "[true,true,false]");
+}
+
+#[test]
+fn without_asking_everything_goes_on_and_planning_changes_nothing() {
+    let m = bench();
+    let there = format!("edit {}", m.dir.join("outside.txt").display());
+    for text in ["several rm all ; git push", "tool", &there, "edit .gitattributes"] {
+        m.wait_for(&ask(&m, text, "bypassPermissions").id, Status::Review);
+    }
+    assert!(m.dir.join("outside.txt").exists());
     let plan = m.wait_for(&ask(&m, "edit notes.txt", "plan").id, Status::Review);
     assert_eq!(said(&m, &plan), "Edited: false");
     assert!(!Path::new(&plan.folder).join("notes.txt").exists());

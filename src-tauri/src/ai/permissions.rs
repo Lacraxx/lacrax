@@ -1,17 +1,26 @@
 //! A permission waits on disk and outlives the window. Any failure or silence is a no.
 
-use super::Run;
+use super::{Run, leaving::leaves};
 use crate::common::{Reason, Res, truncate_text, write_whole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
+    ops::Not,
     path::Path,
     thread::sleep,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+
+/// How much it does before asking, by the name that Claude Code gives to each.
+pub const ASK: &str = "default";
+/// Alone: a reviewer of its AI looks at each step, and what leaves this computer is asked for.
+pub const AUTO: &str = "auto";
+/// Everything, with nobody to ask. Only a person chooses it.
+pub const FREE: &str = "bypassPermissions";
+pub const PLAN: &str = "plan";
 
 /// What it wants to do. The window has a title for each.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -54,8 +63,14 @@ pub struct PermissionRequest {
     pub everywhere: bool,
     /// The folder where a command would run, when it is not the copy of the task.
     pub outside: String,
-    /// Only for commands: lets this exact one be remembered.
+    /// Only for commands: this exact one, which the person may have let through for good.
     pub command: Option<String>,
+    /// It takes work out of this computer. Not written when it does not: as before it was told.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub leaves: bool,
+    /// It is decided each time: the person cannot say that from now on it goes on alone.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub once: bool,
 }
 
 impl PermissionRequest {
@@ -67,8 +82,15 @@ impl PermissionRequest {
         );
         let subject = truncate_text(if is_file { &detail } else { &code }, 180);
         let command = (kind == RequestKind::Command).then(|| code.clone());
-        let (everywhere, outside) = (false, String::new());
-        Self { id, kind, code, detail, subject, everywhere, outside, command }
+        let leaves = command.as_deref().is_some_and(leaves);
+        let (everywhere, once, outside) = (false, false, String::new());
+        Self { id, kind, code, detail, subject, everywhere, outside, command, leaves, once }
+    }
+
+    /// `mode` is the one it was working in when it asked for this.
+    pub fn asked_in(self, mode: &str) -> Self {
+        // One that plans has to stop at its plan, and in the other modes there is nothing to say.
+        Self { once: mode != ASK || self.kind == RequestKind::Plan || self.leaves, ..self }
     }
 }
 
@@ -87,7 +109,8 @@ pub fn denial(result: &str) -> Option<(Denier, &str)> {
 }
 
 pub enum Answer {
-    Allowed,
+    /// `always`: and from now on it goes on alone.
+    Allowed { always: bool },
     /// With what the agent is told.
     Denied(String),
 }
@@ -96,7 +119,7 @@ fn read_answer(response: &Path) -> Result<Answer, String> {
     let bytes = fs::read(response).map_err(|e| e.to_string())?;
     let r: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     Ok(if r["allow"] == true {
-        Answer::Allowed
+        Answer::Allowed { always: r["always"] == true }
     } else {
         Answer::Denied(r["message"].as_str().unwrap_or(DENIED).to_owned())
     })
@@ -168,7 +191,8 @@ pub fn pending(run: &Run) -> Option<(String, Value)> {
         .and_then(|(_, id, path)| Some((id, serde_json::from_slice(&fs::read(path).ok()?).ok()?)))
 }
 
-pub fn answer(run: &Run, id: &str, allow: bool, message: Option<&str>) -> Res<()> {
+/// `always` only counts with a yes.
+pub fn answer(run: &Run, id: &str, allow: bool, message: Option<&str>, always: bool) -> Res<()> {
     let id = Uuid::parse_str(id).map_err(|_| Reason::RequestGone)?;
     let dir = run.permissions();
     let response = dir.join(format!("{id}.response.json"));
@@ -178,7 +202,8 @@ pub fn answer(run: &Run, id: &str, allow: bool, message: Option<&str>) -> Res<()
     }
     let message = message.map(str::trim).filter(|m| !m.is_empty());
     let text = message.map(|m| format!("{DENIED}{ASKS}{m}"));
-    write_whole(&response, json!({"allow": allow, "message": text}).to_string().as_bytes())
+    let answer = json!({"allow": allow, "message": text, "always": allow && always});
+    write_whole(&response, answer.to_string().as_bytes())
 }
 
 #[cfg(test)]
@@ -215,6 +240,6 @@ mod tests {
         ask(&run, Duration::ZERO, b"{}", || false).unwrap();
         let file = fs::read_dir(run.permissions()).unwrap().flatten().next().unwrap().file_name();
         let id = file.to_str().unwrap().split('.').next().unwrap().to_owned();
-        assert_eq!(answer(&run, &id, true, None).unwrap_err().reason, Reason::RequestGone);
+        assert_eq!(answer(&run, &id, true, None, false).unwrap_err().reason, Reason::RequestGone);
     }
 }

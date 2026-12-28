@@ -1,5 +1,5 @@
 import { useT } from '@verbaly/react';
-import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { Choice } from '@lacrax/components/ui/Choice';
@@ -7,7 +7,7 @@ import { Popover } from '@lacrax/components/ui/Popover';
 import type { Prompt } from '@lacrax/lib/api';
 import { agentOf } from '@lacrax/utils/agents';
 import { moveFocus } from '@lacrax/utils/focus';
-import { permissionModes } from '@lacrax/utils/tasks';
+import { FREE, modeOf, permissionModes } from '@lacrax/utils/tasks';
 import { OnlyHere, Usual } from './Usual';
 import styles from './PermissionMenu.module.css';
 
@@ -28,8 +28,8 @@ export function PermissionMenu({
 }) {
   const app = useApp();
   const t = useT();
-  const modes = permissionModes(t);
-  const name = modes.find(([id]) => id === prompt.permissions)?.[1] ?? modes[0]![1];
+  const { id: chosen, name, isFree } = modeOf(t, prompt.permissions);
+  const Shield = isFree ? ShieldOff : ShieldCheck;
   const agent = forAgent ? undefined : agentOf(app, prompt);
   return (
     <Popover
@@ -38,7 +38,7 @@ export function PermissionMenu({
       start="[aria-checked=true]"
       button={(opens) => (
         <Button variant="quiet" aria-label={t`Permissions: ${name}`} tip={name} {...opens}>
-          <ShieldCheck size={16} aria-hidden />
+          <Shield size={16} className={isFree ? 'amber' : undefined} aria-hidden />
           <span className={styles.wide}>{name}</span>
           <ChevronDown size={14} aria-hidden />
         </Button>
@@ -50,13 +50,13 @@ export function PermissionMenu({
         aria-label={t`Permissions`}
         onKeyDown={(e) => moveFocus(e, '[role=menuitemradio]')}
       >
-        {modes.map(([id, mode, note]) => (
+        {permissionModes(t).map(([id, mode, note]) => (
           <Choice
             key={id}
             name={mode}
             mark={agent?.permissions === id && <Usual agent={agent} />}
-            note={note}
-            isChosen={id === prompt.permissions}
+            note={id === FREE ? <span className="amber">{note}</span> : note}
+            isChosen={id === chosen}
             onChoose={() => onChange({ ...prompt, permissions: id })}
           />
         ))}

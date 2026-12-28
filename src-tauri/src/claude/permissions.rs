@@ -3,7 +3,7 @@
 use crate::{
     ai::{
         Run, diff_lines,
-        permissions::{Answer, PermissionRequest, RequestKind, ask},
+        permissions::{AUTO, Answer, PermissionRequest, RequestKind, ask},
     },
     common::{as_text, relative_path},
 };
@@ -30,7 +30,15 @@ fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
     std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
     let input: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     Ok(match ask(run, deadline, text.as_bytes(), || false)? {
-        Answer::Allowed => json!({"behavior": "allow", "updatedInput": input["tool_input"]}),
+        Answer::Allowed { always } => {
+            let mut yes = json!({"behavior": "allow", "updatedInput": input["tool_input"]});
+            if always {
+                // Now, and not with the next message: this turn was opened to ask for everything.
+                let mode = json!({"type": "setMode", "mode": AUTO, "destination": "session"});
+                yes["updatedPermissions"] = json!([mode]);
+            }
+            yes
+        }
         Answer::Denied(why) => json!({"behavior": "deny", "message": why}),
     })
 }
@@ -58,7 +66,8 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
     let one = matches!(&e["replace_all"], Value::Null | Value::Bool(false))
         || e["replace_all"] == "false";
     let everywhere = kind == RequestKind::Edit && !one;
-    PermissionRequest { everywhere, ..PermissionRequest::new(id, kind, code, detail) }
+    let request = PermissionRequest::new(id, kind, code, detail);
+    PermissionRequest { everywhere, ..request }.asked_in(as_text(&asked["permission_mode"]))
 }
 
 #[cfg(test)]
@@ -79,6 +88,23 @@ mod tests {
         assert_eq!(subject("Write", edit), "src/a.rs");
         let run = serde_json::json!({"command": "npm test", "description": "Run tests"});
         assert_eq!(subject("Bash", run), "npm test");
+    }
+
+    #[test]
+    fn it_can_be_left_alone_only_from_where_it_asks_for_everything() {
+        let always = |mode: &str, tool: &str, input: Value| {
+            let mut asked = asked(tool, input);
+            asked["permission_mode"] = json!(mode);
+            !describe("id".into(), &asked, Path::new("C:/copy")).once
+        };
+        let command = |mode: &str, line: &str| always(mode, "Bash", json!({"command": line}));
+        assert!(command("default", "npm test"));
+        assert!(always("default", "Write", json!({"file_path": "a.rs", "content": "a"})));
+        assert!(!command("default", "npm test && git push"), "each time");
+        assert!(!always("default", "ExitPlanMode", json!({"plan": "1. Look"})));
+        for mode in ["", "plan", "auto", "bypassPermissions"] {
+            assert!(!command(mode, "npm test"), "{mode}");
+        }
     }
 
     #[test]

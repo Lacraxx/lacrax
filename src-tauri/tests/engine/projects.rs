@@ -9,9 +9,9 @@ fn a_project_that_goes_leaves_all_in_its_place_and_comes_back_asking_again() {
     let ask = |text: &str| Prompt { text: text.into(), ..Default::default() };
     let chat = m.engine.create("", ask("hello")).unwrap();
     m.wait_for(&chat.id, Status::Idle);
+    let history = rusqlite::Connection::open(m.dir.join("home/lacrax.db")).unwrap();
+    history.execute("insert into allowed values (?1, 'npm test')", [&m.project]).unwrap();
     let t = m.create("permission npm test");
-    let t = m.wait_for(&t.id, Status::Permission);
-    m.engine.answer(&t.id, &Bench::id(&t), true, None, true).unwrap();
     m.wait_for(&t.id, Status::Review);
     m.engine.save_task(&m.project, &ask("Write the news")).unwrap();
     m.engine.rename_project(&m.project, " My\nshop ").unwrap();

@@ -1,10 +1,10 @@
 //! What Codex asks for in a turn: the little that does not wait, and what the person answers.
 
-use super::{job::Job, midway::steer, write};
+use super::{job::Job, midway::steer, reviewer, write};
 use crate::{
     ai::{
         Run,
-        permissions::{Answer, Denier, ask, denial},
+        permissions::{AUTO, Answer, Denier, FREE, PLAN, ask, denial},
         pipe::Input,
     },
     codex::{
@@ -17,22 +17,27 @@ use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::Duration,
 };
 
 pub(super) struct Turn {
     run: Run,
-    job: Job,
+    job: Arc<Job>,
     given: Vec<PathBuf>,
     input: Input,
     /// What each edit does: Codex says it before it asks, and not when it does.
     changes: HashMap<String, Value>,
     /// The requests that Codex took back.
     gone: Arc<Mutex<HashSet<String>>>,
-    /// What the person allowed, by its action.
+    /// What was allowed, by its action.
     allowed: Arc<Mutex<HashSet<String>>>,
+    /// The person said, with the turn already begun, that it goes on alone.
+    is_alone: Arc<AtomicBool>,
 }
 
 /// What is asked for, whole, without what only tells one try from the next one.
@@ -49,13 +54,18 @@ impl Turn {
     pub(super) fn new(run: &Run, job: Job, given: Vec<PathBuf>, input: &Input) -> Self {
         Self {
             run: run.clone(),
-            job,
+            job: Arc::new(job),
             given,
             input: input.clone(),
             changes: HashMap::new(),
             gone: Arc::default(),
             allowed: Arc::default(),
+            is_alone: Arc::default(),
         }
+    }
+
+    fn mode(&self) -> &str {
+        if self.is_alone.load(Ordering::Relaxed) { AUTO } else { &self.job.permissions }
     }
 
     pub(super) fn listen(&mut self, method: &str, p: &Value) {
@@ -95,11 +105,9 @@ impl Turn {
                     // Nobody can approve what cannot be shown.
                     return decide("decline");
                 };
-                match self.job.permissions.as_str() {
-                    "plan" => return decide("decline"),
-                    "acceptEdits" if self.is_own_work(changes) => {
-                        return decide("accept");
-                    }
+                match self.mode() {
+                    PLAN => return decide("decline"),
+                    AUTO if self.is_own_work(changes) => return decide("accept"),
                     _ => asked["changes"] = changes.clone(),
                 }
             }
@@ -120,16 +128,24 @@ impl Turn {
             }
         }
         // Where its sandbox is set up, Codex tries there first, and asks again to do it for real.
-        if !p["itemId"].is_null() && lock(&self.allowed).remove(&action(&asked)) {
+        let action = action(&asked);
+        if !p["itemId"].is_null() && lock(&self.allowed).remove(&action) {
             return decide("accept");
         }
-        self.wait_for_the_person(id, asked);
+        if self.mode() == FREE {
+            return reply(answer_to(&asked, true));
+        }
+        let is_given = self.touches_what_was_given(&asked["changes"]) || self.names_a_folder(p);
+        let step = (self.mode() == AUTO && !is_given).then_some(&asked);
+        let step = step.and_then(reviewer::step);
+        asked["mode"] = json!(self.mode());
+        self.wait_for_an_answer(id, asked, action, step);
     }
 
     fn only_reads(&self, p: &Value) -> bool {
         let from = p["cwd"].as_str().map_or(self.job.folder.as_path(), Path::new);
         // There, nobody saw what it left in the copy, and git can run it: a hook, or a filter.
-        let with_git = self.job.permissions != "acceptEdits";
+        let with_git = self.mode() != AUTO;
         let reach = reads::Reach { copy: &self.job.folder, given: &self.given, from };
         plain_command(p).is_some_and(|line| reads::only_reads(line, &reach, with_git))
     }
@@ -150,20 +166,57 @@ impl Turn {
         })
     }
 
-    /// Apart: meanwhile Codex can say or ask for something else.
-    fn wait_for_the_person(&self, id: Value, asked: Value) {
-        let (run, input) = (self.run.clone(), self.input.clone());
+    /// It is only to be read: its reviewer does not know that.
+    fn touches_what_was_given(&self, changes: &Value) -> bool {
+        let is_given = |path: &Value| {
+            let mut given = self.given.iter();
+            path.as_str().is_some_and(|p| given.any(|g| reads::is_inside(g, &self.job.folder, p)))
+        };
+        as_list(changes).any(|c| is_given(&c["path"]) || is_given(&c["kind"]["move_path"]))
+    }
+
+    /// Whether a command that does more than read is about a folder of the person, or runs there.
+    fn names_a_folder(&self, p: &Value) -> bool {
+        let plain = |x: &str| {
+            let x = x.replace('\\', "/").to_lowercase();
+            x.trim_start_matches("//?/").replace("//", "/")
+        };
+        let line = as_text(&p["command"]);
+        let script = plain(&reads::script(line).unwrap_or_else(|| line.into()));
+        let from = plain(as_text(&p["cwd"]));
+        let folders = self.job.reads.iter().filter(|p| !self.run.is_kept(p));
+        let mut names = folders.flat_map(|p| [Some(p.clone()), p.canonicalize().ok()]).flatten();
+        names.any(|name| {
+            let name = plain(&name.to_string_lossy());
+            script.contains(&name) || from.contains(&name)
+        })
+    }
+
+    /// First of its reviewer, if there is a `step` for it. Apart: meanwhile Codex goes on talking.
+    fn wait_for_an_answer(&self, id: Value, mut asked: Value, action: String, step: Option<Value>) {
+        let (run, job, input) = (self.run.clone(), self.job.clone(), self.input.clone());
         let (gone, allowed) = (self.gone.clone(), self.allowed.clone());
+        let is_alone = self.is_alone.clone();
         let deadline = Duration::from_secs(self.job.seconds);
         thread::spawn(move || {
             let is_gone = || lock(&gone).contains(&id.to_string());
-            let answer = ask(&run, deadline, asked.to_string().as_bytes(), is_gone);
+            // Without one, or if it fails, nobody has said yes.
+            let doubt = step.map(|step| reviewer::doubt(&run, &job, &step));
+            let answer = if matches!(doubt, Some(Ok(None))) {
+                Ok(Answer::Allowed { always: false })
+            } else {
+                asked["doubt"] = json!(doubt.and_then(Result::ok).flatten());
+                ask(&run, deadline, asked.to_string().as_bytes(), is_gone)
+            };
             if is_gone() {
                 return;
             }
-            let is_allowed = matches!(answer, Ok(Answer::Allowed));
+            let is_allowed = matches!(answer, Ok(Answer::Allowed { .. }));
             if is_allowed {
-                lock(&allowed).insert(action(&asked));
+                lock(&allowed).insert(action);
+            }
+            if matches!(answer, Ok(Answer::Allowed { always: true })) {
+                is_alone.store(true, Ordering::Relaxed);
             }
             if let Ok(Answer::Denied(why)) = answer {
                 let p = &asked["params"];
@@ -175,15 +228,18 @@ impl Turn {
                     input.say(&steer);
                 }
             }
-            let what = if is_allowed { "accept" } else { "decline" };
-            let result = if asked["method"] == "mcpServer/elicitation/request" {
-                json!({"action": what, "content": is_allowed.then(|| json!({})), "_meta": null})
-            } else {
-                json!({"decision": what})
-            };
-            input.say(&json!({"id": id, "result": result}));
+            input.say(&json!({"id": id, "result": answer_to(&asked, is_allowed)}));
         });
     }
+}
+
+/// A yes or a no, in the shape that each request takes it.
+fn answer_to(asked: &Value, is_allowed: bool) -> Value {
+    let what = if is_allowed { "accept" } else { "decline" };
+    if asked["method"] == "mcpServer/elicitation/request" {
+        return json!({"action": what, "content": is_allowed.then(|| json!({})), "_meta": null});
+    }
+    json!({"decision": what})
 }
 
 /// Codex only takes a yes or a no: the reason of a no goes as one more message of the person.

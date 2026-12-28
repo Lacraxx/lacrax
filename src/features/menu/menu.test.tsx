@@ -257,6 +257,11 @@ test('removing a project says what stays, and leaves its page', async () => {
   expect(document.activeElement).toBe(ask().getByRole('button', { name: 'Keep it' }));
   expect(ask().getByText('Your folder and its branches stay as they are.')).toBeTruthy();
   expect(ask().getByText(/^Its tasks are no longer seen/)).toBeTruthy();
+  // Nothing was allowed for good in it: there is nothing to forget
+  expect(ask().queryByText(/are forgotten/)).toBeNull();
+  rust.answer('load_state', state([done], { allowed: [{ project: 'shop', command: 'npm test' }] }));
+  await rust.tell('tasks');
+  expect(await ask().findByText(/that you always allow in it are forgotten/)).toBeTruthy();
   await person.click(ask().getByRole('button', { name: 'Keep it' }));
   expect(rust.asked('remove_project')).toEqual([]);
   await fromHeader(person, 'Remove from Lacrax…');

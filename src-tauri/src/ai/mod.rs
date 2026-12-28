@@ -2,6 +2,7 @@
 
 mod account;
 mod diff;
+pub mod leaving;
 mod messages;
 pub mod permissions;
 pub(crate) mod pipe;

@@ -19,6 +19,11 @@ impl Run {
         Self(home.join("runs").join(turn))
     }
 
+    /// Something that Lacrax keeps with a turn, and not a folder of the person.
+    pub(crate) fn is_kept(&self, path: &Path) -> bool {
+        self.folder().parent().is_some_and(|turns| path.starts_with(turns))
+    }
+
     pub fn folder(&self) -> &Path {
         &self.0
     }

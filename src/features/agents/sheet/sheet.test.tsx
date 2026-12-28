@@ -29,12 +29,14 @@ test('how it is, is read in its sheet, and file by file one step away', async ()
   expect(lines).toEqual(['Writes.', 'One idea per text.', 'No exclamation marks.']);
   expect(works.queryByRole('button', { name: 'Read it whole' })).toBeNull();
   expect(own.getByText('To write')).toBeTruthy();
-  await person.click(own.getByRole('switch', { name: 'Spelling' }));
-  expect(rust.asked('turn_hook')).toEqual([{ agent: 'mara', hook: hook.hook, on: false }]);
+  // What runs on its own is part of how it is: here it is only told
+  expect(own.queryByRole('switch')).toBeNull();
   await person.click(own.getByRole('button', { name: 'See its files' }));
   await person.click((await sheet(person, 'Its files')).getByRole('button', { name: 'Spelling' }));
   const spelling = await sheet(person, 'Spelling');
   expect(spelling.getByText('Before it says that it finished')).toBeTruthy();
+  await person.click(spelling.getByRole('switch'));
+  expect(rust.asked('turn_hook')).toEqual([{ agent: 'mara', hook: hook.hook, on: false }]);
   await person.click(spelling.getByRole('button', { name: 'Edit it by hand' }));
   expect(rust.asked('open_agent_file')).toEqual([{ agent: 'mara', file: 'hooks/hooks.json' }]);
   // One step back each time, and then the keyboard is where it was
@@ -119,9 +121,9 @@ test('how it works from now on changes in its page, and only on saving it', asyn
   expect(screen.getByText('You are changing how Mara is.')).toBeTruthy();
   const its = await sheet(person);
   await person.click(its.getByRole('menuitemradio', { name: /^Haiku/ }));
-  await person.click(its.getByRole('menuitemradio', { name: /^Accept edits/ }));
+  await person.click(its.getByRole('menuitemradio', { name: /^Auto/ }));
   const told =
-    'From Opus 5.5 High, Ask for permission to Haiku 4.5, Accept edits. The tasks that already started stay the same.';
+    'From Opus 5.5 High, Ask for permission to Haiku 4.5, Auto. The tasks that already started stay the same.';
   expect(its.getByText(told)).toBeTruthy();
   expect(rust.asked('set_agent_options')).toEqual([]);
   await person.click(its.getByRole('button', { name: 'Discard' }));
@@ -162,7 +164,8 @@ test('one with nothing to leave out, or with its hook off, says nothing', async 
   const { person } = await open({ agents: [mara] }, { agent_page: agentPage({ pieces }) });
   await configure(person);
   const its = await sheet(person);
-  expect(its.getByRole<HTMLInputElement>('switch', { name: 'Spelling' }).checked).toBe(false);
+  const alone = within(its.getByRole('region', { name: 'Runs on its own, without asking you' }));
+  expect(alone.getByRole('listitem').textContent).toBe('SpellingOff');
   expect(its.queryByText(/do not run/)).toBeNull();
   await person.click(its.getByRole('button', { name: 'See its files' }));
   expect(screen.queryByText('Not with Codex')).toBeNull();

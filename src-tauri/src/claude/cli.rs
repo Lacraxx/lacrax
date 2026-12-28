@@ -2,7 +2,7 @@
 
 use super::plugin;
 use crate::{
-    ai::{self, Launch, RULES, Run},
+    ai::{self, Launch, RULES, Run, leaving, permissions::FREE},
     common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -83,7 +83,31 @@ fn with_images(run: &Run) -> io::Result<Option<File>> {
     File::open(file).map(Some)
 }
 
-/// Its hooks, which are this same program, and what it reads without asking.
+/// Any command that names it: a rule for its files does not see what a "sed" does.
+fn naming(folder: &Path) -> [String; 2] {
+    let path = folder.to_string_lossy().replace('\\', "/");
+    let path = path.strip_prefix("//?/").unwrap_or(&path).trim_matches('/');
+    // Without its disk, which each shell writes in its own way: "C:/" or "/c/".
+    let path = path.split_once(":/").map_or(path, |(_, rest)| rest);
+    [path.to_owned(), path.replace('/', "\\")].map(|path| format!("*{path}*"))
+}
+
+/// What it asks for however alone it works, but in the mode that asks for nothing.
+fn asks(l: &Launch) -> Vec<String> {
+    if l.permissions == FREE {
+        return Vec::new();
+    }
+    // What the person gave is only to be read, whatever their own settings allow.
+    let folders = l.reads.iter().filter(|p| !l.run.is_kept(p));
+    let folders = folders.flat_map(|p| [Some(p.clone()), p.canonicalize().ok()]).flatten();
+    let mut commands: Vec<_> = folders.flat_map(|p| naming(&p)).collect();
+    commands.dedup();
+    let of_a_shell = |c: String| ["Bash", "PowerShell"].map(|shell| format!("{shell}({c})"));
+    let commands = commands.into_iter().chain(leaving::patterns()).flat_map(of_a_shell);
+    rules("Edit", l.reads).into_iter().chain(commands).collect()
+}
+
+/// Its hooks, which are this same program, what it reads without asking and what it always asks.
 fn settings(program: &Path, l: &Launch) -> Value {
     if l.only_answers {
         return json!({"disableAllHooks": true});
@@ -91,7 +115,6 @@ fn settings(program: &Path, l: &Launch) -> Value {
     let [program, run] = [program, l.run.folder()].map(|p| p.to_string_lossy().replace('\\', "/"));
     let hook = format!("\"{program}\" permission \"{run}\" {}", l.seconds);
     let told = format!("\"{program}\" told \"{run}\"");
-    let of = |tool: &str| rules(tool, l.reads);
     json!({
         "hooks": {
             "PermissionRequest": [{"matcher": "*", "hooks": [
@@ -100,8 +123,7 @@ fn settings(program: &Path, l: &Launch) -> Value {
             ]}],
             "PostToolBatch": [{"hooks": [{"type": "command", "command": told, "timeout": 10}]}],
         },
-        // What the person gave is only to be read, whatever their own settings allow.
-        "permissions": {"allow": of("Read"), "ask": of("Edit")},
+        "permissions": {"allow": rules("Read", l.reads), "ask": asks(l)},
     })
 }
 
@@ -179,6 +201,20 @@ pub fn update(claude: &Path, folder: &Path) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_that_names_a_folder_is_known_with_either_bar_and_any_disk() {
+        for (folder, expected) in [
+            (
+                r"C:\Users\ana\brand (2026)",
+                [r"*Users/ana/brand (2026)*", r"*Users\ana\brand (2026)*"],
+            ),
+            (r"\\?\D:\brand", ["*brand*", "*brand*"]),
+            ("/home/ana/brand/", ["*home/ana/brand*", r"*home\ana\brand*"]),
+        ] {
+            assert_eq!(naming(Path::new(folder)), expected);
+        }
+    }
 
     #[test]
     fn a_folder_that_was_given_is_named_whole_in_its_rule() {

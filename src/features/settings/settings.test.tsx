@@ -87,7 +87,17 @@ test('how long a permission waits is chosen, and a command stops being allowed',
   rust.answer('revoke_command', () => rust.answer('load_state', state([task('running')])));
   await press(person, 'Remove npm test');
   expect(rust.asked('revoke_command')).toHaveLength(1);
-  expect(await dialog().findByText(/^None\. They are added with/)).toBeTruthy();
+  // They are of before a task could go on alone: with none, there is nothing to say of them
+  await waitFor(() => expect(dialog().queryByText(/Only the exact command/)).toBeNull());
+});
+
+test('how new tasks begin is chosen by what it means', async () => {
+  const { person, saved } = await openIn('Permissions');
+  const mode = dialog().getByRole('combobox', { name: 'Permissions of new tasks' });
+  expect(dialog().getByText('It asks before changing or running something')).toBeTruthy();
+  await person.selectOptions(mode, 'Without asking');
+  expect(saved()).toEqual({ ...settings, permissions: 'bypassPermissions' });
+  expect(dialog().getByText(/^It does everything without asking you/)).toBeTruthy();
 });
 
 test('where a program is can be said, and it is looked for again only once it is kept', async () => {

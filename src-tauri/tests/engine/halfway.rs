@@ -38,6 +38,22 @@ fn what_is_asked_for_is_kept_whole_or_not_at_all() {
 }
 
 #[test]
+fn it_never_works_more_alone_than_its_task_says() {
+    let m = bench();
+    let t = m.create("several npm test ; npm run lint");
+    let asks = m.wait_for(&t.id, Status::Permission);
+    let history = cut_before(&m, "update of permissions on tasks");
+    let e = m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap_err();
+    assert_eq!(e.reason, Reason::HistoryError);
+    // Nobody told it yes: it still waits, and it can be answered again.
+    let asks = m.wait_for(&t.id, Status::Permission);
+    assert_eq!((asks.permissions.as_str(), &asked(&asks)["code"]), ("default", &json!("npm test")));
+    history.execute_batch("drop trigger cut").unwrap();
+    m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
+    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "auto");
+}
+
+#[test]
 fn catches_up_when_reopened() {
     let m = bench();
     let t = m.create("permission npm run build");

@@ -32,6 +32,7 @@
 
 ## Nothing important happens without you
 
+- **It works alone, and stops where it matters.** The reviewer of its own AI looks at each step, and you are asked before it uploads, publishes or does something dangerous. If you prefer, it asks for everything, or for nothing: you choose it for each task.
 - **No answer, no permission.** If you don't reply in time or something fails, the permission is denied.
 - **Your folder changes only when you say so.** Agents work on copies, with your last commit and your `.env` files. Merging is yours to press: it never mixes with changes you have not committed, nor makes the commit for you.
 - **It uses the Claude Code and the Codex you already have**, each with your own session and your own plan, and one of them is enough. Lacrax never reads or stores their credentials.
@@ -41,7 +42,7 @@
 
 ## Install
 
-You need Windows 11, [Git](https://git-scm.com/downloads/win) and, signed in, [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). To create PRs, also [GitHub CLI](https://cli.github.com).
+You need Windows 11, [Git](https://git-scm.com/downloads/win) and, signed in and up to date, [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). To create PRs, also [GitHub CLI](https://cli.github.com).
 
 Download the installer from the [latest release](https://github.com/Lacraxx/lacrax/releases) and open it. It asks for no administrator rights. It is not signed for Windows yet, so you will see an unknown publisher warning: [SECURITY.md](SECURITY.md) says how to check that the file came from this repository.
 

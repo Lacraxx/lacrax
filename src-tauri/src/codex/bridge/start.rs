@@ -2,7 +2,7 @@
 
 use super::{job::Job, write};
 use crate::{
-    ai::Run,
+    ai::{Run, permissions::PLAN},
     codex::server::{Server, check_guard, guarded, words},
     common::{Res, as_list},
 };
@@ -25,7 +25,7 @@ pub(super) fn open_thread(
     servers: &Map<String, Value>,
 ) -> Res<Value> {
     let asks = if job.only_answers { "" } else { ASKING };
-    let plan = if job.permissions == "plan" { ONLY_PLAN } else { "" };
+    let plan = if job.permissions == PLAN { ONLY_PLAN } else { "" };
     // What is of its agent goes last: it is told that the rest goes before what it says.
     let (general, own) = match job.rules.split_once("\n\n") {
         Some((general, own)) => (general, format!("\n\n{own}")),

@@ -5,7 +5,7 @@ import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
 import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import type { Review } from '@lacrax/features/task/code/useReview';
-import { emptyPrompt, hasChanges, joinPrompts } from '@lacrax/utils/tasks';
+import { AUTO, emptyPrompt, hasChanges, isChat, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
 const HOLD = 700;
@@ -76,11 +76,14 @@ export function useAnswer(task: Task, review: Review) {
       onDone();
       setDecided(true);
     });
-  const allow = (always = false) =>
-    decide(async () => {
-      await api.answer(id, request, true, '', always);
-      if (always) await app.reload();
-    });
+  const allow = () => decide(() => api.answer(id, request, true));
+  // It goes on alone, also with what is sent to it next.
+  const leaveAlone = () =>
+    decide(
+      () => api.answer(id, request, true, '', true),
+      isChat(task) ? t`This chat goes on in Auto.` : t`This task goes on in Auto.`,
+      () => write({ ...latest.current, permissions: AUTO }),
+    );
   const deny = () => decide(() => api.answer(id, request, false));
   const resume = () => decide(() => api.resume(id, whole, goOn), t`Task resumed.`, sent);
   const wait = (notice: string) => decide(() => api.waitForLimit(id, whole, goOn), notice, sent);
@@ -120,6 +123,7 @@ export function useAnswer(task: Task, review: Review) {
     isWorking,
     send,
     allow,
+    leaveAlone,
     deny,
     resume,
     wait,

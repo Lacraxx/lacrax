@@ -229,8 +229,12 @@ export type PermissionRequest = {
   everywhere: boolean;
   // The folder where a command would run, when it is not the copy of the task.
   outside: string;
-  // Only for commands: lets this exact one be remembered.
+  // Only for commands: this exact one, which the person may have let through for good.
   command: string | null;
+  // It takes work out of this computer. Not written when it does not: as before it was told.
+  leaves?: boolean;
+  // It is decided each time: the person cannot say that from now on it goes on alone.
+  once?: boolean;
 };
 
 export type Denier = 'person' | 'time';

@@ -6,7 +6,7 @@ What a review of this repository looks for. [AGENTS.md](AGENTS.md) holds the rul
 
 A finding is Important when someone using Lacrax would lose work, control or trust:
 
-- Something runs without permission, a permission grants itself, or a failure ends in "allowed".
+- Something runs without the permission that its mode asks for, a mode does more than it says, a permission grants itself, or a failure ends in "allowed".
 - A task is lost, starts without its instruction or shows a status that is not the real one.
 - The original checkout, another branch or another task's worktree is touched.
 - Lacrax reads or stores a credential, or sends something off the machine.

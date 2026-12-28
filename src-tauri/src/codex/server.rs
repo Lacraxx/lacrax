@@ -44,12 +44,22 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn open(codex: &Path, folder: &Path, errors: Stdio) -> Res<Self> {
+        Self::open_with(codex, folder, errors, json!({}))
+    }
+
+    /// With what Codex still calls experimental, which each program has to ask for.
+    pub(super) fn open_with_more(codex: &Path, folder: &Path) -> Res<Self> {
+        let more = json!({"experimentalApi": true, "requestAttestation": false});
+        Self::open_with(codex, folder, Stdio::null(), json!({"capabilities": more}))
+    }
+
+    fn open_with(codex: &Path, folder: &Path, errors: Stdio, mut hello: Value) -> Res<Self> {
         let pipe = Pipe::open(command(codex).arg("app-server").current_dir(folder), errors);
         let pipe = pipe.map_err(|e| Reason::CodexNotOpened.with(e))?;
         let mut server = Self { pipe, earlier: VecDeque::new(), asked: 0 };
-        let who =
+        hello["clientInfo"] =
             json!({"name": "lacrax", "title": "Lacrax", "version": env!("CARGO_PKG_VERSION")});
-        server.ask("initialize", json!({"clientInfo": who}))?;
+        server.ask("initialize", hello)?;
         server.input().say(&json!({"method": "initialized"}));
         Ok(server)
     }

@@ -59,8 +59,10 @@ export function RemoveProjectDialog({
       <p>{t`Your folder and its branches stay as they are.`}</p>
       <p className="muted">
         {own.length
-          ? t`Its tasks are no longer seen, and they are back if you add the folder again. What you always allow in it is forgotten.`
-          : t`You can add it again whenever you want. What you always allow in it is forgotten.`}
+          ? t`Its tasks are no longer seen, and they are back if you add the folder again.`
+          : t`You can add it again whenever you want.`}
+        {app.allowed.some((x) => x.project === id) &&
+          ` ${t`The commands that you always allow in it are forgotten.`}`}
       </p>
     </ConfirmDialog>
   );

@@ -90,6 +90,12 @@ const MIGRATIONS: &[&str] = &[
      create index comments_of_a_task on comments (task);
      create table seen_files (
        task text not null references tasks (id), path text not null, version text not null, primary key (task, path));",
+    // "Accept edits" is gone, and only who begins now begins alone: nobody of before chose that.
+    "update tasks set permissions = 'default' where permissions = 'acceptEdits';
+     update agents set permissions = 'default' where permissions = 'acceptEdits';
+     insert or ignore into data select 'settings', '{}' where exists (select 1 from tasks);
+     update data set value = json_set(value, '$.permissions', 'default')
+       where name = 'settings' and coalesce(json_extract(value, '$.permissions'), 'acceptEdits') = 'acceptEdits';",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

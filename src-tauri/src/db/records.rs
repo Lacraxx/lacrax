@@ -2,7 +2,7 @@
 
 use super::Decision;
 use crate::{
-    ai::{Ai, Attached, Comment, Doing},
+    ai::{Ai, Attached, Comment, Doing, permissions::AUTO},
     common::{Problem, unless_blank},
 };
 use serde::{Deserialize, Serialize};
@@ -422,7 +422,7 @@ impl Default for Settings {
             ai: Ai::Claude,
             model: "opus".into(),
             effort: String::new(),
-            permissions: "default".into(),
+            permissions: AUTO.into(),
             permission_hours: 24,
             editor: "code".into(),
             claude: String::new(),

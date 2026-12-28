@@ -255,5 +255,4 @@ test('a command for another folder says where before it is allowed', async () =>
     task('permission', { ai: 'codex', decision: { ...decisionOf, outside: 'C:/Windows' } }),
   ]);
   expect(decision().getByText('It runs in another folder: C:/Windows')).toBeTruthy();
-  expect(decision().queryByRole('button', { name: 'Always allow' })).toBeNull();
 });

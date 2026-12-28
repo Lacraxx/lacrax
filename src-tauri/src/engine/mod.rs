@@ -271,10 +271,17 @@ impl Engine {
             _ => return Err(Reason::RequestGone.into()),
         };
         let turn = self.last_turn(id)?;
-        permissions::answer(&self.run(&turn.id), request, allow, message)?;
-        if let (true, true, Some(command)) = (allow, always, &asked.command) {
-            self.db().allow(&t.project, command)?;
+        // Only where it could be said: neither a plan nor what always asks changes how it goes on.
+        let always = allow && always && !asked.once;
+        if always {
+            // First: if Lacrax closes in between, it never works more alone than its task says.
+            self.db().set_permissions(id, permissions::AUTO)?;
         }
+        let answered = permissions::answer(&self.run(&turn.id), request, allow, message, always);
+        if always && answered.is_err() {
+            self.db().set_permissions(id, &t.permissions)?;
+        }
+        answered?;
         self.db().set_status(id, Status::Running, None)?;
         self.tasks_changed();
         self.settled(id);

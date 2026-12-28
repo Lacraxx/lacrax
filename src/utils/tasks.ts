@@ -3,16 +3,33 @@ import type { T } from '@lacrax/lib/i18n';
 import { aiNames } from './ais';
 import { fileName, formatMoment } from './format';
 
+// With nobody to ask. It is told in amber wherever it is chosen.
+export const FREE = 'bypassPermissions';
+// Alone, but for what cannot be undone.
+export const AUTO = 'auto';
+
 export const permissionModes = (t: T) =>
   [
+    [
+      AUTO,
+      t`Auto`,
+      t`It works alone. It asks you before uploading, publishing or anything dangerous`,
+    ],
     ['default', t`Ask for permission`, t`It asks before changing or running something`],
     [
-      'acceptEdits',
-      t`Accept edits`,
-      t`It changes and deletes files where it works, without asking. Other commands, it asks`,
+      FREE,
+      t`Without asking`,
+      t`It does everything without asking you, also deleting, uploading and publishing`,
     ],
     ['plan', t`Plan only`, t`It reads and proposes. It changes nothing`],
   ] as const;
+
+// One that nobody knows is told as the one that asks: never as more than it is.
+export const modeOf = (t: T, permissions: string) => {
+  const modes = permissionModes(t);
+  const [id, name, note] = modes.find(([id]) => id === permissions) ?? modes[1]!;
+  return { id, name, note, isFree: id === FREE };
+};
 
 const statusLabels = (t: T): Record<Status, string> => ({
   queued: t`Queued`,

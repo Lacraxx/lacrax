@@ -27,7 +27,7 @@ fn a_chat_needs_no_project_and_waits_for_nobody() {
     m.engine.send(&t.id, ask("and more")).unwrap();
     let again = m.wait_for(&t.id, Status::Idle);
     assert_eq!((again.session, told(&m, &t.id).len()), (t.session.clone(), 4));
-    // What it cannot do on its own does wait, and what is always allowed stays in the chats.
+    // What it cannot do on its own does wait, and to leave it alone is only about this chat.
     m.engine.send(&t.id, ask("permission npm test")).unwrap();
     let t = m.wait_for(&t.id, Status::Permission);
     m.engine.answer(&t.id, asked(&t)["id"].as_str().unwrap(), true, None, true).unwrap();

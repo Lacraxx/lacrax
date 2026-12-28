@@ -129,6 +129,45 @@ fn an_agent_of_before_goes_on_with_claude() {
 }
 
 #[test]
+fn who_accepted_edits_before_asks_and_nobody_is_left_alone() {
+    let h = History::version_1(1);
+    let old = h.open(&MIGRATIONS[..15]).unwrap();
+    old.0
+        .execute_batch(
+            "insert into agents (id, name, job, about, face, model, effort, permissions, is_draft, created_at)
+               values ('a1', 'Mara', '', '', '', '', '', 'acceptEdits', 0, 1), ('a2', 'Leo', '', '', '', '', '', 'plan', 0, 1);
+             update tasks set permissions = 'acceptEdits';
+             update data set value = '{\"theme\":\"light\",\"permissions\":\"acceptEdits\"}' where name = 'settings';",
+        )
+        .unwrap();
+    drop(old);
+    let db = Db::open(&h.path()).unwrap();
+    assert_nothing_lost(&db);
+    let how = |id: &str| db.agent(id).unwrap().unwrap().permissions;
+    assert_eq!((how("a1"), how("a2")), ("default".into(), "plan".into()));
+    let settings = db.settings();
+    assert_eq!([db.task("t1").unwrap().permissions, settings.permissions], ["default"; 2]);
+}
+
+#[test]
+fn only_who_begins_now_begins_with_tasks_that_work_alone() {
+    let how = |h: &History| h.open(MIGRATIONS).unwrap().settings().permissions;
+    assert_eq!(how(&History::empty()), "auto");
+    // With tasks of before, whether or not a setting was ever changed, or that one was there.
+    for change in
+        ["select 1", "delete from data", "update data set value = '{\"permissions\":\"default\"}'"]
+    {
+        let h = History::version_1(1);
+        Connection::open(h.path()).unwrap().execute_batch(change).unwrap();
+        assert_eq!(how(&h), "default", "{change}");
+    }
+    let h = History::version_1(1);
+    let plan = "update data set value = '{\"permissions\":\"plan\"}'";
+    Connection::open(h.path()).unwrap().execute_batch(plan).unwrap();
+    assert_eq!(how(&h), "plan");
+}
+
+#[test]
 fn what_was_finished_before_still_waits_to_be_seen() {
     for (status, is_seen) in [("review", false), ("done", true), ("idle", true)] {
         let h = History::version_1(1);
@@ -251,7 +290,8 @@ fn a_step_can_rebuild_a_table_that_others_point_to() {
     let h = History::version_1(1);
     let db = h.open(&[MIGRATIONS[0], rebuild]).unwrap();
     assert_nothing_lost(&db);
-    assert!(db.allow("missing", "ls").is_err(), "references are checked again");
+    let loose = db.change("insert into allowed values ('missing', 'ls')", []);
+    assert!(loose.is_err(), "references are checked again");
     drop(db);
 
     let h = History::version_1(1);

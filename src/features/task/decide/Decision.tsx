@@ -45,31 +45,26 @@ export function Decision({
 function Permission({ task, answer }: Parts) {
   const app = useApp();
   const t = useT();
-  const { busy, allow, deny } = answer;
+  const { busy, allow, leaveAlone, deny } = answer;
   const d = task.decision ?? {};
-  const project = app.project(task.project)?.name;
   return (
     <Card
       answer={answer}
       title={requestTitle(t, d, whoDoes(app, task))}
       actions={
         <>
-          <Button variant="primary" disabled={busy} onClick={() => allow()}>
+          <Button variant="primary" disabled={busy} onClick={allow}>
             {t`Allow`}
           </Button>
           <Button disabled={busy} onClick={deny}>
             {t`Deny`}
           </Button>
-          {d.command && (
+          {!d.once && (
             <Button
               variant="quiet"
               disabled={busy}
-              tip={
-                isChat(task)
-                  ? t`Only this exact command`
-                  : t`Only this exact command, in ${project}`
-              }
-              onClick={() => allow(true)}
+              tip={t`From now on it works alone, and asks you only before uploading, publishing or anything dangerous`}
+              onClick={leaveAlone}
             >
               {t`Always allow`}
             </Button>
@@ -95,6 +90,11 @@ function Permission({ task, answer }: Parts) {
             ))
           : d.code}
       </div>
+      {d.leaves && (
+        <p className={classes(styles.scope, 'amber')}>
+          {t`It leaves your PC, and Lacrax cannot undo it.`}
+        </p>
+      )}
       {d.detail && <p className={classes(styles.detail, 'muted selectable')}>{d.detail}</p>}
     </Card>
   );

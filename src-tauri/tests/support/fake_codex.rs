@@ -30,6 +30,8 @@ struct Codex {
     asked: u64,
     /// What the person said in the middle of the turn.
     steered: String,
+    /// Whether it was asked for what is still experimental.
+    has_more: bool,
 }
 
 impl Codex {
@@ -159,6 +161,13 @@ impl Codex {
                 let allowed = self.run("1", rest, json!({}));
                 let heard = std::mem::take(&mut self.steered);
                 self.text(&if heard.is_empty() { format!("Allowed: {allowed}") } else { heard });
+            }
+            // One after another: "several npm test ; git push".
+            "several" => {
+                let all = rest.split(" ; ").enumerate();
+                let ran = all.map(|(i, c)| self.run(&i.to_string(), c, json!({})));
+                let ran = json!(ran.collect::<Vec<_>>()).to_string();
+                self.text(&ran);
             }
             "elsewhere" => {
                 let allowed = self.run("1", rest, json!({"cwd": "C:\\Windows"}));
@@ -339,7 +348,26 @@ impl Codex {
     fn answer(&mut self, m: &Value) {
         let p = &m["params"];
         let result = match m["method"].as_str().unwrap_or_default() {
-            "initialize" => json!({}),
+            "initialize" => {
+                self.has_more = p["capabilities"]["experimentalApi"] == true;
+                json!({})
+            }
+            // It looks at one step and says what it has against it. It never does it.
+            "thread/guardianReview" => {
+                assert!(self.has_more && self.config["mcp_servers"]["shop"]["enabled"] == false);
+                fs::write(env::current_dir().unwrap().join("../review.json"), p.to_string())
+                    .unwrap();
+                let step = &p["toolCall"];
+                let step = step["arguments"].as_str().or(step["input"].as_str()).unwrap();
+                if step.contains("unclear") {
+                    let error =
+                        json!({"code": -32600, "message": "the requested tool is unavailable"});
+                    return println!("{}", json!({"id": m["id"], "error": error}));
+                }
+                let is_fine = !step.contains("rm all") && !step.contains("outside.txt");
+                let outcome = if is_fine { "allow" } else { "deny" };
+                json!({"assessment": {"outcome": outcome, "riskLevel": "high", "rationale": "It goes too far"}})
+            }
             "config/read" => json!({"config": {"mcp_servers": {"shop": {"command": "shop.exe",
                 "tools": {"js": {"approval_mode": "approve"}}}}}}),
             "skills/extraRoots/set" => {
@@ -416,6 +444,7 @@ pub(crate) fn run() {
         roots: Value::Null,
         asked: 0,
         steered: String::new(),
+        has_more: false,
     };
     loop {
         let m = codex.earlier.pop().unwrap_or_else(|| codex.next());

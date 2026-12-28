@@ -111,6 +111,19 @@ describe.for([
     await app.decide('Mark as done');
   });
 
+  walk('"Always allow" leaves the task alone, and what leaves the PC still asks', async () => {
+    await create('several npm test ; npm run lint ; git push');
+    await app.see('wants to run a command');
+    await app.decide('Always allow');
+    await app.see('It leaves your PC, and Lacrax cannot undo it.');
+    expect(await app.shows('Always allow')).toBe(false);
+    const waits = await app.task('several npm test ; npm run lint ; git push', 'permission');
+    expect([waits.permissions, ran(waits)]).toEqual(['auto', 'npm run lint']);
+    await app.decide('Deny');
+    await app.see(ENDED);
+    await app.decide('Mark as done');
+  });
+
   walk('after a decision nobody is taken away, and the next one is one press away', async () => {
     await create('permission one');
     await app.task('permission one', 'permission');
@@ -537,7 +550,7 @@ describe.for([
     await app.press('shop');
     await app.see('permission rm all');
     await app.press('Search tasks or actions');
-    await app.write('Search tasks or actions', 'npm test');
+    await app.write('Search tasks or actions', 'permission npm test');
     await app.key('Enter');
     await app.see('You allowed');
   });

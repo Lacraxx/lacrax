@@ -147,7 +147,7 @@ impl Engine {
         // What cannot be read is not allowed: it is asked for.
         let is_allowed = |c: &String| self.db().is_allowed(&t.project, c).unwrap_or(false);
         if asked.command.as_ref().is_some_and(is_allowed) {
-            return permissions::answer(run, &asked.id, true, None);
+            return permissions::answer(run, &asked.id, true, None, false);
         }
         let decision = Some(Decision::Permission(asked));
         if t.decision != decision {

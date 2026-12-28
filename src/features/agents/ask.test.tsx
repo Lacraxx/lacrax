@@ -137,13 +137,13 @@ const forCodex = {
   ai: 'codex' as const,
   agent: '',
 };
-const mayEdit = agent({ permissions: 'acceptEdits' });
+const alone = agent({ permissions: 'auto' });
 const asked = (rust: Awaited<ReturnType<typeof open>>['rust']) =>
   rust.asked('create_task').at(-1)!.prompt;
 
 test('a saved task for an AI takes nothing of the agent that was chosen before', async () => {
   const { rust, person } = await open(
-    { agents: [mayEdit], saved: [forCodex] },
+    { agents: [alone], saved: [forCodex] },
     { create_task: task('queued') },
   );
   const expected = { ai: 'codex', model: 'gpt-6-luna', agent: '', permissions: 'default' };
@@ -177,14 +177,14 @@ test('what it can do on its own stays as it was chosen when the AI changes', asy
 test('what was written for an agent that is gone goes to the AI, with its own permissions', async () => {
   const only = { accounts: [claude()] };
   const { rust, person } = await open(
-    { ...only, agents: [mayEdit] },
+    { ...only, agents: [alone] },
     { create_task: task('queued') },
   );
   await goTo(person, /^New chat/);
   await choose(person, /^Mara/);
   await person.type(start().getByRole('textbox'), 'The news');
   await goTo(person, /^shop/);
-  const agents = [{ ...mayEdit, is_gone: true }];
+  const agents = [{ ...alone, is_gone: true }];
   rust.answer('load_state', state([task('running')], { ...only, agents }));
   await rust.tell('tasks');
   await goTo(person, /^New chat/);

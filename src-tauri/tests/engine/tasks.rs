@@ -137,12 +137,58 @@ fn allowing_runs_and_denying_does_not() {
 }
 
 #[test]
-fn always_allow_matches_the_exact_command() {
+fn always_leaves_the_task_alone_from_that_very_moment() {
     let m = bench();
-    let a = m.create("permission npm test");
-    let a = m.wait_for(&a.id, Status::Permission);
-    m.engine.answer(&a.id, &Bench::id(&a), true, None, true).unwrap();
-    m.wait_for(&a.id, Status::Review);
+    let t = m.create("several npm test ; npm run lint ; git push origin");
+    let asks = m.wait_for(&t.id, Status::Permission);
+    assert_eq!((&asked(&asks)["once"], &asked(&asks)["leaves"]), (&Value::Null, &Value::Null));
+    m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
+    // The next one goes on, and what leaves this computer waits: then there is no "always".
+    let asks = m.wait_for(&t.id, Status::Permission);
+    assert_eq!(asks.permissions, "auto");
+    let d = asked(&asks);
+    assert_eq!(d["code"], "git push origin");
+    assert!(d["once"] == true && d["leaves"] == true, "{d}");
+    m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!(m.engine.conversation(&t.id).unwrap().last().unwrap().text, "[true,true,false]");
+    assert!(m.engine.db().allowed().unwrap().is_empty(), "nothing is kept for other tasks");
+}
+
+#[test]
+fn each_mode_asks_for_what_it_says() {
+    let m = bench();
+    let begin = |how: &str| {
+        let text = "several npm test ; git push origin".into();
+        let p = Prompt { text, permissions: how.into(), ..Default::default() };
+        m.engine.create(&m.project, p).unwrap().id
+    };
+    for (how, first) in [("", "npm test"), ("default", "npm test"), ("auto", "git push origin")] {
+        let asks = m.wait_for(&begin(how), Status::Permission);
+        assert_eq!(asked(&asks)["code"], first, "{how}");
+    }
+    let free = begin("bypassPermissions");
+    m.wait_for(&free, Status::Review);
+    assert_eq!(m.engine.conversation(&free).unwrap().last().unwrap().text, "[true,true]");
+}
+
+#[test]
+fn a_plan_never_leaves_a_task_alone() {
+    let m = bench();
+    let text = "permission npm test".into();
+    let p = Prompt { text, permissions: "plan".into(), ..Default::default() };
+    let t = m.wait_for(&m.engine.create(&m.project, p).unwrap().id, Status::Permission);
+    assert_eq!(asked(&t)["once"], true);
+    // Whatever a window says.
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, true).unwrap();
+    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "plan");
+}
+
+#[test]
+fn a_command_that_was_allowed_for_good_still_is_and_only_that_one() {
+    let m = bench();
+    let history = rusqlite::Connection::open(m.dir.join("home/lacrax.db")).unwrap();
+    history.execute("insert into allowed values (?1, 'npm test')", [&m.project]).unwrap();
     let normalize = m.create("permission npm test");
     m.wait_for(&normalize.id, Status::Review);
     assert!(Path::new(&normalize.folder).join("executed.txt").exists());
@@ -251,11 +297,7 @@ fn hostile_input_is_refused() {
         m.engine
             .create(
                 &m.project,
-                Prompt {
-                    text: "x".into(),
-                    permissions: "bypassPermissions".into(),
-                    ..Default::default()
-                }
+                Prompt { text: "x".into(), permissions: "anything".into(), ..Default::default() }
             )
             .is_err()
     );
@@ -331,9 +373,16 @@ fn what_is_attached_is_read_from_the_first_message_to_the_last() {
             let all = rules[what].as_array().unwrap().iter().filter_map(|r| r.as_str());
             let is_there = |r: &str| r.starts_with(tool) && r.ends_with(&end);
             assert!(all.clone().any(is_there), "{what} {end}: {rules}");
-            assert!(all.clone().all(|r| r.starts_with(tool)), "{rules}");
+            // What is asked for in any case is only about commands.
+            let mut of_files =
+                all.filter(|r| !r.starts_with("Bash(") && !r.starts_with("PowerShell("));
+            assert!(of_files.all(|r| r.starts_with(tool)), "{rules}");
         }
     }
+    // A command can change them without that rule: those that name the folder of the person ask.
+    let asks: Vec<_> = rules["ask"].as_array().unwrap().iter().filter_map(|r| r.as_str()).collect();
+    let naming = |name: &str| asks.iter().any(|r| r.starts_with("Bash(*") && r.contains(name));
+    assert!(naming(&format!("{place}/brand*)")) && !naming("/files"), "{rules}");
     let gone = Prompt { attached: looked(&[&brand]), ..with("anything", &[]) };
     fs::remove_dir(&brand).unwrap();
     assert_eq!(m.engine.send(&t.id, gone).unwrap_err().reason, Reason::FileUnreadable);

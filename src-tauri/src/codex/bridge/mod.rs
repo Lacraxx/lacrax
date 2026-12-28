@@ -3,6 +3,7 @@
 mod job;
 mod midway;
 mod requests;
+mod reviewer;
 mod start;
 
 use super::{server::Server, servers};

@@ -152,6 +152,10 @@ impl Db {
         )
     }
 
+    pub fn set_permissions(&self, id: &str, permissions: &str) -> Res<()> {
+        self.change("update tasks set permissions = ?2 where id = ?1", [id, permissions])
+    }
+
     /// `session` is empty when its AI does not name it. After going back, it is another one.
     pub fn mark_session_started(&self, t: &Task, model: &str, session: &str) -> Res<bool> {
         let session = if session.is_empty() { &t.session } else { session };

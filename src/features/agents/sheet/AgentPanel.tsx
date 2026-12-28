@@ -82,13 +82,7 @@ export function AgentPanel({
   return (
     <Aside title={t`How it is`} onClose={onClose}>
       {page ? (
-        <HowItIs
-          agent={agent}
-          page={page}
-          onOpen={go}
-          onFiles={() => go('files')}
-          onTurn={onTurn}
-        />
+        <HowItIs agent={agent} page={page} onOpen={go} onFiles={() => go('files')} />
       ) : (
         <Skeleton name={t`Loading…`}>
           <Lines of={6} />
@@ -104,13 +98,11 @@ function HowItIs({
   page,
   onOpen,
   onFiles,
-  onTurn,
 }: {
   agent: Agent;
   page: AgentPage;
   onOpen: (piece: Piece) => void;
   onFiles: () => void;
-  onTurn?: (hook: string, on: boolean) => void;
 }) {
   const app = useApp();
   const t = useT();
@@ -134,7 +126,6 @@ function HowItIs({
       isComing={isComing}
       onLook={dress}
       onOpen={isComing ? undefined : onOpen}
-      onTurn={onTurn}
     >
       {!isComing && pieces.length > 0 && (
         <Button className={styles.open} onClick={onFiles}>

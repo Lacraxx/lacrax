@@ -116,7 +116,8 @@ impl Engine {
         };
         tell("Attached files (open them to see them)", &of(false));
         tell(
-            "Attached folders (read what you need there, and change nothing unless asked)",
+            "Attached folders (read what you need there with your file tools: a command that names one of them stops until the \
+person allows it. Change nothing in them unless asked)",
             &of(true),
         );
         // In the history, where each one was.

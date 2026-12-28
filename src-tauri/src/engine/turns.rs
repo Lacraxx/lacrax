@@ -2,7 +2,10 @@
 
 use super::{Engine, Prompt, Said, review};
 use crate::{
-    ai::Ai,
+    ai::{
+        Ai,
+        permissions::{ASK, AUTO, FREE, PLAN},
+    },
     common::{Reason, Res, lock, now, truncate_text},
     db::{Decision, Project, SavedTask, Status, Task, Turn},
     git,
@@ -322,8 +325,9 @@ impl Engine {
 
 pub(super) fn valid_mode(p: &str) -> Res<&str> {
     match p {
-        "" => Ok("default"),
-        "default" | "acceptEdits" | "plan" => Ok(p),
+        // Without saying it, never more than what was asked for.
+        "" => Ok(ASK),
+        ASK | AUTO | FREE | PLAN => Ok(p),
         _ => Err(Reason::PermissionMode.into()),
     }
 }
@@ -372,7 +376,14 @@ mod tests {
     }
 
     #[test]
-    fn never_without_permissions() {
-        assert!(super::valid_mode("bypassPermissions").is_err());
+    fn only_the_four_modes_and_none_of_them_by_mistake() {
+        let mode = |p| super::valid_mode(p).ok();
+        assert_eq!(mode(""), Some("default"), "nobody goes on alone without choosing it");
+        for known in ["auto", "default", "bypassPermissions", "plan"] {
+            assert_eq!(mode(known), Some(known));
+        }
+        for other in ["acceptEdits", "dontAsk", "Auto", " auto"] {
+            assert_eq!(mode(other), None, "{other}");
+        }
     }
 }

@@ -92,9 +92,45 @@ fn run_hook(settings: &str, name: &str, event: Value) -> Value {
     s["hookSpecificOutput"].clone()
 }
 
-fn ask_permission(settings: &str, command: &str) -> Value {
-    let e = json!({"tool_name": "Bash", "tool_input": {"command": command, "description": "Test"}});
-    run_hook(settings, "PermissionRequest", e)["decision"].clone()
+/// Alone it only asks for what its rules say, and in the last mode those are the only ones too.
+fn is_asked(settings: &str, mode: &str, command: &str) -> bool {
+    let settings: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
+    let rules = settings["permissions"]["ask"].as_array().unwrap();
+    let is_ruled = |rule: &Value| {
+        let rule = rule.as_str().unwrap().strip_prefix("Bash(").unwrap_or_default();
+        rule.strip_suffix(" *)").is_some_and(|start| command.starts_with(start))
+    };
+    !matches!(mode, "auto" | "bypassPermissions") || rules.iter().any(is_ruled)
+}
+
+/// Asks for a command if it has to, and does it. `mode` is how it goes on from there.
+fn run_command(settings: &str, mode: &mut String, id: &str, command: &str) -> bool {
+    say(
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]}}),
+    );
+    let e = json!({"tool_name": "Bash", "permission_mode": mode,
+        "tool_input": {"command": command, "description": "Test"}});
+    let d = if is_asked(settings, mode, command) {
+        run_hook(settings, "PermissionRequest", e)["decision"].clone()
+    } else {
+        json!({"behavior": "allow", "updatedInput": {"command": command}})
+    };
+    let allowed = d["behavior"] == "allow";
+    if allowed {
+        fs::write("executed.txt", d["updatedInput"]["command"].as_str().unwrap()).unwrap();
+    }
+    for change in d["updatedPermissions"].as_array().into_iter().flatten() {
+        assert_eq!(
+            (&change["type"], &change["destination"]),
+            (&json!("setMode"), &json!("session"))
+        );
+        *mode = change["mode"].as_str().unwrap().into();
+    }
+    let r = if allowed { "done" } else { d["message"].as_str().unwrap() };
+    say(
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id, "is_error": !allowed, "content": r}]}}),
+    );
+    allowed
 }
 
 fn wait_for_the_test() {
@@ -233,19 +269,20 @@ fn main() {
             }
             let command =
                 prompt.split_once(' ').map_or("", |p| p.1).lines().next().unwrap_or_default();
-            say(
-                json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command}}]}}),
-            );
-            let d = ask_permission(&after_flag("--settings").unwrap(), command);
-            let allowed = d["behavior"] == "allow";
-            if allowed {
-                fs::write("executed.txt", d["updatedInput"]["command"].as_str().unwrap()).unwrap();
-            }
-            let r = if allowed { "done" } else { d["message"].as_str().unwrap() };
-            say(
-                json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": !allowed, "content": r}]}}),
-            );
+            let (settings, mut mode) =
+                (after_flag("--settings").unwrap(), after_flag("--permission-mode").unwrap());
+            let allowed = run_command(&settings, &mut mode, "t1", command);
             finish(if allowed { "Done" } else { "Could not" }, false);
+        }
+        // One after another: "several npm test ; git push".
+        "several" => {
+            let (settings, mut mode) =
+                (after_flag("--settings").unwrap(), after_flag("--permission-mode").unwrap());
+            let all = prompt.trim().split_once(' ').unwrap().1.split(" ; ").enumerate();
+            let ran = all.map(|(i, c)| run_command(&settings, &mut mode, &format!("t{i}"), c));
+            let ran = json!(ran.collect::<Vec<_>>()).to_string();
+            text(&ran);
+            finish(&ran, false);
         }
         // One step, and what the person wrote meanwhile. Its helper asks too, and hears nothing.
         "steps" => {
