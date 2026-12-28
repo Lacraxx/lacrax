@@ -1,8 +1,6 @@
 //! The process of a turn, which outlives Lacrax: how it opens, is known again and stops.
 
 use super::Run;
-#[cfg(windows)]
-use crate::common::no_window;
 #[cfg(unix)]
 use crate::common::{own_session, see_off};
 use std::{
@@ -89,11 +87,59 @@ pub fn is_alive(pid: u32, since: u64) -> bool {
 pub fn stop(pid: u32, since: u64) {
     if is_alive(pid, since) {
         #[cfg(windows)]
-        let _ = no_window(&mut Command::new("taskkill"))
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .output();
+        stop_family(pid, since);
         #[cfg(unix)]
         stop_family(pid);
+    }
+}
+
+/// Its children and those of each one, also of one that is gone: they go on naming it.
+#[cfg(windows)]
+fn stop_family(pid: u32, since: u64) {
+    use std::{collections::HashMap, thread::sleep, time::Duration};
+    use sysinfo::ProcessRefreshKind;
+    // With when each one began: a pid is used again, and somebody older can name it too.
+    let mut family = HashMap::from([(Pid::from_u32(pid), since)]);
+    // More than once: `taskkill /T` looks only once, and what opens right after that goes on.
+    for _ in 0..50 {
+        let Ok(mut s) = System::new() else { return };
+        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        let mut known = 0;
+        while known < family.len() {
+            known = family.len();
+            for (pid, p) in s.processes() {
+                let parent = p.parent().and_then(|of| family.get(&of));
+                if parent.is_some_and(|since| p.start_time() >= *since) {
+                    family.entry(*pid).or_insert(p.start_time());
+                }
+            }
+        }
+        let is_left =
+            |pid: &Pid, since: u64| s.process(*pid).is_some_and(|p| p.start_time() == since);
+        let left: Vec<_> = family.iter().filter(|(pid, since)| is_left(pid, **since)).collect();
+        if left.is_empty() {
+            return;
+        }
+        for (pid, _) in left {
+            end(pid.as_u32());
+        }
+        sleep(Duration::from_millis(10));
+    }
+}
+
+/// Only that one, and at once: opening `taskkill` for it takes longer than all the rest.
+#[cfg(windows)]
+fn end(pid: u32) {
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess},
+    };
+    // SAFETY: the handle is only of this function, which closes it. One it cannot open stays.
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(process, 1);
+            let _ = CloseHandle(process);
+        }
     }
 }
 
@@ -182,5 +228,46 @@ mod tests {
         for pid in pids() {
             assert_eq!(started_at(pid), None, "{pid} goes on without anybody who knows it");
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use crate::common::no_window;
+    use std::{thread::sleep, time::Duration};
+    use sysinfo::{ProcessRefreshKind, UpdateKind};
+
+    /// How many go on with that word in their command. None stays after asking.
+    fn left_with(mark: &str) -> usize {
+        let mut s = System::new().unwrap();
+        let how = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+        s.refresh_processes_specifics(ProcessesToUpdate::All, true, how);
+        let is_it = |p: &&sysinfo::Process| p.cmd().iter().any(|word| word == mark);
+        let left: Vec<_> = s.processes().values().filter(is_it).collect();
+        for p in &left {
+            p.kill();
+        }
+        left.len()
+    }
+
+    #[test]
+    fn stopping_one_stops_also_what_it_opens_right_then() {
+        let mut left = Vec::new();
+        for round in 0..6 {
+            // It goes on opening them, one each few hundredths of a second, until it is stopped.
+            let mark = format!("{}", 7000 + round);
+            let each = format!("start /b ping -n {mark} 127.0.0.1 >nul & ping -n 1 127.0.0.1 >nul");
+            let mut c = Command::new("cmd.exe");
+            c.args(["/d", "/c", &format!("for /l %i in (1,1,500) do @({each})")]);
+            c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            let (pid, since) = open(no_window(&mut c)).unwrap();
+            sleep(Duration::from_millis(400 + 15 * round));
+            assert!(is_alive(pid, since), "it had ended by itself");
+            stop(pid, since);
+            assert!(!is_alive(pid, since));
+            left.push(left_with(&mark));
+        }
+        assert_eq!(left, [0; 6], "in each round, they went on without anybody");
     }
 }
