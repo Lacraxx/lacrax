@@ -107,9 +107,13 @@ export function Dock({
           }
           onlyText={isAsking}
           tools={
-            // At work it does not change: what is chosen is for the message after this one.
-            !isAsking &&
-            !isWorking && <HowMenus prompt={prompt} inChat={isChat(task)} onChange={write} />
+            <HowMenus
+              prompt={prompt}
+              inChat={isChat(task)}
+              saysAi
+              isLater={isWorking || isAsking}
+              onChange={write}
+            />
           }
           after={
             <>

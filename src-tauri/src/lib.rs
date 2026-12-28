@@ -173,6 +173,7 @@ pub fn run() {
             commands::discard_loss,
             commands::discard_task,
             commands::conversation,
+            commands::pictures,
             commands::list_changes,
             commands::file_diff,
             commands::task_review,

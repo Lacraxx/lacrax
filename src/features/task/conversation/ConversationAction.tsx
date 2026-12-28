@@ -17,8 +17,9 @@ import {
 import type { ReactNode } from 'react';
 import type { Verb } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
+import { ChangeCount } from '@lacrax/features/task/code/ChangeCount';
 import { classes } from '@lacrax/utils/classes';
-import { fileName } from '@lacrax/utils/format';
+import { fileName, formatSeconds } from '@lacrax/utils/format';
 import { OF_A_FILE, verbFor } from '@lacrax/utils/tasks';
 import { isChange, lastLine, type Step, summaryOf } from '@lacrax/utils/turns';
 import styles from './ConversationAction.module.css';
@@ -84,7 +85,7 @@ export function ConversationAction({
         {folder && <span className="muted">{folder}</span>}
         {name}
       </span>
-      <span className={classes(styles.end, 'truncate')}>
+      <span className={styles.end}>
         <HowItEnded step={step} asks={asks} end={end} />
       </span>
     </>
@@ -107,7 +108,10 @@ export function ConversationAction({
     <>
       <details>
         <summary className={styles.line}>{inside}</summary>
-        <pre className={classes(styles.output, 'code selectable')}>{outputOf(t, step)}</pre>
+        <pre className={classes(styles.output, 'code selectable')}>
+          <Missing step={step} />
+          {outputOf(t, step)}
+        </pre>
       </details>
       {error && end && <p className={classes(styles.why, 'code selectable')}>{end}</p>}
     </>
@@ -121,8 +125,34 @@ function HowItEnded({ step, asks, end }: { step: Step; asks: boolean; end: strin
   if (step.live) return <LoaderCircle size={14} className="spin" aria-label={t`Running`} />;
   if (step.unfinished) return t`It did not finish`;
   if (step.denied) return step.denied === 'time' && t`Denied`;
-  if (step.error) return <b className="red">{t`Failed`}</b>;
-  return step.verb === 'run' && end;
+  const { error, lines, took } = step;
+  // Under a second, nobody waited for it.
+  const seconds = Math.floor((took ?? 0) / 1000);
+  return (
+    <>
+      {error ? (
+        <b className="red">{t`Failed`}</b>
+      ) : lines ? (
+        lines.added + lines.removed > 0 && <ChangeCount {...lines} />
+      ) : (
+        step.verb === 'run' && end && <span className="truncate">{end}</span>
+      )}
+      {seconds > 0 && <span className={styles.took}>{formatSeconds(t, seconds)}</span>}
+    </>
+  );
+}
+
+// What is not here of a long output. Without this, it would be read as if it were all of it.
+function Missing({ step: { left_out, is_cut } }: { step: Step }) {
+  const t = useT();
+  if (!left_out && !is_cut) return null;
+  return (
+    <span className={styles.missing}>
+      {is_cut
+        ? t`It was too long, and only its start is here.`
+        : t`{${left_out} | one: There was # more line before | other: There were # more lines before}`}
+    </span>
+  );
 }
 
 function WhyDenied({ step: { denied, result } }: { step: Step }) {

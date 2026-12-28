@@ -1,8 +1,8 @@
 //! What the events of a turn of Claude Code mean.
 
 use crate::{
-    ai::{Ai, EventReader, Finish, Limit, Message, Verb, permissions, said_in},
-    common::{as_list, as_text, relative_path, truncate_text},
+    ai::{Ai, EventReader, Finish, Limit, Lines, Message, Verb, permissions, said_in},
+    common::{as_list, as_text, relative_path},
 };
 use serde_json::Value;
 use std::path::Path;
@@ -32,7 +32,10 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
         "assistant" => hear(r, e),
         "user" => {
             let said = as_list(&e["message"]["content"]);
-            said.filter(|c| c["type"] == "tool_result").for_each(|c| end_action(r, c));
+            let ends: Vec<_> = said.filter(|c| c["type"] == "tool_result").collect();
+            // It comes once: with several of them, nobody says of which one it is.
+            let came = if ends.len() == 1 { &e["tool_use_result"] } else { &Value::Null };
+            ends.into_iter().for_each(|c| end_action(r, c, came));
         }
         "rate_limit_event" => know_limits(r, &e["rate_limit_info"]),
         "result" => finish(r, e),
@@ -61,8 +64,11 @@ fn hear(r: &mut EventReader, e: &Value) {
     }
 }
 
-/// How one of them went, or who did not allow it.
-fn end_action(r: &mut EventReader, c: &Value) {
+/// How Claude Code starts what it says of an output that was too long for it to bring.
+const TOO_LONG: &str = "<persisted-output>";
+
+/// How one of them went, or who did not allow it. `came` is the same, as its tool tells it.
+fn end_action(r: &mut EventReader, c: &Value, came: &Value) {
     // Without one it is of no action: a text has none either, and is not taken for it.
     let id = &c["tool_use_id"];
     let Some(m) = r.messages.iter_mut().rfind(|m| *id == *m.id) else { return };
@@ -71,7 +77,26 @@ fn end_action(r: &mut EventReader, c: &Value) {
     let result = text_of(&c["content"]);
     let denial = permissions::denial(&result).filter(|_| m.error);
     m.denied = denial.map(|(who, _)| who);
-    m.result = truncate_text(denial.map_or(result.as_str(), |(_, asked)| asked), 4000);
+    m.lines = lines_of(came);
+    match (denial, result.strip_prefix(TOO_LONG)) {
+        (Some((_, asked)), _) => m.brings(asked),
+        (None, Some(note)) => {
+            let note = note.trim_end().trim_end_matches("</persisted-output>").trim();
+            m.brings_the_start(came["stdout"].as_str().unwrap_or(note));
+        }
+        (None, None) => m.brings(&result),
+    }
+}
+
+/// Of a file that was there, by what changed in it. A new one came in whole.
+fn lines_of(came: &Value) -> Option<Lines> {
+    if came["type"] == "create" {
+        let added = came["content"].as_str()?.lines().count() as u32;
+        return Some(Lines { added, removed: 0 });
+    }
+    let hunks = came["structuredPatch"].as_array().filter(|hunks| !hunks.is_empty())?;
+    let lines = hunks.iter().flat_map(|hunk| as_list(&hunk["lines"]));
+    Some(Lines::of(lines.filter_map(Value::as_str)))
 }
 
 fn know_limits(r: &mut EventReader, info: &Value) {
@@ -189,6 +214,54 @@ mod tests {
             let action = describe_action(folder, "Read", &json!({"file_path": path}));
             assert_eq!(action, (Verb::Read, told.to_owned()));
         }
+    }
+
+    /// An action of that tool, and what came back of it.
+    fn done(tool: &str, input: Value, content: &str, came: Value) -> Message {
+        let mut r = EventReader::new(Ai::Claude, "C:/copy");
+        let asks = json!([{"type": "tool_use", "id": "1", "name": tool, "input": input}]);
+        let ends = json!([{"type": "tool_result", "tool_use_id": "1", "content": content}]);
+        on_event(&mut r, &json!({"type": "assistant", "message": {"content": asks}}));
+        let user = json!({"type": "user", "message": {"content": ends}, "tool_use_result": came});
+        on_event(&mut r, &user);
+        r.messages.remove(0)
+    }
+
+    #[test]
+    fn a_change_says_how_many_lines_came_in_and_went() {
+        let lines = |tool: &str, came: Value| {
+            done(tool, json!({"file_path": "C:/copy/a.ts"}), "Updated", came).lines
+        };
+        let hunk = |lines: Value| json!({"oldStart": 1, "newStart": 1, "lines": lines});
+        let patch =
+            json!([hunk(json!([" a", "-b", "+c", "+d"])), hunk(json!(["-- e", "\\ No newline"]))]);
+        let edited = Some(Lines { added: 2, removed: 2 });
+        assert_eq!(lines("Edit", json!({"structuredPatch": patch})), edited);
+        // A new file has nothing to be compared with: all of it came in.
+        let new = json!({"type": "create", "content": "one\n\nthree\n", "structuredPatch": []});
+        assert_eq!(lines("Write", new), Some(Lines { added: 3, removed: 0 }));
+        // It could not be compared, or it does not say: nobody makes up a figure.
+        assert_eq!(lines("Write", json!({"type": "update", "structuredPatch": []})), None);
+        assert_eq!(lines("Edit", json!("Error: String to replace not found")), None);
+        assert_eq!(lines("Edit", Value::Null), None);
+    }
+
+    #[test]
+    fn of_a_long_output_what_is_kept_is_its_end() {
+        let ran = |content: &str, came: Value| {
+            let m = done("Bash", json!({"command": "npm test"}), content, came);
+            (m.result, m.left_out, m.is_cut)
+        };
+        assert_eq!(ran("1 passed", Value::Null), ("1 passed".into(), 0, false));
+        let (kept, before, is_cut) = ran(&format!("{}6 passed", "x\n".repeat(3000)), Value::Null);
+        assert!(kept.ends_with("x\n6 passed") && kept.chars().count() <= 4000);
+        assert_eq!((before, is_cut), (3000 - kept.matches('x').count() as u32, false));
+        // Of one that is even longer it only brings the start, inside of a note of its own.
+        let note = "<persisted-output>\nOutput too large (34.3KB). Preview:\nfirst\n...\n</persisted-output>";
+        let came = json!({"stdout": "first\nsecond", "persistedOutputPath": "C:/x.txt"});
+        assert_eq!(ran(note, came), ("first\nsecond".into(), 0, true));
+        let bare = ran(note, Value::Null);
+        assert!(bare.2 && !bare.0.contains("persisted-output"), "{bare:?}");
     }
 
     #[test]

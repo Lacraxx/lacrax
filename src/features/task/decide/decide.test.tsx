@@ -190,6 +190,17 @@ test('a question is answered with an option or with your own words', async () =>
   expect(texts).toEqual(['Green', 'Neither']);
 });
 
+test('an option goes with what the box says, and not with what its agent worked with', async () => {
+  const question = { question: 'Blue or green?', options: ['Blue', 'Green'] };
+  const asks = task('question', { id: 'chosen', permissions: 'auto', decision: question });
+  const { rust, person } = await open({ load_state: state([asks]) });
+  await person.click(inMain().getByRole('menuitemradio', { name: /^Plan only/ }));
+  await person.click(decision().getByRole('button', { name: 'Green' }));
+  expect(rust.asked('send_message')).toMatchObject([
+    { prompt: { text: 'Green', permissions: 'plan', attached: [] } },
+  ]);
+});
+
 test('the decision is there before the conversation is, and does not move when it comes', async () => {
   let answer: (messages: Message[]) => void = () => {};
   await open({

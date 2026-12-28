@@ -282,6 +282,9 @@ impl Engine {
             self.db().set_permissions(id, &t.permissions)?;
         }
         answered?;
+        if always {
+            self.guard("the mode of what waits", || self.leave_waiting_alone(&self.run(&turn.id)));
+        }
         self.db().set_status(id, Status::Running, None)?;
         self.tasks_changed();
         self.settled(id);

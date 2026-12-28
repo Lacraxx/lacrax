@@ -9,6 +9,7 @@ import type {
   DiffLine,
   FileChange,
   Github,
+  ImageAttachment,
   Looked,
   Loss,
   MergeCheck,
@@ -131,6 +132,9 @@ export const api = {
   discard: (task: string) => invoke<void>('discard_task', { task }),
   close: (task: string, done: boolean) => invoke<void>('close_task', { task, done }),
   conversation: (task: string) => invoke<Message[]>('conversation', { task }),
+  // Of a message, by the turn that keeps them. `waiting`: which one, if nobody has read it yet.
+  pictures: (turn: string, waiting: string | null) =>
+    invoke<ImageAttachment[]>('pictures', { turn, waiting }),
   changes: (task: string) => invoke<FileChange[]>('list_changes', { task }),
   diff: (task: string, path: string) => invoke<DiffLine[]>('file_diff', { task, path }),
   review: (task: string) => invoke<TaskReview>('task_review', { task }),

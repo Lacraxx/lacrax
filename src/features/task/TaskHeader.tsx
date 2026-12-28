@@ -1,50 +1,55 @@
 import { useT } from '@verbaly/react';
-import { CodeXml } from 'lucide-react';
+import { FileDiff } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
-import { TaskFace } from '@lacrax/components/who/TaskFace';
 import { Button } from '@lacrax/components/ui/Button';
-import { api, type Task } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
-import { classes } from '@lacrax/utils/classes';
-import { openInEditor } from '@lacrax/utils/editors';
-import { effortNameOf } from '@lacrax/utils/models';
-import { isChat, isClosed, modelName, statusOf } from '@lacrax/utils/tasks';
-import { StatusIcon } from './StatusIcon';
+import { ChangeCount } from '@lacrax/features/task/code/ChangeCount';
+import type { FileChange, Task } from '@lacrax/lib/api';
+import { isChat } from '@lacrax/utils/tasks';
 import { TaskTitle } from './TaskTitle';
 import styles from './TaskHeader.module.css';
 
-// What a task is called, how it is and who does it, with what can be done with it.
-export function TaskHeader({ task }: { task: Task }) {
+// Where it is, what it is called and what it changed. How it goes is said where its agent is.
+export function TaskHeader({
+  task,
+  changes,
+  openChanges,
+}: {
+  task: Task;
+  changes: FileChange[];
+  openChanges: () => void;
+}) {
   const app = useApp();
   const t = useT();
   const inChat = isChat(task);
-  // A closed one has no copy to open: its work is in its branch.
-  const hasCopy = !inChat && !isClosed(task);
-  const openIn = openInEditor(t, app.settings);
+  const project = app.project(task.project);
+  const sum = (of: 'added' | 'removed') => changes.reduce((all, change) => all + change[of], 0);
+  const [added, removed] = [sum('added'), sum('removed')];
   return (
-    <header className={classes(styles.header, inChat && styles.alone)}>
-      <TaskFace task={task} />
-      <div className="grow">
-        <TaskTitle task={task} />
-        <p className={styles.about}>
-          <span className={styles.status}>
-            <StatusIcon status={task.status} />
-            {statusOf(t, task)}
+    <header className={styles.header}>
+      {project && (
+        <>
+          <button
+            type="button"
+            className={styles.project}
+            aria-label={t`Project: ${project.name}`}
+            onClick={() => app.openPlace('project', project.id)}
+          >
+            <span className="truncate">{project.name}</span>
+          </button>
+          <span className={styles.slash} aria-hidden>
+            /
           </span>
-          <span className="truncate muted">
-            <Who task={task} />
-          </span>
-        </p>
-      </div>
-      {hasCopy && (
-        <Button
-          aria-label={openIn}
-          tip={openIn}
-          onClick={() => void app.run(() => api.openEditor(task.id))}
-        >
-          <CodeXml size={16} aria-hidden />
-          <span className={styles.editor}>{openIn}</span>
+        </>
+      )}
+      <TaskTitle task={task} />
+      <span className="grow" />
+      {changes.length > 0 && (
+        <Button variant="quiet" className={styles.changes} onClick={openChanges}>
+          <FileDiff size={15} aria-hidden />
+          <span className={styles.word}>{t`Changes`}</span>
+          {changes.length}
+          {(added > 0 || removed > 0) && <ChangeCount added={added} removed={removed} />}
         </Button>
       )}
       <ItemDots
@@ -53,21 +58,4 @@ export function TaskHeader({ task }: { task: Task }) {
       />
     </header>
   );
-}
-
-// An agent or an AI alone, with which model and where, in one line.
-function Who({ task }: { task: Task }) {
-  const app = useApp();
-  const t = useT();
-  const agent = app.agent(task.agent);
-  const ai = aiNames[task.ai];
-  const works = [modelName(t, task), effortNameOf(t, app.ais, task)].filter(Boolean).join(' ');
-  const project = app.project(task.project)?.name ?? '';
-  if (agent)
-    return isChat(task)
-      ? t`${agent.name}, your agent, with ${works}, with no project`
-      : t`${agent.name}, your agent, with ${works}, in ${project}`;
-  return isChat(task)
-    ? t`${ai}, without an agent, with ${works}, with no project`
-    : t`${ai}, without an agent, with ${works}, in ${project}`;
 }

@@ -1,9 +1,10 @@
 //! Reads what the agent of a turn writes, in parts: only what is new since last time.
 
-use super::{Ai, Doing, Limit, Message, MessageKind, Run, permissions};
+use super::{Ai, Doing, Limit, Message, MessageKind, Run, Verb, permissions, took};
 use crate::common::{Reason, as_list, truncate_text};
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::Path,
@@ -47,8 +48,8 @@ pub struct EventReader {
     pub finish: Option<Finish>,
     /// How many actions the window was told about.
     told: usize,
-    /// Its turn is over, and what the person let through in it is marked for good.
-    is_marked: bool,
+    /// Its turn is over, and what its events do not say was added for good.
+    is_filled_in: bool,
 }
 
 /// What an action answered, which can be in parts.
@@ -98,11 +99,18 @@ impl EventReader {
         }
     }
 
-    /// Marks what the person let through. Of a turn that is over, it is read from disk only once.
-    pub fn mark_allowed(&mut self, run: &Run, is_over: bool) {
-        if !self.is_marked {
+    /// Adds what its events do not say. Of a turn that is over, it is read from disk only once.
+    pub fn fill_in(&mut self, run: &Run, is_over: bool) {
+        if !self.is_filled_in {
             self.mark(&permissions::allowed(run));
-            self.is_marked = is_over;
+            self.time(&took::noted(run));
+            self.is_filled_in = is_over;
+        }
+    }
+
+    fn time(&mut self, noted: &HashMap<String, u32>) {
+        for m in self.messages.iter_mut().filter(|m| m.verb == Some(Verb::Run)) {
+            m.took = noted.get(&m.id).copied().or(m.took);
         }
     }
 

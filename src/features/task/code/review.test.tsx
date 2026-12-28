@@ -67,7 +67,7 @@ const seenBox = (path = PRICE) => file(path).getByRole<HTMLInputElement>('checkb
 
 test('all the files are one after another, and what did not change is folded', async () => {
   const { rust, person } = await openChanges();
-  expect(listed().map((x) => x.textContent)).toEqual(['price.ts+2 −1', 'list.ts+1 −0']);
+  expect(listed().map((x) => x.textContent)).toEqual(['price.ts+2 −1', 'list.ts+1']);
   const lines = await code();
   await code('src/list.ts');
   expect(rust.asked('file_diff').map((x) => x.path)).toEqual([PRICE, 'src/list.ts']);
@@ -343,7 +343,7 @@ test('in the conversation, a comment leads to its file while it can be seen', as
   const conversation = [
     message({ kind: 'user', comments }),
     message({ text: 'Done' }),
-    message({ kind: 'said', comments, waiting: '1' }),
+    message({ kind: 'said', comments, waiting: '1', goes_next: true }),
   ];
   const { person } = await open({
     load_state: state([task('running')]),
@@ -366,7 +366,7 @@ test('while its agent ends, what is being read stays', async () => {
   rust.answer('list_changes', () => new Promise(() => {}));
   rust.answer('load_state', state([task('review', { since: 5 })]));
   await rust.tell('tasks');
-  expect(await screen.findByText(/^Review$/)).toBeTruthy();
+  expect(await screen.findByText('It finished. Say if it is good')).toBeTruthy();
   expect(lines.isConnected && box()).toBeTruthy();
   fireEvent.scroll(lines.closest('section')!.parentElement!);
   expect(texts(lines).length).toBeGreaterThan(3);

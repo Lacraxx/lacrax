@@ -1,6 +1,6 @@
 import { useT } from '@verbaly/react';
-import { Image } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { Pictures } from '@lacrax/components/talk/Pictures';
 import { Button } from '@lacrax/components/ui/Button';
 import { AttachedList } from '@lacrax/components/write/AttachedList';
 import type { Attached, Comment } from '@lacrax/lib/api';
@@ -15,6 +15,8 @@ const LETTERS = 700;
 export function Asked({
   text,
   images = 0,
+  kept_in,
+  waiting,
   attached = [],
   comments = [],
   openFile,
@@ -24,6 +26,9 @@ export function Asked({
 }: {
   text: string;
   images?: number;
+  // Where those images are: a turn, and one of its messages if nobody has read it.
+  kept_in?: string | null;
+  waiting?: string | null;
   attached?: Attached[];
   // What they said of some lines of the changes.
   comments?: Comment[];
@@ -67,12 +72,7 @@ export function Asked({
           </Button>
         )}
         <Said comments={comments} openFile={openFile} />
-        {images > 0 && (
-          <small className={classes(styles.images, 'row muted')}>
-            <Image size={14} aria-hidden />
-            {t`{${images} | one: # image attached | other: # images attached}`}
-          </small>
-        )}
+        {images > 0 && kept_in && <Pictures many={images} turn={kept_in} waiting={waiting} />}
         <AttachedList attached={attached} className={styles.attached} />
         {children}
       </div>

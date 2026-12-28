@@ -1,6 +1,6 @@
 //! What the person gives with a message: images, files, and folders to read.
 
-use super::{Engine, ImageAttachment, Said, review};
+use super::{Engine, ImageAttachment, Said, review, said};
 use crate::{
     ai::{Ai, Attached},
     common::{Reason, Res, now, unreadable},
@@ -92,7 +92,7 @@ pub(super) fn keep_files(dir: &Path, given: &[Attached]) -> Res<Vec<Attached>> {
 impl Engine {
     /// Writes to disk what its AI will receive. A file goes as it is now, and a folder stays put.
     pub(super) fn prepare_turn(&self, t: &Task, said: &Said) -> Res<Turn> {
-        let Said { text, images, attached: given, comments } = said;
+        let Said { text, images, attached: given, comments, .. } = said;
         let about = review::tell(t, comments)?;
         let id = Uuid::new_v4().to_string();
         let run = self.run(&id);
@@ -139,6 +139,19 @@ person allows it. Change nothing in them unless asked)",
     /// Those of a turn, as they were kept for its AI. One that is gone is not worth stopping for.
     pub(super) fn images_of(&self, turn: &Turn) -> Vec<ImageAttachment> {
         read_images(&self.run(&turn.id).attachments(), turn.images)
+    }
+
+    /// Those of a message, for the person to see them again. `waiting`: nobody has read it yet.
+    pub fn pictures(&self, turn: &str, waiting: Option<&str>) -> Vec<ImageAttachment> {
+        // It becomes part of a path.
+        if Uuid::parse_str(turn).is_err() {
+            return Vec::new();
+        }
+        let run = self.run(turn);
+        match waiting {
+            Some(id) => said::images_waiting(&run, id),
+            None => read_images(&run.attachments(), run.images().len() as u32),
+        }
     }
 
     /// The same with the rest: a file comes from the copy that was made of it.

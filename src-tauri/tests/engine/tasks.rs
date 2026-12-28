@@ -304,11 +304,51 @@ fn hostile_input_is_refused() {
 }
 
 #[test]
+fn the_images_of_a_message_are_seen_again_also_while_it_waits() {
+    let m = bench();
+    let image = |data: &str| ImageAttachment { mime: "image/png".into(), data: data.into() };
+    let with = |text: &str, images| Prompt { text: text.into(), images, ..Default::default() };
+    let t = m.engine.create(&m.project, with("waits", vec![image("b25l"), image("dHdv")])).unwrap();
+    m.wait_for(&t.id, Status::Running);
+    m.engine.send_at_work(&t.id, with("and this", vec![image("dGhyZWU=")])).unwrap();
+    let all = m.engine.conversation(&t.id).unwrap();
+    let seen = |x: &lacrax_lib::ai::Message| -> Vec<String> {
+        let kept = m.engine.pictures(x.kept_in.as_deref().unwrap(), x.waiting.as_deref());
+        kept.into_iter().map(|image| image.data).collect()
+    };
+    assert_eq!(seen(&all[0]), ["b25l", "dHdv"]);
+    let last = all.last().unwrap();
+    assert!(last.waiting.is_some());
+    assert_eq!(seen(last), ["dGhyZWU="]);
+    // What names no turn is not looked for out of there.
+    for turn in ["../runs", "", "C:/"] {
+        assert!(m.engine.pictures(turn, None).is_empty());
+    }
+    fs::write(Path::new(&t.folder).join("go"), "").unwrap();
+    m.wait_for(&t.id, Status::Review);
+}
+
+#[test]
 fn asking_claude_writes_nothing() {
     let fake = Path::new(env!("CARGO_BIN_EXE_fake-claude"));
     let before = fs::read_dir(".").unwrap().count();
     assert_eq!(lacrax_lib::claude::version(fake).unwrap(), "0.0.0");
     assert_eq!(fs::read_dir(".").unwrap().count(), before);
+}
+
+#[test]
+fn how_long_a_command_of_claude_took_is_told_also_when_it_is_read_again() {
+    let m = bench();
+    let t = m.wait_for(&m.create("permission npm test").id, Status::Permission);
+    let took = |engine: &Engine| {
+        let all = engine.conversation(&t.id).unwrap();
+        all.into_iter().find(|x| x.verb == Some(Verb::Run)).unwrap().took
+    };
+    assert_eq!(took(&m.engine), None, "nobody knows it yet");
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!(took(&m.engine), Some(61500));
+    assert_eq!(took(&open_engine(&m.dir, &m.events)), Some(61500));
 }
 
 #[test]

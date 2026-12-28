@@ -23,6 +23,19 @@ pub(crate) fn truncate_text(s: &str, max: usize) -> String {
     }
 }
 
+/// The end of a long text, from the start of a line, and how many lines came before it.
+pub(crate) fn end_of(s: &str, max: usize) -> (String, u32) {
+    let first = s.char_indices().rev().nth(max.saturating_sub(1)).map_or(0, |(i, _)| i);
+    let lines = |to: usize| s[..to].matches('\n').count() as u32;
+    if first == 0 || s[..first].ends_with('\n') {
+        return (s[first..].to_owned(), lines(first));
+    }
+    match s[first..].trim_end().find('\n') {
+        Some(i) => (s[first + i + 1..].to_owned(), lines(first + i + 1)),
+        None => (format!("…{}", &s[first..]), lines(first)),
+    }
+}
+
 /// What a program said, as it is seen in a terminal: without its colors, nor what it wrote over.
 pub(crate) fn plain_text(said: &str) -> String {
     let mut all = String::with_capacity(said.len());
@@ -68,6 +81,18 @@ mod tests {
         assert_eq!(plain_text(said), "FAIL a.ts\n100%\ndone");
         assert_eq!(plain_text("año\n\tone\n"), "año\n\tone\n");
         assert_eq!(plain_text("cut \u{1b}[3"), "cut ");
+    }
+
+    #[test]
+    fn of_a_long_text_its_end_is_kept_from_the_start_of_a_line() {
+        assert_eq!(end_of("a\nb", 10), ("a\nb".into(), 0));
+        assert_eq!(end_of("one\ntwo\nthree\nfour", 10), ("three\nfour".into(), 2));
+        // The cut falls right after a line, and it is not lost.
+        assert_eq!(end_of("one\ntwo\nsix", 7), ("two\nsix".into(), 1));
+        // A line that does not fit by itself says that something of it is missing.
+        assert_eq!(end_of("one\nabcdefgh", 4), ("…efgh".into(), 1));
+        assert_eq!(end_of("one\nabcdefgh\n", 4), ("…fgh\n".into(), 1));
+        assert_eq!(end_of("áéíóú", 2), ("…óú".into(), 0));
     }
 
     #[test]

@@ -22,20 +22,8 @@ export function Skeleton({
 }
 
 // One piece of it. As tall as a line of text, unless it says another thing.
-export const Bone = ({
-  width,
-  height,
-  round,
-}: {
-  width: number | string;
-  height?: number;
-  round?: boolean;
-}) => (
-  <i
-    aria-hidden
-    className={classes(styles.bone, round && styles.round)}
-    style={{ width, height }}
-  />
+export const Bone = ({ width, height }: { width: number | string; height?: number }) => (
+  <i aria-hidden className={styles.bone} style={{ width, height }} />
 );
 
 const WIDTHS = ['92%', '78%', '86%', '54%', '70%', '88%'];

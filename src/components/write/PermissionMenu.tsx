@@ -8,7 +8,7 @@ import type { Prompt } from '@lacrax/lib/api';
 import { agentOf } from '@lacrax/utils/agents';
 import { moveFocus } from '@lacrax/utils/focus';
 import { FREE, modeOf, permissionModes } from '@lacrax/utils/tasks';
-import { OnlyHere, Usual } from './Usual';
+import { Later, OnlyHere, Usual } from './Usual';
 import styles from './PermissionMenu.module.css';
 
 // What it can do without asking, each with what it means.
@@ -16,6 +16,7 @@ export function PermissionMenu({
   prompt,
   inChat,
   forAgent,
+  isLater,
   side = 'above',
   onChange,
 }: {
@@ -23,6 +24,7 @@ export function PermissionMenu({
   inChat?: boolean;
   // For all the tasks of the agent from now on.
   forAgent?: boolean;
+  isLater?: boolean;
   side?: 'above' | 'below' | 'end';
   onChange: (prompt: Prompt) => void;
 }) {
@@ -44,6 +46,7 @@ export function PermissionMenu({
         </Button>
       )}
     >
+      {isLater && <Later />}
       {agent && <OnlyHere agent={agent} inChat={inChat} />}
       <div
         role="menu"

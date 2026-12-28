@@ -1,22 +1,13 @@
-.agent {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
+/* The margin where the icon of who did it goes, under all this. */
+.done,
+.says {
+  margin-left: 36px;
   /* Only what is in sight is laid out: with thousands of lines, what moves next to them stuttered. */
   content-visibility: auto;
   contain-intrinsic-block-size: auto 240px;
 }
-.author {
-  margin-bottom: 2px;
-  font-size: var(--text-m);
-  font-weight: 600;
-  line-height: 24px;
-}
-.author span {
-  font-weight: 400;
-}
-.agent + .agent {
-  margin-top: 18px;
+.says {
+  margin-top: 2px;
 }
 .foot {
   display: flex;
@@ -24,13 +15,9 @@
   margin: 6px 0 0 -8px;
 }
 .work {
-  margin-bottom: 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: clip;
-}
-.work:last-child {
-  margin-bottom: 0;
 }
 .work > summary {
   display: flex;

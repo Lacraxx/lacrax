@@ -64,6 +64,25 @@ export function commandsSince(messages: Message[], message: Message) {
   return [...new Set(ran.map((m) => m.text))];
 }
 
+// Something was done, and not only said: that goes in a box.
+const hasSteps = (work: Step[]) => work.some((step) => step.kind !== 'text');
+
+// What is told of a turn: what it did, what it is on now, and what it says beside its name.
+export function partsOf({ work, answer }: Turn, isWorking: boolean) {
+  if (!isWorking) {
+    const isOnlySaid = !answer && !hasSteps(work);
+    const [done, words] = isOnlySaid ? [[], work] : [work, answer ? [answer] : []];
+    return { done, words, isBoxed: hasSteps(done) };
+  }
+  // Nothing came after those words: they may be its answer, and then they are in their place.
+  const last = work.at(-1);
+  const words = last?.kind === 'text' ? [last] : [];
+  // Of several at once, one. The others are told where they will stay.
+  const now = words.length ? undefined : work.findLast((x) => x.kind === 'action' && x.live);
+  const done = work.filter((step) => step !== now && !words.includes(step));
+  return { done, now, words, isBoxed: hasSteps(done) };
+}
+
 // What it looks at in a row goes together. What it changes or runs is never put away.
 export function blocksOf(work: Step[]): Step[][] {
   const blocks: Step[][] = [];
@@ -160,12 +179,10 @@ export function marksOf(t: T, work: Message[]) {
   return marks;
 }
 
-// Rust keeps the first 4000 characters of a result, so the end of a longer one is not here.
-const KEPT = 4000;
-
 // How a command ended: its last line, which is where most of them say it.
-export function lastLine({ result }: Message) {
-  if ([...result].length > KEPT) return '';
+export function lastLine({ result, is_cut }: Message) {
+  // What is here is its start, and nobody knows how it ended.
+  if (is_cut) return '';
   const lines = result.split('\n').map((line) => line.trim());
   return lines.findLast(Boolean)?.replace(/\s+/g, ' ') ?? '';
 }

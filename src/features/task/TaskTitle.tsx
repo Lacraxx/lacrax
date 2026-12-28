@@ -16,7 +16,11 @@ export function TaskTitle({ task }: { task: Task }) {
   const { isNaming, onEnd } = useNaming(item, title);
   return (
     <>
-      {isNaming && <NameBox large name={title} label={t`Title`} onEnd={onEnd} />}
+      {isNaming && (
+        <div className={styles.naming}>
+          <NameBox name={title} label={t`Title`} onEnd={onEnd} />
+        </div>
+      )}
       <h1 className={styles.title} hidden={isNaming}>
         <button
           type="button"

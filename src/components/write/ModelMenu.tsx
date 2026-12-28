@@ -12,7 +12,7 @@ import { moveFocus } from '@lacrax/utils/focus';
 import { effortFor, effortOf, modelNameOf, modelsOf } from '@lacrax/utils/models';
 import { AiChoice } from './AiChoice';
 import { EffortChoice } from './EffortChoice';
-import { OnlyHere, Usual } from './Usual';
+import { Later, OnlyHere, Usual } from './Usual';
 import styles from './ModelMenu.module.css';
 
 // With which model, and how hard it tries. In a task of an agent, it is only for that task.
@@ -20,6 +20,8 @@ export function ModelMenu({
   prompt,
   inChat,
   choosesAi,
+  saysAi = choosesAi,
+  isLater,
   side = 'above',
   onChange,
 }: {
@@ -27,6 +29,8 @@ export function ModelMenu({
   inChat?: boolean;
   // It is not for a task, which takes the AI of whoever does it: here that is chosen too.
   choosesAi?: boolean;
+  saysAi?: boolean;
+  isLater?: boolean;
   side?: 'above' | 'below' | 'end';
   onChange: (prompt: Prompt) => void;
 }) {
@@ -52,13 +56,14 @@ export function ModelMenu({
           tip={about}
           {...opens}
         >
-          {choosesAi && <AiOrb ai={own.id} />}
+          {saysAi && <AiOrb ai={own.id} />}
           <span className="truncate">{name}</span>
           {level && <span className={styles.second}>{level}</span>}
           <ChevronDown size={14} aria-hidden />
         </Button>
       )}
     >
+      {isLater && <Later />}
       {agent && <OnlyHere agent={agent} inChat={inChat} />}
       {choosesAi && <AiChoice prompt={prompt} onChange={onChange} />}
       <div

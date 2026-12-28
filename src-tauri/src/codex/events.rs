@@ -2,8 +2,8 @@
 
 use super::{account::read_limits, reads};
 use crate::{
-    ai::{Ai, EventReader, Finish, Message, MessageKind, Verb, permissions, said_in},
-    common::{Reason, as_list, as_text, relative_path, truncate_text},
+    ai::{Ai, EventReader, Finish, Lines, Message, MessageKind, Verb, permissions, said_in},
+    common::{Reason, as_list, as_text, relative_path},
 };
 use serde_json::Value;
 
@@ -90,14 +90,31 @@ fn complete(r: &mut EventReader, item: &Value) {
         start(r, item);
     }
     let error = matches!(item["status"].as_str(), Some("failed" | "declined"));
-    let result = truncate_text(&result_of(item), 4000);
+    let result = result_of(item);
+    // One action for each file, in their order.
+    let mut lines = as_list(&item["changes"]).map(lines_of);
     for m in r.messages.iter_mut().filter(|m| m.id == id && m.kind == MessageKind::Action) {
         (m.live, m.error) = (false, error);
+        m.lines = lines.next().flatten();
+        if m.verb == Some(Verb::Run) {
+            m.took = item["durationMs"].as_u64().and_then(|ms| ms.try_into().ok());
+        }
         // What the person asked for instead is already there.
         if m.denied.is_none() {
-            m.result = result.clone();
+            m.brings(&result);
         }
     }
+}
+
+/// One that is not of text, like an image, brings nothing to count.
+fn lines_of(change: &Value) -> Option<Lines> {
+    let diff = change["diff"].as_str().filter(|diff| !diff.is_empty())?;
+    let whole = diff.lines().count() as u32;
+    Some(match change["kind"]["type"].as_str() {
+        Some("add") => Lines { added: whole, removed: 0 },
+        Some("delete") => Lines { added: 0, removed: whole },
+        _ => Lines::of(diff.lines()),
+    })
 }
 
 /// An MCP tool asks without saying which action it is: it is the one that is waiting.
@@ -231,6 +248,30 @@ mod tests {
         assert_eq!((r.session.as_str(), r.model.as_str()), ("t", "gpt-6-luna"));
         let end = Finish { error: false, text: "All set".into(), limit: None, reason: None };
         assert_eq!(r.finish, Some(end));
+    }
+
+    #[test]
+    fn it_says_how_long_a_command_took_and_the_lines_of_each_file() {
+        let item = |item: Value| ("item/completed", json!({"threadId": "t", "item": item}));
+        let r = read(&[
+            item(
+                json!({"type": "commandExecution", "id": "1", "command": "make", "status": "completed",
+                "aggregatedOutput": format!("{}done", "x\n".repeat(3000)), "durationMs": 61500}),
+            ),
+            item(
+                json!({"type": "fileChange", "id": "2", "status": "completed", "durationMs": 9, "changes": [
+                {"path": r"C:\copy\a.ts", "kind": {"type": "update"}, "diff": "@@ -1,2 +1,3 @@\n-a\n+b\n+c\n d\n"},
+                {"path": r"C:\copy\b.ts", "kind": {"type": "add"}, "diff": "x\n\n- y\n"},
+                {"path": r"C:\copy\c.ts", "kind": {"type": "delete"}, "diff": "z\n"},
+                {"path": r"C:\copy\d.png", "kind": {"type": "update"}, "diff": ""}]}),
+            ),
+        ]);
+        let run = &r.messages[0];
+        assert_eq!((run.took, run.lines), (Some(61500), None));
+        assert!(run.result.ends_with("done") && run.left_out > 0 && !run.is_cut);
+        let lines: Vec<_> = r.messages[1..].iter().map(|m| (m.took, m.lines)).collect();
+        let changed = |added, removed| (None, Some(Lines { added, removed }));
+        assert_eq!(lines, [changed(2, 1), changed(3, 0), changed(0, 1), (None, None)]);
     }
 
     #[test]

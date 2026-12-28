@@ -174,10 +174,12 @@ export const verbFor = (t: T, x: Message) =>
 
 export const OF_A_FILE: Verb[] = ['read', 'edit', 'write', 'delete'];
 
-function doingLine(t: T, { verb, text }: NonNullable<Task['doing']>) {
-  const what = OF_A_FILE.includes(verb) ? fileName(text) : text;
-  return `${verbs(t)[verb][0]} ${what}`.trim();
-}
+// On what, in one line: a file, by its name.
+export const subjectOf = ({ verb, text }: { verb: Verb | null; text: string }) =>
+  verb && OF_A_FILE.includes(verb) ? fileName(text) : text.split('\n', 1)[0]!;
+
+const doingLine = (t: T, doing: NonNullable<Task['doing']>) =>
+  `${verbs(t)[doing.verb][0]} ${subjectOf(doing)}`.trim();
 
 // The second line of a task in the queue: what it needs and where, or what its agent is on.
 export function taskLine(t: T, x: Task, project: string): string {

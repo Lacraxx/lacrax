@@ -11,6 +11,12 @@ export function formatDuration(t: T, ms: number) {
   return t`${days} d`;
 }
 
+// How long something lasts, second by second.
+export function formatSeconds(t: T, seconds: number) {
+  const [minutes, rest] = [Math.floor(seconds / 60), seconds % 60];
+  return minutes ? t`${minutes} min ${rest} s` : t`${rest} s`;
+}
+
 // The hour, and the day if it is another one. In short, that day alone.
 export function formatMoment(ms: number, isShort = false) {
   const d = new Date(ms);

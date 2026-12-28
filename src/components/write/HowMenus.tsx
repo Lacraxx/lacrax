@@ -7,6 +7,10 @@ export function HowMenus(props: {
   prompt: Prompt;
   // With no project, what is chosen is for a chat and not for a task.
   inChat?: boolean;
+  // Its AI is told nowhere else: its sphere goes with the model.
+  saysAi?: boolean;
+  // Its agent is at work, and this is for what comes after.
+  isLater?: boolean;
   onChange: (prompt: Prompt) => void;
 }) {
   return (

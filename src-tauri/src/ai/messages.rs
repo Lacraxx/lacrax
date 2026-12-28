@@ -1,7 +1,11 @@
 //! What is said in a conversation, whichever AI says it.
 
 use super::permissions::Denier;
+use crate::common::{end_of, truncate_text};
 use serde::{Deserialize, Serialize};
+
+/// In characters: a conversation goes whole to the window, again and again.
+const MOST_OF_A_RESULT: usize = 4000;
 
 #[derive(Serialize, Clone, Copy, Default, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -41,9 +45,20 @@ pub struct Message {
     pub text: String,
     /// Only for an action.
     pub verb: Option<Verb>,
+    /// How it ended. Of a long one, only its end.
     pub result: String,
+    /// How many lines of it came before those.
+    pub left_out: u32,
+    /// Its AI did not bring its end: what there is of it is the start.
+    pub is_cut: bool,
+    /// How long a command took, in milliseconds, if its AI says it.
+    pub took: Option<u32>,
+    /// Of a file that it changed, if its AI says it.
+    pub lines: Option<Lines>,
     /// How many images the person attached.
     pub images: u32,
+    /// The turn that keeps those images.
+    pub kept_in: Option<String>,
     /// The files and the folders that went with them.
     pub attached: Vec<Attached>,
     /// What the person said of some lines of the changes.
@@ -54,6 +69,8 @@ pub struct Message {
     pub allowed: bool,
     /// Its agent has not read it yet: with this, the person can take it back.
     pub waiting: Option<String>,
+    /// It reads that one when its turn ends, and not between two steps.
+    pub goes_next: bool,
     pub error: bool,
     pub live: bool,
     /// Its turn ended before it did.
@@ -68,6 +85,24 @@ pub struct Message {
     /// How much the turn had said before it.
     #[serde(skip)]
     pub at: u64,
+}
+
+/// How many lines a change brought in, and how many it took away.
+#[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Lines {
+    pub added: u32,
+    pub removed: u32,
+}
+
+impl Lines {
+    /// Of a diff: each line starts with its sign.
+    pub(crate) fn of<'a>(diff: impl Iterator<Item = &'a str>) -> Self {
+        diff.fold(Self::default(), |all, line| Self {
+            added: all.added + u32::from(line.starts_with('+')),
+            removed: all.removed + u32::from(line.starts_with('-')),
+        })
+    }
 }
 
 /// All that came after the message that the person went back to, for them to bring it back.
@@ -111,6 +146,18 @@ impl Message {
     pub(crate) fn begins(id: &str, verb: Verb, text: String) -> Self {
         let (kind, verb) = (MessageKind::Action, Some(verb));
         Self { kind, text, verb, id: id.into(), live: true, ..Default::default() }
+    }
+
+    /// What came back of it. How a command went is said at its end.
+    pub(crate) fn brings(&mut self, result: &str) {
+        (self.result, self.left_out) = end_of(result, MOST_OF_A_RESULT);
+        self.is_cut = false;
+    }
+
+    /// The same, when all there is of it is its start.
+    pub(crate) fn brings_the_start(&mut self, result: &str) {
+        (self.result, self.left_out) = (truncate_text(result, MOST_OF_A_RESULT), 0);
+        self.is_cut = true;
     }
 }
 

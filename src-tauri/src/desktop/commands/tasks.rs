@@ -5,7 +5,7 @@ use crate::{
     ai::Message,
     common::Res,
     db::Task,
-    engine::{self, Looked, Prompt, RewindCheck, Said},
+    engine::{self, ImageAttachment, Looked, Prompt, RewindCheck, Said},
 };
 use std::{path::PathBuf, thread};
 use tauri::{AppHandle, Emitter};
@@ -131,4 +131,14 @@ pub(crate) fn wait_for_limit(
 #[tauri::command(async)]
 pub(crate) fn conversation(engine: Backend, task: String) -> Res<Vec<Message>> {
     engine.conversation(&task)
+}
+
+/// The images that went with a message, also with one that nobody has read yet.
+#[tauri::command(async)]
+pub(crate) fn pictures(
+    engine: Backend,
+    turn: String,
+    waiting: Option<String>,
+) -> Vec<ImageAttachment> {
+    engine.pictures(&turn, waiting.as_deref())
 }

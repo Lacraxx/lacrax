@@ -76,7 +76,7 @@ describe.for([
     await app.see('Got: hello there');
     // Its AI gave it a title, and with its answer it waits for nobody
     await app.see('About hello there');
-    await app.see('Chat');
+    await app.see('Copy');
     expect(await app.shows('Need you')).toBe(false);
     // The dialog that chooses the folder is of Windows, and cannot be pressed from here
     await app.ask('add_project', { path: place.repo });

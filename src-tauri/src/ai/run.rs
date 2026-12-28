@@ -76,6 +76,11 @@ impl Run {
         self.0.join("said")
     }
 
+    /// How long each command took, a line for each.
+    pub fn took(&self) -> PathBuf {
+        self.0.join("took.jsonl")
+    }
+
     /// The settings that Claude Code takes for this turn: they name the program that serves it.
     pub fn settings(&self) -> PathBuf {
         self.0.join("settings.json")
@@ -123,6 +128,7 @@ mod tests {
             run.files(),
             run.permissions(),
             run.said(),
+            run.took(),
             run.settings(),
             run.rules(),
             run.message(),
@@ -131,7 +137,7 @@ mod tests {
             run.output(1),
         ];
         let names = "instruction.txt events.jsonl err.log done attachments files permissions said \
-                     settings.json rules.md message.json job.json steps.json 1.log";
+                     took.jsonl settings.json rules.md message.json job.json steps.json 1.log";
         let expected = names.split(' ').map(|name| Path::new("home/runs/a-turn").join(name));
         assert!(all.iter().eq(expected.collect::<Vec<_>>().iter()), "{all:?}");
     }

@@ -43,16 +43,24 @@ pub fn heard(run: &Run) -> Vec<(u64, String)> {
     names(run).into_iter().filter_map(read).collect()
 }
 
+/// It is told when its agent ends, with all that goes with it, and never between two steps.
+pub fn goes_next(said: &Value) -> bool {
+    // The line that a comment is about, too: it is looked for when nothing moves any more.
+    let has_more = ["attached", "comments"].iter().any(|x| as_list(&said[*x]).next().is_some());
+    // Another model, or another mode, only begins with another turn.
+    let is_changed = !said["how"].is_null();
+    let is_long = as_text(&said["text"]).chars().count() > MOST;
+    said["images"].as_u64() > Some(0) || has_more || is_changed || is_long
+}
+
 /// What its agent can be told right now. It is theirs: the person can no longer take it back.
 pub fn take(run: &Run) -> Vec<(String, String)> {
     let (mut told, mut room) = (Vec::new(), MOST);
     for (id, said) in waiting(run) {
-        // The line that a comment is about, too: it is looked for when nothing moves any more.
-        let has_more = ["attached", "comments"].iter().any(|x| as_list(&said[*x]).next().is_some());
         let text = as_text(&said["text"]).to_owned();
         let length = text.chars().count();
-        // What goes with files is told when it ends, and the ones after it do not go before.
-        if said["images"].as_u64() > Some(0) || has_more || length > room {
+        // It is told when it ends, and the ones after it do not go before.
+        if goes_next(&said) || length > room {
             break;
         }
         let position = fs::metadata(run.events()).map_or(0, |m| m.len());
@@ -125,13 +133,16 @@ mod tests {
         assert_eq!(take(&run).len(), 1);
         assert_eq!(ids(&run), ["2", "3"]);
         assert_eq!(take(&run).len(), 1, "alone it fits");
-        for more in [json!({"text": "look", "images": 1}), json!({"attached": [{"name": "a.pdf"}]})]
-        {
+        for more in [
+            json!({"text": "look", "images": 1}),
+            json!({"attached": [{"name": "a.pdf"}]}),
+            json!({"text": "look", "how": {"model": "opus"}}),
+        ] {
             say(&run, "1", more);
             assert!(take(&run).is_empty());
             assert_eq!(ids(&run), ["1", "3"]);
         }
-        say(&run, "1", json!({"text": "look", "images": 0, "attached": []}));
+        say(&run, "1", json!({"text": "look", "images": 0, "attached": [], "how": null}));
         assert_eq!(take(&run).len(), 2);
     }
 }

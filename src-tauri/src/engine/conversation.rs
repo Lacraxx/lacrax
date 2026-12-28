@@ -27,6 +27,7 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
         asked_at: turn.asked_at,
         turn: has_way_back.then(|| turn.id.clone()),
         images: turn.images,
+        kept_in: (turn.images > 0).then(|| turn.id.clone()),
         attached: turn.attached.clone(),
         comments: turn.comments.clone(),
         ..Default::default()
@@ -60,16 +61,19 @@ fn half_written(partial: &str, is_chat: bool, is_over: bool) -> Option<Message> 
 }
 
 /// What the person wrote to it since then, and it has not read.
-fn still_unread(run: &Run) -> impl Iterator<Item = Message> {
+fn still_unread(run: &Run, turn: &str) -> impl Iterator<Item = Message> {
     said::waiting(run).into_iter().filter_map(|(id, one)| {
+        let goes_next = said::goes_next(&one);
         let one: Waiting = serde_json::from_value(one).ok()?;
         Some(Message {
             kind: MessageKind::Said,
             text: one.text,
             images: one.images,
+            kept_in: (one.images > 0).then(|| turn.to_owned()),
             attached: one.attached,
             comments: one.comments,
             waiting: Some(id),
+            goes_next,
             ..Default::default()
         })
     })
@@ -113,7 +117,7 @@ impl Engine {
             all.push(asked_in(t, turn));
             all.extend(self.said_in(t, turn));
             if mine.peek().is_none() {
-                all.extend(still_unread(&self.run(&turn.id)));
+                all.extend(still_unread(&self.run(&turn.id), &turn.id));
             }
             all.extend(aside(&turn.id));
         }
@@ -125,7 +129,7 @@ impl Engine {
         let run = self.run(&turn.id);
         let mut all = self.with_reader(t, &turn.id, |l| {
             l.read(&run.events());
-            l.mark_allowed(&run, turn.closed);
+            l.fill_in(&run, turn.closed);
             let whole =
                 l.messages.iter().cloned().filter_map(|m| for_window(m, t.is_chat(), turn.closed));
             whole.chain(half_written(&l.partial, t.is_chat(), turn.closed)).collect::<Vec<_>>()

@@ -86,9 +86,14 @@ test('work that is only an image can be merged too', async () => {
 test('a closed task has no copy to open in the editor, and its files are still read', async () => {
   const load_state = state([task('review'), task('done')]);
   const { person } = await open({ load_state, list_files: ['src/cart.ts'] });
-  expect(screen.getByRole('button', { name: 'Open in VS Code' })).toBeTruthy();
+  const more = () => inMain().getByRole('button', { name: 'More about this task' });
+  await person.click(more());
+  expect(screen.getByRole('menuitem', { name: 'Open in VS Code' }).ariaDisabled).not.toBe('true');
+  await person.keyboard('{Escape}');
   await choose(person, 'A task in done');
-  expect(screen.queryByRole('button', { name: 'Open in VS Code' })).toBeNull();
+  await person.click(more());
+  expect(screen.queryByRole('menuitem', { name: 'Open in VS Code' })).toBeNull();
+  await person.keyboard('{Escape}');
   await person.click(screen.getByRole('tab', { name: 'Files' }));
   expect(await screen.findByText(/as the agent left it/)).toBeTruthy();
 });

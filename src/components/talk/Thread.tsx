@@ -52,7 +52,7 @@ export function Thread({
   const name = t`Go to the end`;
   return (
     <div className={styles.frame}>
-      <div className={styles.scroll} ref={container} tabIndex={-1} onScroll={onScroll}>
+      <div className={styles.scroll} ref={container} tabIndex={-1} data-scrolls onScroll={onScroll}>
         <div ref={thread} className={styles.thread}>
           {children}
           {decision && (

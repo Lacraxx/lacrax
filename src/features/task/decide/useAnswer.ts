@@ -130,7 +130,8 @@ export function useAnswer(task: Task, review: Review) {
     // What is sent may still have to be read from somewhere.
     reply: (text: string | Promise<string>) =>
       decide(async () =>
-        api.send(id, { ...emptyPrompt(task), agent: task.agent, text: await text }),
+        // As the box says, which may not be how its agent worked until now.
+        api.send(id, { ...emptyPrompt(latest.current), agent: task.agent, text: await text }),
       ),
     // What was written stays: it is what picks the task up again.
     close: (isDone: boolean) =>

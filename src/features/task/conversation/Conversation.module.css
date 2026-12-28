@@ -1,7 +1,7 @@
-/* As a turn: what was asked for, on the right, and under it its answer. */
+/* As a turn: what was asked for, on the right, its work, and who did it with what they said. */
 .coming {
   display: grid;
-  gap: 22px;
+  gap: 18px;
 }
 .coming > i {
   justify-self: end;
@@ -10,4 +10,7 @@
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 12px;
+}
+.coming > div > i:only-child {
+  grid-column: 2;
 }

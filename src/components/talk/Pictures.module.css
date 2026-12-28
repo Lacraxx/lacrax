@@ -1,0 +1,23 @@
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pictures:first-child {
+  margin-top: 4px;
+}
+/* Its start is what tells one from another: a capture is read from its corner. */
+.pictures img {
+  display: block;
+  width: 168px;
+  height: 96px;
+  border-radius: var(--radius);
+  object-fit: cover;
+  object-position: top left;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.gone {
+  margin-top: 6px;
+  font-size: var(--text-s);
+}

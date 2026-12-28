@@ -1,9 +1,16 @@
 .working {
   display: flex;
+  align-items: baseline;
   gap: 10px;
-  margin-top: 4px;
 }
 .working time {
+  flex: none;
+  font-size: var(--text-m);
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+}
+.step {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
 }

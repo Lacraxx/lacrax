@@ -163,6 +163,7 @@ impl Engine {
             images: self.images_of(asked),
             attached: self.attached_of(asked),
             comments: Vec::new(),
+            how: None,
         })
     }
 

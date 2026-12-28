@@ -1,6 +1,6 @@
 //! What the person asks for: a new task, one more message, to go on, or to keep it for later.
 
-use super::{Engine, Prompt, Said, review};
+use super::{Engine, Prompt, Said, review, said::How};
 use crate::{
     ai::{
         Ai,
@@ -180,9 +180,11 @@ impl Engine {
             images: self.images_of(turn),
             attached: self.attached_of(turn),
             comments: turn.comments.clone(),
+            how: None,
         });
         let comments = self.chosen_comments(id, &p.comments)?;
-        let now = Said { text: p.text, images: p.images, attached: p.attached, comments };
+        let now =
+            Said { text: p.text, images: p.images, attached: p.attached, comments, how: None };
         let left = last.map(|turn| self.left_unsaid(turn)).unwrap_or_default();
         let all = before.into_iter().chain(left).chain([now]);
         let all = Said::join(all);
@@ -296,12 +298,10 @@ impl Engine {
                     if !self.has_unread(t)? {
                         return Ok(());
                     }
-                    let same = Prompt {
-                        model: t.model.clone(),
-                        effort: t.effort.clone(),
-                        permissions: t.permissions.clone(),
-                        ..Default::default()
-                    };
+                    let left = self.left_unsaid(&self.last_turn(&t.id)?);
+                    let How { model, effort, permissions } =
+                        Said::join(left).how.unwrap_or_else(|| How::of(t));
+                    let same = Prompt { model, effort, permissions, ..Default::default() };
                     self.send(&t.id, same)
                 });
             }

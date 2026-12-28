@@ -1,0 +1,37 @@
+/* As wide as the margin of the box above: its name falls right under the edge of that box. */
+.signed {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  height: 28px;
+}
+.by {
+  padding-top: 3px;
+}
+.author {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--text-m);
+  line-height: 22px;
+}
+.author b {
+  font-weight: 600;
+}
+.subject {
+  color: var(--text);
+}
+/* Whoever goes up to read still sees what it is doing. What passes under it fades. */
+.live {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: 6px;
+  background: var(--sheet);
+  box-shadow: 0 -10px 10px var(--sheet);
+}

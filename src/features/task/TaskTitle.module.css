@@ -1,7 +1,7 @@
 .title {
   display: flex;
-  font-size: var(--text-xl);
-  line-height: 20px;
+  min-width: 0;
+  font-size: var(--text-l);
 }
 .title[hidden] {
   display: none;
@@ -9,12 +9,12 @@
 .title button {
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  margin-left: -6px;
-  padding: 2px 6px;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   font-weight: 600;
   text-align: left;
@@ -30,4 +30,10 @@
 .title button:hover svg,
 .title button:focus-visible svg {
   opacity: 1;
+}
+/* In the place of the title, and with room to write a longer one. */
+.naming {
+  flex: 0 1 480px;
+  min-width: 0;
+  font-weight: 600;
 }

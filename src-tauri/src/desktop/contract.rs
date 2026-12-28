@@ -50,6 +50,7 @@ fn types() -> String {
         engine::News,
         ai::Aside,
         ai::Comment,
+        ai::Lines,
         ai::Message,
         git::FileState,
         git::FileChange,

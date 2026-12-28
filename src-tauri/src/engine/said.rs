@@ -1,8 +1,8 @@
 //! What the person writes while an agent works: it reads it between two steps, or when it ends.
 
-use super::{Engine, ImageAttachment, Prompt, attached};
+use super::{Engine, ImageAttachment, Prompt, attached, turns::valid_mode};
 use crate::{
-    ai::{Attached, Comment, Run, said},
+    ai::{Attached, Comment, Run, permissions::AUTO, said},
     common::{Reason, Res, write_whole},
     db::{Status, Task, Turn},
 };
@@ -19,6 +19,24 @@ pub struct Said {
     /// The window asks for them apart, with their place.
     #[serde(skip)]
     pub comments: Vec<Comment>,
+    /// Chosen for this message, while its agent worked in another way.
+    #[serde(skip)]
+    pub how: Option<How>,
+}
+
+/// With which model, how hard it tries, and what it does without asking.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct How {
+    pub model: String,
+    pub effort: String,
+    pub permissions: String,
+}
+
+impl How {
+    pub(super) fn of(t: &Task) -> Self {
+        let [model, effort, permissions] = [&t.model, &t.effort, &t.permissions].map(Clone::clone);
+        Self { model, effort, permissions }
+    }
 }
 
 /// As it waits. Its images are apart: whoever looks whether there is something reads this often.
@@ -30,6 +48,9 @@ pub(super) struct Waiting {
     /// Those that wait since before there were any have none.
     #[serde(default)]
     pub(super) comments: Vec<Comment>,
+    /// Nothing: as its task is.
+    #[serde(default)]
+    how: Option<How>,
 }
 
 /// Where what goes with a message waits.
@@ -38,8 +59,15 @@ fn beside(run: &Run, id: &str) -> PathBuf {
 }
 
 fn read(run: &Run, id: &str, waiting: Value) -> Option<Said> {
-    let Waiting { text, images, attached, comments } = serde_json::from_value(waiting).ok()?;
-    Some(Said { text, images: attached::read_images(&beside(run, id), images), attached, comments })
+    let one: Waiting = serde_json::from_value(waiting).ok()?;
+    let images = attached::read_images(&beside(run, id), one.images);
+    let Waiting { text, attached, comments, how, .. } = one;
+    Some(Said { text, images, attached, comments, how })
+}
+
+pub(super) fn images_waiting(run: &Run, id: &str) -> Vec<ImageAttachment> {
+    let found = said::waiting(run).into_iter().find(|(known, _)| known == id);
+    found.and_then(|(id, one)| read(run, &id, one)).map(|said| said.images).unwrap_or_default()
 }
 
 impl Said {
@@ -54,6 +82,8 @@ impl Said {
             let is_new = |c: &Comment| one.comments.iter().all(|known| known.id != c.id);
             let new: Vec<_> = said.comments.into_iter().filter(is_new).collect();
             one.comments.extend(new);
+            // The last thing that was chosen.
+            one.how = said.how.or(one.how);
         }
         one
     }
@@ -68,7 +98,14 @@ impl Engine {
     /// False: no agent is at work in it, and it goes as a message of its own.
     pub(super) fn say_midway(&self, id: &str, p: &Prompt) -> Res<bool> {
         let _step = self.lock_step();
-        let status = self.db().task(id)?.status;
+        let t = self.db().task(id)?;
+        let status = t.status;
+        let how = How {
+            model: p.model.clone(),
+            effort: p.effort.clone(),
+            permissions: valid_mode(&p.permissions)?.into(),
+        };
+        let now = How::of(&t);
         // What it asked for since then, the person has not read: this is never its answer.
         let waits = matches!(status, Status::Question | Status::Limit | Status::Stopped);
         if !status.is_open() && !waits {
@@ -80,17 +117,32 @@ impl Engine {
             return Err(Reason::PromptEmpty.into());
         }
         let run = self.run(&self.last_turn(id)?.id);
+        // Also to go back to how its task is, after choosing another way for one that still waits.
+        let has_chosen = said::waiting(&run).iter().any(|(_, one)| !one["how"].is_null());
+        let how = (has_chosen || how != now).then_some(how);
         let said = said::next_id(&run);
         fs::create_dir_all(run.said()).map_err(|e| Reason::PromptNotSaved.with(e))?;
         // The files as they are now, not as they will be when it ends.
         attached::keep_images(&beside(&run, &said), &p.images)?;
         let attached = attached::keep_files(&beside(&run, &said).join("files"), &p.attached)?;
-        let one = Waiting { text: text.into(), images: p.images.len() as u32, attached, comments };
+        let images = p.images.len() as u32;
+        let one = Waiting { text: text.into(), images, attached, comments, how };
         write_whole(&said::path(&run, &said), json!(one).to_string().as_bytes())?;
         // Now that they wait there: the same as when they are taken back.
         self.db().forget_comments(id, &p.comments)?;
         self.conversation_changed(id);
         Ok(true)
+    }
+
+    /// The person has just let it go on alone: that is newer than the mode of what waits.
+    pub(super) fn leave_waiting_alone(&self, run: &Run) -> Res<()> {
+        for (id, mut one) in said::waiting(run) {
+            if !one["how"].is_null() {
+                one["how"]["permissions"] = AUTO.into();
+                write_whole(&said::path(run, &id), one.to_string().as_bytes())?;
+            }
+        }
+        Ok(())
     }
 
     /// For the person to write it again. Nothing: its agent was faster.
@@ -146,6 +198,9 @@ impl Engine {
             let db = self.db();
             db.together(|| {
                 db.create_turn(&t.id, &next)?;
+                if let Some(How { model, effort, permissions }) = &all.how {
+                    db.set_options(&t.id, model, effort, permissions)?;
+                }
                 db.set_start(&t.id, 0)?;
                 db.set_status(&t.id, Status::Queued, None).map(drop)
             })?;

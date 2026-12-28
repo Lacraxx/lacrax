@@ -91,8 +91,6 @@ test('a working agent is written to, and what it has not read can be taken back'
   await person.click(sidebar().getByRole('button', { name: /^shop/ }));
   expect(list().getByText('Edits cart.ts')).toBeTruthy();
   await person.click(list().getByRole('button'));
-  // What is chosen for a message is not for the one it is on
-  expect(inMain().queryByRole('button', { name: /^Model/ })).toBeNull();
   rust.answer('conversation', [message({ kind: 'said', text: 'And the tests', waiting: 'id-1' })]);
   await person.type(box(), 'And the tests{Enter}');
   expect(rust.asked('send_message')).toMatchObject([{ prompt: { text: 'And the tests' } }]);
@@ -112,6 +110,26 @@ test('a working agent is written to, and what it has not read can be taken back'
   rust.answer('take_back', null);
   await person.click(inMain().getByRole('button', { name: 'Remove' }));
   expect(box().value).toBe('And the tests\n\nAlso');
+});
+
+test('what is chosen while it works is for the next message, and says so', async () => {
+  const at = (status: 'running' | 'review') => state([task(status, { id: 'later' })]);
+  const { rust, person } = await open({ load_state: at('running') });
+  // In both of its menus, and only while it works
+  expect(inMain().getAllByText('From the next message on')).toHaveLength(2);
+  await person.click(inMain().getByRole('button', { name: /^Permissions: Ask/ }));
+  await person.click(inMain().getByRole('menuitemradio', { name: /^Plan only/ }));
+  await person.type(box(), 'And the tests{Enter}');
+  expect(rust.asked('send_message')).toMatchObject([
+    { atWork: true, prompt: { text: 'And the tests', permissions: 'plan' } },
+  ]);
+  // It is still what was chosen once that one is on its way
+  await waitFor(() => expect(box().value).toBe(''));
+  expect(inMain().getByRole('button', { name: 'Permissions: Plan only' })).toBeTruthy();
+  rust.answer('load_state', at('review'));
+  await rust.tell('tasks');
+  await screen.findByRole('region', { name: 'Pending decision' });
+  expect(inMain().queryByText('From the next message on')).toBeNull();
 });
 
 test('what is written while it works is there to send when it finishes', async () => {

@@ -115,12 +115,20 @@ fn settings(program: &Path, l: &Launch) -> Value {
     let [program, run] = [program, l.run.folder()].map(|p| p.to_string_lossy().replace('\\', "/"));
     let hook = format!("\"{program}\" permission \"{run}\" {}", l.seconds);
     let told = format!("\"{program}\" told \"{run}\"");
+    let took = format!("\"{program}\" took \"{run}\"");
+    // Only what it runs: opening a program after each file that it reads would slow it down.
+    let took = json!([{"matcher": "Bash|PowerShell", "hooks": [
+        {"type": "command", "command": took, "timeout": 10}
+    ]}]);
     json!({
         "hooks": {
             "PermissionRequest": [{"matcher": "*", "hooks": [
                 // Leaves room for Lacrax to deny before Claude cuts the hook off.
                 {"type": "command", "command": hook, "timeout": l.seconds + 60}
             ]}],
+            "PostToolUse": took,
+            // A command that ends with an error is told apart.
+            "PostToolUseFailure": took,
             "PostToolBatch": [{"hooks": [{"type": "command", "command": told, "timeout": 10}]}],
         },
         "permissions": {"allow": rules("Read", l.reads), "ask": asks(l)},

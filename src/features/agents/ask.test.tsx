@@ -74,7 +74,6 @@ test('who asks is said by its name, also when it was deleted', async () => {
   const { person } = await open({ tasks, agents: [agent({ is_gone: true })] });
   await goTo(person, /^A task in permission/);
   expect(screen.getByText('Mara wants to run a command')).toBeTruthy();
-  expect(screen.getByText('Mara, your agent, with Opus 5.6 High, in shop')).toBeTruthy();
   expect(side().queryByRole('button', { name: /^Mara/ })).toBeNull();
 });
 

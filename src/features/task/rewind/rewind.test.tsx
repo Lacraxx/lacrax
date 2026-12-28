@@ -219,7 +219,6 @@ test('nothing is recovered while it works, nor from what was thrown away', async
 test('before the first message there is a task that has not started', async () => {
   const { rust, person } = await open([aside()], { status: 'idle' });
   expect(opened()).toBe('A task in idle');
-  expect(inMain().getByText('Not started')).toBeTruthy();
   expect(box().placeholder).toBe('Write what you need');
   expect(screen.queryByRole('region', { name: 'Pending decision' })).toBeNull();
   // What it was asked for at the beginning is still what is saved to repeat it

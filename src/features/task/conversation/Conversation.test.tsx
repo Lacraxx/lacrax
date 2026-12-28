@@ -113,7 +113,7 @@ test('what the agent read halfway is one more step, and what it has not read is 
     said('In blue'),
     did('edit', 'b.ts'),
     said('In green', { waiting: '1' }),
-    said('As in here', { waiting: '2', attached: [file] }),
+    said('As in here', { waiting: '2', attached: [file], goes_next: true }),
   ]);
   const steps = within(screen.getByRole('tabpanel').querySelector('details')!);
   expect(steps.getByText('It read your message')).toBeTruthy();
@@ -244,13 +244,81 @@ test('from above, a button goes back to the end', async () => {
   expect(document.activeElement).toBe(scroll);
 });
 
-test('the header says how the task is, who does it and where', async () => {
-  await open('running', FIXED, { change: { ai: 'codex', actual_model: 'gpt-6-luna' } });
+test('the header says where it is, what it is called and what it changed', async () => {
+  const list_changes = [
+    fileChange('a.ts', { added: 80, removed: 2 }),
+    fileChange('b.ts', { added: 9 }),
+  ];
+  const { person } = await open('running', FIXED, { list_changes });
   const header = within(screen.getByRole('main').querySelector('header')!);
-  expect(header.getByText('In progress')).toBeTruthy();
-  expect(header.getByText('Codex, without an agent, with GPT-6-Luna, in shop')).toBeTruthy();
-  expect(thread().getByRole('heading', { name: 'Codex' })).toBeTruthy();
-  expect(header.getByRole('button', { name: 'Open in VS Code' })).toBeTruthy();
+  expect(header.getByRole('heading', { name: /^A task in running/ })).toBeTruthy();
+  // How it goes, who does it and with what are where its agent is, and in the box
+  expect(header.queryByText(/In progress|Claude|Opus/)).toBeNull();
+  const box = within(screen.getByRole('region', { name: 'Write to the agent' }));
+  expect(box.getByRole('button', { name: /^Model: Opus/ })).toBeTruthy();
+  await person.click(await header.findByRole('button', { name: 'Changes 2 +89 −2' }));
+  expect(screen.getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
+  await person.click(header.getByRole('button', { name: 'Project: shop' }));
+  expect(await screen.findByRole('main', { name: 'shop' })).toBeTruthy();
+});
+
+test('what it is on now is by its icon, and goes to the box once it is done', async () => {
+  const test = did('run', 'npm test export', { live: true });
+  const { rust } = await open('running', [you('Do it'), did('edit', 'a.ts'), test]);
+  const steps = () => screen.getByRole('tabpanel').querySelector('details')!.textContent;
+  expect(thread().getAllByText('npm test export')).toHaveLength(1);
+  expect(steps()).not.toContain('npm test');
+  rust.answer('conversation', [
+    you('Do it'),
+    did('edit', 'a.ts', { lines: { added: 46, removed: 0 } }),
+    did('run', 'npm test export', { took: 112_400, result: '6 passed' }),
+    did('run', 'ls', { took: 300 }),
+  ]);
+  await rust.tell('conversation', 'one');
+  expect(await thread().findByText('Thinking…')).toBeTruthy();
+  expect(steps()).toContain('npm test export6 passed1 min 52 s');
+  // What added nothing, or took nothing, is not said
+  expect(steps()).toContain('a.ts+46');
+  expect(steps()).not.toContain('−');
+  expect(steps()).not.toContain('0 s');
+});
+
+test('what is not here of a long output is said', async () => {
+  const { person } = await open('running', [
+    you('Test it'),
+    did('run', 'npm test', { result: '6 passed', left_out: 214 }),
+    did('run', 'npm run build', { result: 'first', is_cut: true }),
+  ]);
+  const output = async (name: string) => {
+    const summary = thread().getByText(name, { selector: 'summary summary *, details details *' });
+    await person.click(summary.closest('summary')!);
+    return summary.closest('details')!.textContent;
+  };
+  expect(await output('npm test')).toContain('There were 214 more lines before');
+  expect(await output('npm run build')).toContain('It was too long, and only its start is here.');
+});
+
+test('the images of the person are seen, also those that nobody has read yet', async () => {
+  const kept_in = 'a-turn';
+  const { rust } = await open(
+    'running',
+    [
+      { ...you('As here', 2), kept_in },
+      message({ kind: 'said', text: 'And here', images: 1, kept_in, waiting: '1' }),
+    ],
+    {
+      pictures: ({ waiting }: { waiting: string | null }) =>
+        waiting ? [] : ['AA', 'BB'].map((data) => ({ mime: 'image/png', data })),
+    },
+  );
+  const seen = await thread().findAllByRole<HTMLImageElement>('img');
+  expect(seen.map((img) => img.src)).toEqual(['AA', 'BB'].map((x) => `data:image/png;base64,${x}`));
+  // They are gone: at least it is said that there was one
+  expect(await thread().findByText('1 image attached')).toBeTruthy();
+  expect(rust.asked('pictures')).toEqual([
+    { turn: 'a-turn', waiting: null },
+    { turn: 'a-turn', waiting: '1' },
+  ]);
 });
 
 test('a conversation is told apart without seeing it', async () => {

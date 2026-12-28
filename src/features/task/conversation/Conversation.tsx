@@ -76,7 +76,10 @@ export function Conversation({
         <Skeleton name={t`Loading the conversation…`} className={styles.coming}>
           <Bone width="42%" height={42} />
           <div>
-            <Bone width={24} height={24} round />
+            <Bone width="100%" height={38} />
+          </div>
+          <div>
+            <Bone width={24} height={24} />
             <Lines of={4} />
           </div>
         </Skeleton>

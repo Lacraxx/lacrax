@@ -109,25 +109,33 @@ const change = (path, added, own = {}) => ({
   ...own,
 });
 
-const message = (kind, text, verb = null, live = false) => ({
+const message = (kind, text, verb = null, more = {}) => ({
   kind,
   text,
   verb,
   result: '',
+  left_out: 0,
+  is_cut: false,
+  took: null,
+  lines: null,
   images: 0,
+  kept_in: null,
   attached: [],
   comments: [],
   denied: null,
   allowed: false,
   waiting: null,
+  goes_next: false,
   error: false,
-  live,
+  live: false,
   unfinished: false,
   // Only one of the person begins a turn, that they can go back to before.
   asked_at: kind === 'user' ? now - 1500000 : 0,
   turn: kind === 'user' ? 'a-turn' : null,
   aside: null,
+  ...more,
 });
+const lines = (added, removed = 0) => ({ lines: { added, removed } });
 
 const models = (...all) =>
   all.map(([id, name]) => ({
@@ -346,14 +354,15 @@ export const sampleAnswers = {
   conversation: [
     message('user', 'I need to save whether an order is pending, shipped or delivered.'),
     message('action', 'db/schema.sql', 'read'),
-    message('action', 'db/migrations/014_shipping_status.sql', 'write'),
-    message('action', 'src/orders/model.ts', 'edit'),
-    message('action', 'npm test', 'run'),
-    message('action', 'npm run migrate -- --env local', 'run', true),
+    message('action', 'db/migrations/014_shipping_status.sql', 'write', lines(6)),
+    message('action', 'src/orders/model.ts', 'edit', lines(3, 1)),
+    message('action', 'npm test', 'run', { result: 'Tests  24 passed (24)', took: 8200 }),
+    message('action', 'npm run migrate -- --env local', 'run', { live: true }),
   ],
+  pictures: [],
   list_changes: [
     change('db/migrations/014_shipping_status.sql', 6, { state: 'new' }),
-    change('src/orders/model.ts', 3),
+    change('src/orders/model.ts', 3, { removed: 1 }),
   ],
   check_rewind: {
     gone: ['db/migrations/014_shipping_status.sql'],

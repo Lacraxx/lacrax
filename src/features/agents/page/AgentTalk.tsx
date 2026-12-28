@@ -5,7 +5,7 @@ import { PIECE_ICONS } from '@lacrax/components/page/pieceIcons';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
 import { Working } from '@lacrax/components/talk/Working';
-import { Face } from '@lacrax/components/who/Face';
+import { Puzzle } from '@lacrax/components/who/Puzzle';
 import type { Talk } from '@lacrax/lib/api';
 import { aiNames } from '@lacrax/utils/ais';
 import { madeWords, stageWords } from '@lacrax/utils/pieces';
@@ -14,12 +14,12 @@ import styles from './AgentTalk.module.css';
 // What the person has asked of it since the first day, and what whoever builds it did and said.
 export function AgentTalk({ talk, isDraft }: { talk: Talk[]; isDraft: boolean }) {
   const t = useT();
-  return talk.map(({ asked, images, attached, answer, by, made, stage, asked_at }, i) => (
+  return talk.map(({ asked, images, kept_in, attached, answer, by, made, stage, asked_at }, i) => (
     <Fragment key={i}>
-      <Asked text={asked} images={images} attached={attached} />
+      <Asked text={asked} images={images} kept_in={kept_in} attached={attached} />
       {(answer || stage || made.length > 0) && (
         <div className={styles.said}>
-          <Face ai={by} size={24} thinks={!!stage} />
+          <Puzzle does={stage ? 'work' : 'rest'} />
           <div>
             <h2 className={styles.author}>{aiNames[by]}</h2>
             {stage && <Working since={asked_at}>{stageWords(t, stage, isDraft)}</Working>}

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { Message, Verb } from '@lacrax/lib/api';
 import { applyLanguage } from '@lacrax/lib/i18n';
 import { message } from '@lacrax/test/backend';
-import { blocksOf, hasColumns, lastLine, marksOf, summaryOf, turnsOf } from './turns';
+import { blocksOf, hasColumns, lastLine, marksOf, partsOf, summaryOf, turnsOf } from './turns';
 
 const { t } = verbaly;
 const you = (text: string) => message({ kind: 'user', text });
@@ -41,6 +41,33 @@ test('while it works, or if it stopped, the last thing it said is not its answer
     expect(answers(status)).toEqual(['One', undefined]);
   for (const status of ['review', 'question', 'done', 'cancelled'] as const)
     expect(answers(status)).toEqual(['One', 'Half wa']);
+});
+
+test('what it is on now is told once, and what may be its answer is in its place', () => {
+  const parts = (status: Parameters<typeof turnsOf>[1], ...work: Message[]) => {
+    const [turn] = turnsOf([you('Fix it'), ...work], status);
+    const { done, now, words, isBoxed } = partsOf(turn!, status === 'running');
+    return [done.map((x) => x.text), now?.text, words.map((x) => x.text), isBoxed];
+  };
+  const live = { live: true };
+  const look = [says('Let me look'), did('read', 'a.ts')];
+  expect(parts('running')).toEqual([[], undefined, [], false]);
+  expect(parts('running', ...look)).toEqual([['Let me look', 'a.ts'], undefined, [], true]);
+  expect(parts('running', ...look, did('run', 'npm test', live))).toEqual([
+    ['Let me look', 'a.ts'],
+    'npm test',
+    [],
+    true,
+  ]);
+  // Several at once: the last one, and the rest where they will stay
+  const [one, two] = [did('read', 'b.ts', live), did('read', 'c.ts', live)];
+  expect(parts('running', one, two)).toEqual([['b.ts'], 'c.ts', [], true]);
+  // Nothing moves when it ends: its words were already where its answer goes
+  const said = ['Let me look', 'a.ts'];
+  expect(parts('running', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
+  expect(parts('review', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
+  // It was stopped before doing anything: all it said is there
+  expect(parts('stopped', says('Half wa'))).toEqual([[], undefined, ['Half wa'], false]);
 });
 
 test('only what it looks at goes together: a change, a command or a failure stands alone', () => {
@@ -120,12 +147,14 @@ test('a command that failed and then passed is no longer news', () => {
   ]);
 });
 
-test('the last line of a command is told only if the whole output is here', () => {
-  const line = (result: string) => lastLine(did('run', 'npm test', { result }));
+test('the last line of a command is told only if its end is here', () => {
+  const line = (result: string, change: Partial<Message> = {}) =>
+    lastLine(did('run', 'npm test', { result, ...change }));
   expect(line('Files  3\n   Tests   87 passed (87)\n\n')).toBe('Tests 87 passed (87)');
   expect(line('')).toBe('');
-  // Rust keeps the first 4000 characters: the last line of those is one from the middle
-  expect(line(`${'x\n'.repeat(2000)}…`)).toBe('');
+  expect(line('x\n6 passed', { left_out: 214 })).toBe('6 passed');
+  // Of what is only the start, the last line is one from the middle
+  expect(line('first\nsecond', { is_cut: true })).toBe('');
 });
 
 test('a table that was pasted is told from a text', () => {

@@ -10,6 +10,10 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "told") {
         return lacrax_lib::claude::told::hook(args.get(2));
     }
+    // And after each command, `lacrax took <folder>`: how long it was.
+    if args.get(1).is_some_and(|a| a == "took") {
+        return lacrax_lib::claude::took::hook(args.get(2));
+    }
     // And Lacrax, `lacrax codex <folder>` for each turn of Codex: it stays when the window closes.
     if args.get(1).is_some_and(|a| a == "codex") {
         return lacrax_lib::codex::run(args.get(2));

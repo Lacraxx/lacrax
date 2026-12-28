@@ -59,7 +59,9 @@ export async function connect(port, attempts = 1, isMenu = false) {
 // A headless Edge with a throwaway profile, removed on close
 export async function openEdge(port) {
   const profile = mkdtempSync(join(tmpdir(), 'lacrax-edge-'));
-  const flags = ['--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`];
+  // Edge puts the extensions of the person in every new profile, and what they open covers the page
+  const clean = ['--no-first-run', '--disable-extensions'];
+  const flags = ['--headless=new', '--disable-gpu', ...clean, `--remote-debugging-port=${port}`];
   const edge = spawn(EDGE, [...flags, `--user-data-dir=${profile}`, 'about:blank'], {
     stdio: 'ignore',
   });

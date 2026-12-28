@@ -57,6 +57,58 @@ fn what_the_person_writes_while_it_works_is_read_between_two_steps() {
 }
 
 #[test]
+fn another_model_is_for_the_message_it_was_chosen_for() {
+    let m = bench();
+    let t = m.wait_for(&m.create("waits").id, Status::Running);
+    let other = |text: &str| Prompt { model: "opus".into(), effort: "high".into(), ..says(text) };
+    let options = |t: &Task| [&t.model, &t.effort, &t.permissions].map(Clone::clone);
+    let before = options(&t);
+    m.engine.send_at_work(&t.id, says("In blue")).unwrap();
+    m.engine.send_at_work(&t.id, other("Think it over")).unwrap();
+    // The one at work cannot change: the window says that this one is for later.
+    let all = m.engine.conversation(&t.id).unwrap();
+    let later: Vec<_> = all.iter().filter(|x| x.waiting.is_some()).map(|x| x.goes_next).collect();
+    assert_eq!(later, [false, true]);
+    assert_eq!(options(&m.engine.db().task(&t.id).unwrap()), before);
+    let_go(&t);
+    let t = m.wait_for(&t.id, Status::Review);
+    assert_eq!(options(&t), ["opus", "high", "default"]);
+    assert_eq!(m.engine.db().turns(&t.id).unwrap().len(), 2);
+    // One that makes no sense is refused at once, and not when nobody looks.
+    let t = m.wait_for(&m.create("waits").id, Status::Running);
+    let wrong = Prompt { permissions: "anything".into(), ..says("In blue") };
+    assert_eq!(m.engine.send_at_work(&t.id, wrong).unwrap_err().reason, Reason::PermissionMode);
+    let_go(&t);
+}
+
+/// Written while it works, to go on in that mode.
+fn in_mode(mode: &str) -> Prompt {
+    Prompt { permissions: mode.into(), ..says("And the docs") }
+}
+
+#[test]
+fn the_last_mode_that_was_chosen_is_the_one_that_counts() {
+    let m = bench();
+    let t = m.wait_for(&m.create("waits").id, Status::Running);
+    for mode in ["bypassPermissions", "default"] {
+        m.engine.send_at_work(&t.id, in_mode(mode)).unwrap();
+    }
+    let_go(&t);
+    let t = m.wait_for(&t.id, Status::Review);
+    assert_eq!((t.permissions.as_str(), m.engine.db().turns(&t.id).unwrap().len()), ("default", 2));
+    // What the person says to a permission came later than what waits.
+    for mode in ["bypassPermissions", "plan"] {
+        let t = m.wait_for(&m.create("later npm test").id, Status::Running);
+        m.engine.send_at_work(&t.id, Prompt { model: "opus".into(), ..in_mode(mode) }).unwrap();
+        let_go(&t);
+        let asks = m.wait_for(&t.id, Status::Permission);
+        m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
+        let t = m.wait_for(&t.id, Status::Review);
+        assert_eq!((t.permissions.as_str(), t.model.as_str()), ("auto", "opus"), "{mode}");
+    }
+}
+
+#[test]
 fn what_it_did_not_get_to_read_goes_next_by_itself() {
     use MessageKind::{Text, User};
     let m = bench();

@@ -4,16 +4,24 @@ import { useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
-import { TaskFace } from '@lacrax/components/who/TaskFace';
 import { Button } from '@lacrax/components/ui/Button';
-import { Working } from '@lacrax/components/talk/Working';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { GoBack } from '@lacrax/features/task/rewind/GoBack';
-import { blocksOf, isChange, marksOf, type Step, summaryOf, type Turn } from '@lacrax/utils/turns';
+import { waitsForLimit } from '@lacrax/utils/tasks';
+import {
+  blocksOf,
+  isChange,
+  marksOf,
+  partsOf,
+  type Step,
+  summaryOf,
+  type Turn,
+} from '@lacrax/utils/turns';
 import { ConversationAction, LookedAt, Summary } from './ConversationAction';
+import { Signed } from './Signed';
 import styles from './ConversationTurn.module.css';
 
 interface Around {
@@ -29,68 +37,68 @@ interface Around {
 export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: Task } & Around) {
   const app = useApp();
   const t = useT();
-  const { asked, work, answer, isLast } = turn;
-  // What it read of the person halfway is one more step of its work.
-  const hasActions = work.some((step) => step.kind !== 'text');
-  const isAgent = !!app.agent(task.agent);
-  const isWorking = isLast && around.status === 'running';
+  const { asked, answer, isLast } = turn;
+  const { status, changes, openChanges, goBack } = around;
+  const isStarting = status === 'queued' && !waitsForLimit(task);
+  const isWorking = isLast && (status === 'running' || isStarting);
+  const { done, now, words, isBoxed } = partsOf(turn, isWorking);
   return (
     <>
       {asked && (
         <Asked
           {...asked}
           openFile={(path) =>
-            around.changes.some((x) => x.path === path) ? () => around.openChanges(path) : undefined
+            changes.some((x) => x.path === path) ? () => openChanges(path) : undefined
           }
           near={
             (asked.asked_at > 0 || asked.turn) && (
               <>
                 {asked.asked_at > 0 && <time>{formatMoment(asked.asked_at)}</time>}
-                {asked.turn && around.goBack && <GoBack onPress={() => around.goBack!(asked)} />}
+                {asked.turn && goBack && <GoBack onPress={() => goBack(asked)} />}
               </>
             )
           }
         />
       )}
-      {(work.length > 0 || answer || isWorking) && (
-        <div className={styles.agent}>
-          <TaskFace task={task} size={24} thinks={isWorking} />
-          <div>
-            <h2 className={styles.author}>
-              {whoDoes(app, task)}
-              {isAgent && <span className="muted"> {t`agent`}</span>}
-            </h2>
-            {hasActions ? (
-              <Work turn={turn} {...around} />
-            ) : (
-              work.map((step) => <AgentText key={step.at}>{step.text}</AgentText>)
-            )}
-            {isWorking && (
-              <Working since={task.since}>{work.at(-1)?.live ? t`Working…` : t`Thinking…`}</Working>
-            )}
-            {answer && (
-              <>
-                <AgentText>{answer.text}</AgentText>
-                <div className={styles.foot}>
-                  <Button
-                    variant="faint"
-                    onClick={() =>
-                      void app.run(() => navigator.clipboard.writeText(answer.text), t`Copied.`)
-                    }
-                  >
-                    <Copy size={14} aria-hidden />
-                    {t`Copy`}
-                  </Button>
-                  {around.changes.length > 0 && work.some(isChange) && (
-                    <Button variant="faint" onClick={() => around.openChanges()}>
-                      <FileDiff size={14} aria-hidden />
-                      {t`See the changes`}
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+      {(done.length > 0 || words.length > 0 || isWorking) && (
+        <h2 className="visually-hidden">{whoDoes(app, task)}</h2>
+      )}
+      {done.length > 0 && (
+        <div className={styles.done}>
+          {isBoxed ? (
+            <Work steps={done} startsOpen={isLast && !answer} {...around} />
+          ) : (
+            done.map((step) => <AgentText key={step.at}>{step.text}</AgentText>)
+          )}
+        </div>
+      )}
+      {(isWorking || words.length > 0) && (
+        <Signed task={task} isWorking={isWorking} isWriting={words.length > 0} now={now} />
+      )}
+      {words.length > 0 && (
+        <div className={styles.says}>
+          {words.map((step) => (
+            <AgentText key={step.at}>{step.text}</AgentText>
+          ))}
+          {answer && (
+            <div className={classes(styles.foot, 'appears')}>
+              <Button
+                variant="faint"
+                onClick={() =>
+                  void app.run(() => navigator.clipboard.writeText(answer.text), t`Copied.`)
+                }
+              >
+                <Copy size={14} aria-hidden />
+                {t`Copy`}
+              </Button>
+              {changes.length > 0 && done.some(isChange) && (
+                <Button variant="faint" onClick={() => openChanges()}>
+                  <FileDiff size={14} aria-hidden />
+                  {t`See the changes`}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </>
@@ -98,14 +106,15 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
 }
 
 function Work({
-  turn: { work, answer, isLast },
+  steps: work,
+  startsOpen,
   status,
   changes,
   openChanges,
-}: { turn: Turn } & Around) {
+}: { steps: Step[]; startsOpen: boolean } & Around) {
   const t = useT();
   // Open while it works. When it ends it stays so: nothing folds under who is reading.
-  const [isOpen, setOpen] = useState(isLast && !answer);
+  const [isOpen, setOpen] = useState(startsOpen);
   const row = (step: Step) => {
     if (step.kind === 'text')
       return (
@@ -131,7 +140,7 @@ function Work({
       <ConversationAction
         key={step.at}
         step={step}
-        asks={step.live && isLast && status === 'permission'}
+        asks={step.live && status === 'permission'}
         isToldNext={isToldNext}
         onOpenFile={hasDiff ? () => openChanges(step.text) : undefined}
       />

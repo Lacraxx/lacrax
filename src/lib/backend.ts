@@ -312,14 +312,27 @@ export type Comment = {
   words: string;
 };
 
+export type Lines = { added: number; removed: number };
+
 export type Message = {
   kind: MessageKind;
   text: string;
   // Only for an action.
   verb: Verb | null;
+  // How it ended. Of a long one, only its end.
   result: string;
+  // How many lines of it came before those.
+  left_out: number;
+  // Its AI did not bring its end: what there is of it is the start.
+  is_cut: boolean;
+  // How long a command took, in milliseconds, if its AI says it.
+  took: number | null;
+  // Of a file that it changed, if its AI says it.
+  lines: Lines | null;
   // How many images the person attached.
   images: number;
+  // The turn that keeps those images.
+  kept_in: string | null;
   // The files and the folders that went with them.
   attached: Array<Attached>;
   // What the person said of some lines of the changes.
@@ -330,6 +343,8 @@ export type Message = {
   allowed: boolean;
   // Its agent has not read it yet: with this, the person can take it back.
   waiting: string | null;
+  // It reads that one when its turn ends, and not between two steps.
+  goes_next: boolean;
   error: boolean;
   live: boolean;
   // Its turn ended before it did.
@@ -630,6 +645,8 @@ export type Talk = {
   asked: string;
   // How many images went with it, and the files and folders.
   images: number;
+  // The turn that keeps those images.
+  kept_in: string | null;
   attached: Array<Attached>;
   answer: string;
   by: Ai;

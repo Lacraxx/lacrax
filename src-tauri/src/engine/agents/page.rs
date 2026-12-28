@@ -37,6 +37,8 @@ pub struct Talk {
     pub asked: String,
     /// How many images went with it, and the files and folders.
     pub images: u32,
+    /// The turn that keeps those images.
+    pub kept_in: Option<String>,
     pub attached: Vec<Attached>,
     pub answer: String,
     pub by: Ai,
@@ -89,6 +91,7 @@ impl From<AgentTurn> for Talk {
         Self {
             asked: turn.instruction,
             images: turn.images,
+            kept_in: (turn.images > 0).then_some(turn.id),
             attached: turn.attached,
             answer: turn.answer,
             by: turn.ai,

@@ -49,16 +49,13 @@ export function TaskView({ task }: { task: Task }) {
 
   return (
     <main className={classes(styles.task, 'arrives')}>
-      <TaskHeader task={task} />
+      <TaskHeader task={task} changes={changes.last ?? []} openChanges={() => openChanges()} />
       {!inChat && (
         <Tabs
           id="task"
           name={t`Parts of the task`}
           className={styles.tabs}
-          tabs={TABS.map((id) => {
-            const many = id === 'changes' && changes.data?.length;
-            return [id, `${tabNames[id]}${many ? ` ${many}` : ''}`];
-          })}
+          tabs={TABS.map((id) => [id, tabNames[id]])}
           chosen={tab}
           onChoose={(next) => show(next)}
         />

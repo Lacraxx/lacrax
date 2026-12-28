@@ -16,9 +16,6 @@
     border-radius: 6px;
     background: var(--selected);
   }
-  .round {
-    border-radius: 50%;
-  }
   @media (prefers-reduced-motion: no-preference) {
     .bone {
       animation: breathe 1.6s ease-in-out infinite;

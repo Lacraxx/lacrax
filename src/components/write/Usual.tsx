@@ -15,6 +15,12 @@ export function OnlyHere({ agent, inChat }: { agent: Agent; inChat?: boolean }) 
   );
 }
 
+// What it is doing now goes on as it began: nobody has to wonder whether it changed.
+export function Later() {
+  const t = useT();
+  return <p className={styles.scope}>{t`From the next message on`}</p>;
+}
+
 // Which one is of the agent: choosing it is how to go back to it.
 export function Usual({ agent }: { agent: Agent }) {
   const t = useT();

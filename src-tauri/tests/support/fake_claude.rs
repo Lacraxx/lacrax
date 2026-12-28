@@ -78,7 +78,10 @@ fn finish(t: &str, error: bool) {
 /// Runs a hook as Claude does: what happened on stdin, and what it says on stdout.
 fn run_hook(settings: &str, name: &str, event: Value) -> Value {
     let a: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
-    let hook = a["hooks"][name][0]["hooks"][0]["command"].as_str().unwrap();
+    // A turn that began before an update does not name the hooks that came with it.
+    let Some(hook) = a["hooks"][name][0]["hooks"][0]["command"].as_str() else {
+        return Value::Null;
+    };
     let p: Vec<&str> = hook.split('"').collect(); // "exe" permission "run" seconds
     let mut h = Command::new(p[1])
         .args([p[2], p[3], p[4]].map(str::trim).into_iter().filter(|a| !a.is_empty()))
@@ -125,6 +128,11 @@ fn run_command(settings: &str, mode: &mut String, id: &str, command: &str) -> bo
             (&json!("setMode"), &json!("session"))
         );
         *mode = change["mode"].as_str().unwrap().into();
+    }
+    if allowed {
+        // As the real one: how long it ran, without what the person took to answer.
+        let ended = json!({"tool_name": "Bash", "tool_use_id": id, "duration_ms": 61500});
+        assert!(run_hook(settings, "PostToolUse", ended).is_null(), "it has nothing to say");
     }
     let r = if allowed { "done" } else { d["message"].as_str().unwrap() };
     say(

@@ -123,6 +123,19 @@ fn signing_in_sends_again_what_was_left_waiting_and_only_that() {
 }
 
 #[test]
+fn what_is_sent_again_goes_as_the_person_chose_for_it() {
+    let m = bench();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    let t = m.wait_for(&m.create("expired one").id, Status::Stopped);
+    let plan =
+        Prompt { text: "only a plan".into(), permissions: "plan".into(), ..Prompt::default() };
+    m.engine.send_at_work(&t.id, plan).unwrap();
+    fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
+    m.engine.refresh_account(Ai::Claude).unwrap();
+    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "plan");
+}
+
+#[test]
 fn a_message_changes_its_turn_whole_or_not_at_all() {
     let m = bench();
     let (t, other) = (m.create("expired one"), m.create("expired two"));
