@@ -69,7 +69,10 @@ impl Db {
             self.change("delete from turns where id = ?1", [before])?;
             self.create_turn(task, t)?;
             // What was put aside after it stays after it.
-            self.change("update rewinds set place = ?2 where place = ?1", [before, &t.id])?;
+            for table in ["rewinds", "compactions"] {
+                let sql = format!("update {table} set place = ?2 where place = ?1");
+                self.change(&sql, [before, &t.id])?;
+            }
             self.change(
                 "update tasks set session_started = 0, session = ?2
                  where id = ?1 and 1 = (select count(*) from turns where task = ?1 and aside = '')",

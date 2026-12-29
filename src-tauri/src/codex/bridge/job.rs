@@ -33,6 +33,16 @@ pub(super) struct Job {
     /// What the person gave with their messages.
     pub(super) reads: Vec<PathBuf>,
     pub(super) only_answers: bool,
+    /// Near this many tokens Codex sums up the conversation by itself. With 0, where it does it.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(super) compact_at: u64,
+    /// This turn only sums it up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) compacts: bool,
+}
+
+fn is_none(n: &u64) -> bool {
+    *n == 0
 }
 
 impl Job {
@@ -50,6 +60,8 @@ impl Job {
             plugin: l.plugin.map(Path::to_owned),
             reads: l.reads.into(),
             only_answers: l.only_answers,
+            compact_at: l.compact_at,
+            compacts: l.compacts,
         }
     }
 
@@ -101,6 +113,8 @@ mod tests {
             plugin: Some(Path::new("crew")),
             reads: &reads,
             only_answers: false,
+            compact_at: 0,
+            compacts: false,
         };
         let left = json!({"codex": "codex.exe", "folder": "copy", "session": "a-session",
             "model": "gpt", "effort": "low", "permissions": "plan", "seconds": 60, "rules": "Rules",
@@ -109,5 +123,8 @@ mod tests {
         // One that begins has no conversation to go back to, whatever name it was given.
         let begins = Launch { is_new: true, ..launch };
         assert_eq!(json!(Job::of(Path::new("codex.exe"), &begins))["session"], "");
+        let sums_up = Launch { compact_at: 200_000, compacts: true, ..begins };
+        let left = json!(Job::of(Path::new("codex.exe"), &sums_up));
+        assert_eq!((&left["compact_at"], &left["compacts"]), (&json!(200_000), &json!(true)));
     }
 }

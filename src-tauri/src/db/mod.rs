@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 mod agents;
 mod checks;
 mod comments;
+mod compactions;
 mod decision;
 mod history;
 mod key;

@@ -119,13 +119,32 @@ impl Codex {
 
     fn end(&self, status: &str, error: Value) {
         self.keep("ended", &self.turn);
-        let usage =
-            json!({"last": {"inputTokens": 5080, "cachedInputTokens": 5000, "outputTokens": 20}});
+        let usage = json!({"last": {"totalTokens": 5100, "inputTokens": 5080, "cachedInputTokens": 5000, "outputTokens": 20},
+                "modelContextWindow": 258_400});
         self.say("thread/tokenUsage/updated", json!({"tokenUsage": usage}));
         self.say(
             "turn/completed",
             json!({"turn": {"id": self.turn, "status": status, "error": error}}),
         );
+    }
+
+    /// A turn of its own, where nobody asks it for anything.
+    fn sum_up(&mut self) {
+        self.say("turn/started", json!({"turn": {"id": self.turn}}));
+        let item =
+            |at: Value| json!({"type": "contextCompaction", "id": "sum", "completedAtMs": at});
+        self.item("item/started", item(Value::Null));
+        while fs::exists("hold").unwrap() && !fs::exists("go").unwrap() {
+            sleep(Duration::from_millis(20));
+        }
+        self.keep("summed", "");
+        // Only how much is left: nothing was read nor written for the person.
+        let usage = json!({"last": {"totalTokens": 1300}, "modelContextWindow": 258_400});
+        self.say("thread/tokenUsage/updated", json!({"tokenUsage": usage}));
+        self.item("item/completed", item(json!(1_798_509_753_138_i64)));
+        self.keep("ended", &self.turn);
+        let turn = json!({"id": self.turn, "status": "completed", "error": null});
+        self.say("turn/completed", json!({"turn": turn}));
     }
 
     fn turn(&mut self, input: &Value) {
@@ -218,6 +237,8 @@ impl Codex {
                     "roots": self.roots, "config": self.config});
                 self.text(&told.to_string());
             }
+            // Where it was told to sum up by itself.
+            "room" => self.text(&self.config["model_auto_compact_token_limit"].to_string()),
             "blind" => {
                 let answer =
                     self.ask("item/fileChange/requestApproval", json!({"itemId": "unknown"}));
@@ -434,6 +455,12 @@ impl Codex {
                     fs::write(super::history(&self.thread), format!("{kept}{last}\n")).unwrap();
                 }
                 json!({"thread": {"id": self.thread}, "model": "gpt-large", "approvalPolicy": self.policy, "approvalsReviewer": reviewer})
+            }
+            "thread/compact/start" => {
+                assert_eq!(p["threadId"], *self.thread);
+                self.turn = format!("turn-{}", std::process::id());
+                println!("{}", json!({"id": m["id"], "result": {}}));
+                return self.sum_up();
             }
             "turn/start" => {
                 self.turn = format!("turn-{}", std::process::id());

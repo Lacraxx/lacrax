@@ -11,6 +11,8 @@ export interface Turn {
   asked?: Step;
   // In its place, and with nothing else: what was put aside there.
   aside?: Aside;
+  // The same: its AI summed up all that came before.
+  compacted?: Step;
   work: Step[];
   // The list that its AI made of that work, if it made one.
   todos: Todo[];
@@ -27,6 +29,7 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
     const step = { ...message, at };
     const empty = { work: [], todos: [], isLast: false };
     if (message.aside) return void turns.push({ ...empty, aside: message.aside });
+    if (message.between_turns) return void turns.push({ ...empty, compacted: step });
     const isAsked = message.kind === 'user';
     if (isAsked || !turns.length)
       turns.push({ ...empty, work: [], asked: isAsked ? step : undefined });
@@ -34,7 +37,7 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
     if (message.kind === 'todos') turn.todos = message.todos;
     else if (!isAsked) turn.work.push(step);
   });
-  const last = turns.findLast((turn) => !turn.aside);
+  const last = turns.findLast((turn) => !turn.aside && !turn.compacted);
   turns.forEach((turn) => {
     turn.isLast = turn === last;
     const isOver = !turn.isLast || !UNANSWERED.includes(status);
@@ -70,7 +73,8 @@ export function commandsSince(messages: Message[], message: Message) {
 }
 
 // Something was done, and not only said: that goes in a box.
-const hasSteps = (work: Step[]) => work.some((step) => step.kind !== 'text');
+const hasSteps = (work: Step[]) =>
+  work.some((step) => step.kind !== 'text' && step.kind !== 'compacted');
 
 // What is told of a turn: what it did, what it is on now, and what it says beside its name.
 export function partsOf({ work, todos, answer }: Turn, isWorking: boolean) {
@@ -84,7 +88,8 @@ export function partsOf({ work, todos, answer }: Turn, isWorking: boolean) {
   const last = work.at(-1);
   const words = last?.kind === 'text' ? [last] : [];
   // Of several at once, one. The others are told where they will stay.
-  const now = words.length ? undefined : work.findLast((x) => x.kind === 'action' && x.live);
+  const isNow = (x: Step) => x.live && (x.kind === 'action' || x.kind === 'compacted');
+  const now = words.length ? undefined : work.findLast(isNow);
   const done = work.filter((step) => step !== now && !words.includes(step));
   return { done, now, words, isBoxed: isListed || hasSteps(done) };
 }
@@ -205,12 +210,15 @@ export function marksOf(t: T, work: Message[]) {
       .map((m) => m.text),
   ).size;
   const denied = actions.filter((m) => m.denied).length;
-  const marks: { text: string; isBad: boolean }[] = [];
+  const marks: { text: string; isBad: boolean; isInside?: boolean }[] = [];
   if (failed)
     marks.push({
       text: t`{${failed} | one: # command failed | other: # commands failed}`,
       isBad: true,
     });
+  // From there on it may have forgotten something of what it was told.
+  if (work.some((m) => m.kind === 'compacted' && !m.live && !m.error && !m.unfinished))
+    marks.push({ text: t`It compacted the conversation`, isBad: false, isInside: true });
   if (denied) marks.push({ text: t`You denied ${denied}`, isBad: false });
   if (actions.at(-1)?.unfinished) marks.push({ text: t`It did not finish`, isBad: false });
   return marks;

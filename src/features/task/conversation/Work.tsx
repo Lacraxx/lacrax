@@ -1,9 +1,10 @@
 import { useT } from '@verbaly/react';
-import { ChevronRight, MessageCircle } from 'lucide-react';
+import { ArrowsToAxisDashedHorizontal, ChevronRight, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import type { FileChange, Todo } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
+import { compactedLine } from '@lacrax/utils/context';
 import { blocksOf, listedOf, marksOf, type Step, summaryOf } from '@lacrax/utils/turns';
 import { ConversationAction, LookedAt, Summary } from './ConversationAction';
 import { TodoRow } from './TodoRow';
@@ -12,6 +13,8 @@ import styles from './Work.module.css';
 interface Around {
   // What is live waits for the person to allow it.
   asks: boolean;
+  // Who did it, by its name.
+  who: string;
   changes: FileChange[];
   openChanges: (path?: string) => void;
 }
@@ -45,11 +48,14 @@ export function Work({
           {isListed && !isOpen && steps.length > 0 && '. '}
           {(!isListed || !isOpen) && <Summary of={summaryOf(t, steps)} />}
         </span>
-        {marksOf(t, steps).map(({ text, isBad }) => (
-          <span key={text} className={classes(styles.mark, isBad && 'red')}>
-            {text}
-          </span>
-        ))}
+        {marksOf(t, steps)
+          // Open, its own line already says it.
+          .filter(({ isInside }) => !isInside || !isOpen)
+          .map(({ text, isBad }) => (
+            <span key={text} className={classes(styles.mark, isBad && 'red')}>
+              {text}
+            </span>
+          ))}
       </summary>
       {isOpen && (
         <div className={classes(styles.steps, 'appears')}>
@@ -70,7 +76,7 @@ export function Work({
 }
 
 // One after another. What it only looked at in a row, in one line.
-function Steps({ of: steps, asks, changes, openChanges }: { of: Step[] } & Around) {
+function Steps({ of: steps, asks, who, changes, openChanges }: { of: Step[] } & Around) {
   const t = useT();
   const row = (step: Step) => {
     if (step.kind === 'text')
@@ -78,6 +84,15 @@ function Steps({ of: steps, asks, changes, openChanges }: { of: Step[] } & Aroun
         <AgentText key={step.at} className={styles.said}>
           {step.text}
         </AgentText>
+      );
+    if (step.kind === 'compacted')
+      return (
+        <div key={step.at} className={styles.heard}>
+          <p className={classes(styles.read, 'muted')}>
+            <ArrowsToAxisDashedHorizontal size={15} aria-hidden />
+            {compactedLine(t, who, step)}
+          </p>
+        </div>
       );
     if (step.kind === 'said')
       return (

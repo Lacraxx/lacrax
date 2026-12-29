@@ -3,11 +3,10 @@
 use super::control::Control;
 use crate::{
     ai::{Account, Limit, Model},
-    common::{Reason, Res, as_list, as_text},
+    common::{Reason, Res, as_list, as_moment, as_text},
 };
 use serde_json::{Value, json};
 use std::path::Path;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 fn read_model(v: &Value) -> Model {
     let efforts = as_list(&v["supportedEffortLevels"]).filter_map(Value::as_str);
@@ -45,17 +44,13 @@ fn read_account(answer: &Value) -> Account {
 }
 
 fn read_limits(report: &Value) -> Vec<Limit> {
-    let moment = |v: &Value| {
-        let at = OffsetDateTime::parse(v["resets_at"].as_str()?, &Rfc3339).ok()?;
-        i64::try_from(at.unix_timestamp_nanos() / 1_000_000).ok()
-    };
     as_list(&report["rate_limits"]["limits"])
         .filter_map(|v| {
             Some(Limit {
                 kind: v["kind"].as_str()?.into(),
                 scope: as_text(&v["scope"]["model"]["display_name"]).into(),
                 used: v["percent"].as_f64()?,
-                resets_at: moment(v).unwrap_or(0),
+                resets_at: as_moment(&v["resets_at"]).unwrap_or(0),
                 days: 0,
             })
         })

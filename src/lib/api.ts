@@ -6,6 +6,7 @@ import type {
   AllowedCommand,
   AppState,
   Check,
+  Context,
   DiffLine,
   FileChange,
   Github,
@@ -132,6 +133,11 @@ export const api = {
   discard: (task: string) => invoke<void>('discard_task', { task }),
   close: (task: string, done: boolean) => invoke<void>('close_task', { task, done }),
   conversation: (task: string) => invoke<Message[]>('conversation', { task }),
+  // How full it is. Asked for whole, its AI also says what fills it, which takes a second.
+  context: (task: string, whole: boolean) => invoke<Context | null>('context', { task, whole }),
+  // Now, or once its agent ends. Not wanted: it no longer waits for that.
+  compact: (task: string, wanted: boolean) => invoke<void>('compact_task', { task, wanted }),
+  setCompactAt: (task: string, tokens: number) => invoke<void>('set_compact_at', { task, tokens }),
   // Of a message, by the turn that keeps them. `waiting`: which one, if nobody has read it yet.
   pictures: (turn: string, waiting: string | null) =>
     invoke<ImageAttachment[]>('pictures', { turn, waiting }),

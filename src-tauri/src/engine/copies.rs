@@ -48,6 +48,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskOpen.into());
         }
+        self.stop(id)?;
         self.mend_task(id)?;
         self.drop_checks(id)?;
         let copy = Path::new(&t.folder);
@@ -144,6 +145,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskOpen.into());
         }
+        self.stop_compacting(id)?;
         self.drop_checks(id)?;
         let repo = self.repo_of(&t)?;
         if let Some(folder) = git::open_elsewhere(&repo, &t.branch, Path::new(&t.folder))? {

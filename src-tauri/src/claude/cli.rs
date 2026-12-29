@@ -2,7 +2,7 @@
 
 use super::plugin;
 use crate::{
-    ai::{self, Launch, RULES, Run, leaving, permissions::FREE},
+    ai::{self, FEWEST, Launch, RULES, Run, leaving, permissions::FREE},
     common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -155,6 +155,12 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     if !l.only_answers {
         // The list of its work, which the newest models do not have unless they are told.
         c.env("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
+    }
+    if l.compact_at > 0 {
+        c.args(["--autocompact", &l.compact_at.max(FEWEST).to_string()]);
+    }
+    if l.compacts {
+        fs::write(l.run.instruction(), "/compact").map_err(failed)?;
     }
     if l.only_answers {
         // It is told everything it needs each time: there is no conversation to go back to.

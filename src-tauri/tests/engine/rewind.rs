@@ -2,12 +2,12 @@
 
 use super::*;
 
-fn send(m: &Bench, t: &Task, text: &str) {
+pub(super) fn send(m: &Bench, t: &Task, text: &str) {
     m.engine.send(&t.id, Prompt { text: text.into(), ..Default::default() }).unwrap();
 }
 
 /// A task that was asked for all of this, one thing after the other.
-fn after(m: &Bench, all: &[&str]) -> Task {
+pub(super) fn after(m: &Bench, all: &[&str]) -> Task {
     let t = m.create(all[0]);
     for text in &all[1..] {
         m.wait_for(&t.id, Status::Review);
@@ -20,13 +20,13 @@ fn turn(m: &Bench, t: &Task, n: usize) -> String {
     m.engine.db().turns(&t.id).unwrap()[n].id.clone()
 }
 
-fn back_to(m: &Bench, t: &Task, n: usize) -> String {
+pub(super) fn back_to(m: &Bench, t: &Task, n: usize) -> String {
     m.engine.rewind(&t.id, &turn(m, t, n)).unwrap().text
 }
 
 /// What the person asked for, as the conversation has it. What was put aside, in brackets.
-fn asked_for(all: &[lacrax_lib::ai::Message]) -> String {
-    let one = |x: &lacrax_lib::ai::Message| match (&x.kind, &x.aside) {
+fn asked_for(all: &[Message]) -> String {
+    let one = |x: &Message| match (&x.kind, &x.aside) {
         (MessageKind::User, _) => Some(x.text.clone()),
         (_, Some(aside)) => Some(format!("[{}]", asked_for(&aside.messages))),
         _ => None,
@@ -38,7 +38,7 @@ fn conversation(m: &Bench, t: &Task) -> String {
     asked_for(&m.engine.conversation(&t.id).unwrap())
 }
 
-fn recover(m: &Bench, t: &Task) -> Res<()> {
+pub(super) fn recover(m: &Bench, t: &Task) -> Res<()> {
     let all = m.engine.conversation(&t.id).unwrap();
     let aside = all.into_iter().rev().find_map(|x| x.aside).unwrap();
     m.engine.recover(&t.id, &aside.id)
@@ -49,7 +49,7 @@ fn read(t: &Task, file: &str) -> String {
 }
 
 /// What its agent knows of the conversation, asked for in it.
-fn remembers(m: &Bench, t: &Task) -> String {
+pub(super) fn remembers(m: &Bench, t: &Task) -> String {
     send(m, t, "remember");
     let t = m.wait_for(&t.id, Status::Review);
     asked(&t)["summary"].as_str().unwrap().into()

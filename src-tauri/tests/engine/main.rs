@@ -7,6 +7,7 @@ mod bench;
 mod accounts;
 mod chats;
 mod checks;
+mod compact;
 mod copies;
 mod halfway;
 mod projects;
@@ -18,7 +19,7 @@ mod words;
 
 use bench::*;
 use lacrax_lib::{
-    ai::{Ai, MessageKind, TodoState, Verb, permissions::Denier},
+    ai::{Ai, Context, ContextKind, Message, MessageKind, TodoState, Verb, permissions::Denier},
     common::{Reason, Res},
     db::{Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
     engine::{

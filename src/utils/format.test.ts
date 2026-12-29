@@ -1,7 +1,7 @@
 import { verbaly } from 'verbaly/app';
 import { expect, test, vi } from 'vitest';
 import { applyLanguage } from '@lacrax/lib/i18n';
-import { formatDuration, formatMoment, formatTokens } from './format';
+import { formatAmount, formatDuration, formatMoment, formatTokens } from './format';
 
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
@@ -23,6 +23,15 @@ test('tokens are counted one by one below a thousand', () => {
   expect(read(999)).toBe('999 tokens');
   expect(read(1000)).toBe('1k tokens');
   expect(read(12600)).toBe('13k tokens');
+});
+
+test('how full something is goes in thousands and in millions, and never in both', async () => {
+  const read = (n: number) => formatAmount(verbaly.t, n);
+  const all = [0, 640, 57_878, 258_400, 999_600, 1_000_000, 2_000_000];
+  expect(all.map(read)).toEqual(['0', '640', '58k', '258k', '1 million', '1 million', '2 million']);
+  await applyLanguage('es');
+  expect([57_878, 1_000_000, 2_000_000].map(read)).toEqual(['58 mil', '1 millón', '2 millones']);
+  await applyLanguage('en');
 });
 
 test('a moment says the day only when it is not today', () => {

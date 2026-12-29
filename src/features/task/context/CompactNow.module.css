@@ -1,0 +1,33 @@
+.foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--soft);
+  font-size: var(--text-m);
+}
+.foot p {
+  margin: 0 0 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.foot p b {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+}
+.whole {
+  width: 100%;
+}
+.both {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+/* As tall as the button that it takes the place of. */
+.foot .waits {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--control);
+  margin: 0 -8px 0 0;
+  color: var(--text);
+}

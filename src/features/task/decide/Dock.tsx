@@ -6,6 +6,7 @@ import { Composer } from '@lacrax/components/write/Composer';
 import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
 import { Button } from '@lacrax/components/ui/Button';
+import { ContextGauge } from '@lacrax/features/task/context/ContextGauge';
 import { MergeOffer } from '@lacrax/features/task/finish/MergeOffer';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import type { Aside, Task } from '@lacrax/lib/api';
@@ -117,7 +118,8 @@ export function Dock({
           }
           after={
             <>
-              {isActive(task) && (
+              <ContextGauge task={task} />
+              {(isActive(task) || task.is_compacting) && (
                 <Button variant="quiet" onClick={stop}>
                   {t`Stop`}
                 </Button>

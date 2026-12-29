@@ -7,6 +7,7 @@ import { explain, type Problem } from '@lacrax/utils/problems';
 import { PutAside } from '@lacrax/features/task/rewind/PutAside';
 import { isActive, isBlocked } from '@lacrax/utils/tasks';
 import { turnsOf } from '@lacrax/utils/turns';
+import { Compacted } from './Compacted';
 import { ConversationTurn } from './ConversationTurn';
 import { Ending } from './Ending';
 import { WaitingMessage } from './WaitingMessage';
@@ -54,6 +55,8 @@ export function Conversation({
         >
           {told(turn.aside.messages, true)}
         </PutAside>
+      ) : turn.compacted ? (
+        <Compacted key={i} task={task} message={turn.compacted} />
       ) : (
         <ConversationTurn
           key={i}

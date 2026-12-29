@@ -173,6 +173,24 @@ describe.for([
     await app.decide('Mark as done');
   });
 
+  walk('a conversation is compacted from its ring, and its task stays as it was', async () => {
+    await create('write ring.txt round');
+    await app.see(ENDED);
+    await app.press('Context: 58k of 400k');
+    // Its AI is asked for it only now
+    await app.see('What was said');
+    await app.press('Compact now');
+    await app.see('It goes on with a summary, and may forget details.');
+    await app.decide('Compact');
+    await app.see('Claude compacted the conversation');
+    // The ring has no words: it is found by its name, and pressed again it closes
+    await app.press('Context: 29k of 400k');
+    await app.see('of 400k');
+    await app.press('Context: 29k of 400k');
+    await app.see(ENDED);
+    await app.decide('Mark as done');
+  });
+
   walk('a line of the changes is commented, and its agent is told which one', async () => {
     await create('fix it');
     await app.see(ENDED);

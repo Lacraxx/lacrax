@@ -68,6 +68,12 @@ export type Task = {
   discarded: boolean;
   // The address of its pull request, open or not. Empty: it never had one.
   pull_request: string;
+  // Near this many tokens its AI sums it up by itself. With 0, as the settings say.
+  compact_at: number;
+  // The person wants it summed up as soon as its agent ends.
+  compacts_next: boolean;
+  // Its AI is summing it up right now, out of any turn. What is sent meanwhile waits for it.
+  is_compacting: boolean;
   // The last thing its agent did, while it works. It is not in the history.
   doing: Doing | null;
 };
@@ -114,6 +120,8 @@ export type Settings = {
   ai: Ai;
   model: string;
   effort: string;
+  // Near how many tokens a conversation is summed up by itself. With 0, where its AI does it.
+  compact_at: number;
   permissions: string;
   permission_hours: number;
   editor: string;
@@ -282,7 +290,7 @@ export type ModelRecord = {
   first_try: number;
 };
 
-export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside' | 'todos';
+export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside' | 'todos' | 'compacted';
 
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
@@ -360,7 +368,7 @@ export type Message = {
   live: boolean;
   // Its turn ended before it did.
   unfinished: boolean;
-  // When the person asked for it. With 0, nobody kept it.
+  // When the person asked for it, or when it happened. With 0, nobody kept it.
   asked_at: number;
   // The turn that it began, if the person can go back to before it.
   turn: string | null;
@@ -368,6 +376,23 @@ export type Message = {
   todos: Array<Todo>;
   // Which one of them it is for.
   todo: string | null;
+  // It is no step of a turn: it came once the one before was over.
+  between_turns: boolean;
+};
+
+export type ContextKind = 'talk' | 'tools' | 'rules';
+
+export type ContextPart = { kind: ContextKind; tokens: number };
+
+export type Context = {
+  // With 0, nobody knows yet: it has just been summed up.
+  used: number;
+  // Near this many, its AI sums it up by itself. With 0, nobody knows.
+  limit: number;
+  // All that its model takes. With 0, nobody knows.
+  most: number;
+  // Only when they are asked for, and if its AI says them.
+  parts: Array<ContextPart>;
 };
 
 export type FileState = 'new' | 'changed' | 'gone';

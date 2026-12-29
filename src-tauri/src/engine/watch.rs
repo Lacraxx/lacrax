@@ -9,16 +9,10 @@ use crate::{
 };
 use std::{fs, path::Path};
 
-/// What the agent of a task wrote since the last round, and how far it has come.
-struct Progress {
-    is_new: bool,
-    /// It began another action.
-    moved_on: bool,
-    limits: Vec<Limit>,
+/// How far what an AI was opened for has come.
+pub(super) struct Progress {
     initialized: bool,
-    model: String,
-    session: String,
-    finish: Option<Finish>,
+    pub(super) finish: Option<Finish>,
 }
 
 /// What the AI of a turn said to end it or, if it did not get there, why.
@@ -92,6 +86,7 @@ impl Engine {
             }
             Ok(())
         });
+        self.guard("watching who sums up", || self.check_compactions());
         self.guard("watching the agents", || self.check_builders());
         self.dispatch_now();
     }
@@ -101,37 +96,37 @@ impl Engine {
         self.dispatch_now();
     }
 
+    /// What its AI wrote since the last round, in a turn or to sum it up.
+    pub(super) fn progress(&self, t: &Task, run: &str) -> Res<Progress> {
+        let events = self.run(run).events();
+        let (is_new, moved_on, limits, (model, session), progress) =
+            self.with_reader(t, run, |l| {
+                let is_new = l.read(&events);
+                let progress = Progress { initialized: l.initialized, finish: l.finish.clone() };
+                let names = (l.model.clone(), l.session.clone());
+                (is_new, is_new && l.moved_on(), l.new_limits(), names, progress)
+            });
+        if is_new {
+            self.conversation_changed(&t.id);
+        }
+        if moved_on {
+            self.tasks_changed();
+        }
+        if progress.initialized && self.db().mark_session_started(t, &model, &session)? {
+            self.tasks_changed();
+        }
+        // Not only when new: the window could have read them first, and each one comes once.
+        self.learn_limits(t.ai, limits)?;
+        Ok(progress)
+    }
+
     /// What its agent wrote since the last round, and what becomes of the task with it.
     pub(super) fn check(&self, t: &Task) -> Res<()> {
         let turn = self.last_turn(&t.id)?;
         let run = self.run(&turn.id);
         // Checked before reading: otherwise an ending written in between is lost.
         let live = ai::is_alive(turn.pid, turn.started_at);
-        let progress = self.with_reader(t, &turn.id, |l| {
-            let is_new = l.read(&run.events());
-            Progress {
-                is_new,
-                moved_on: is_new && l.moved_on(),
-                limits: l.new_limits(),
-                initialized: l.initialized,
-                model: l.model.clone(),
-                session: l.session.clone(),
-                finish: l.finish.clone(),
-            }
-        });
-        if progress.is_new {
-            self.conversation_changed(&t.id);
-        }
-        if progress.moved_on {
-            self.tasks_changed();
-        }
-        if progress.initialized
-            && self.db().mark_session_started(t, &progress.model, &progress.session)?
-        {
-            self.tasks_changed();
-        }
-        // Not only when new: the window could have read them first, and each one comes once.
-        self.learn_limits(t.ai, progress.limits)?;
+        let progress = self.progress(t, &turn.id)?;
         if live {
             self.check_permission(t, &run)
         } else {
@@ -172,10 +167,18 @@ impl Engine {
         // Whatever it left unread is next. If that cannot go, it is told as ended all the same.
         let is_done = matches!(status, Status::Review | Status::Idle);
         let went_on = if is_done { self.go_on(t, turn) } else { Ok(false) };
-        match went_on {
-            Ok(true) => Ok(()),
-            _ => self.finish_turn(t, turn, status, decision).and(went_on.map(drop)),
+        if matches!(went_on, Ok(true)) {
+            return Ok(());
         }
+        self.finish_turn(t, turn, status, decision)?;
+        if t.compacts_next && (is_done || status == Status::Question) && !self.is_leaving() {
+            // Its answer is there to be read meanwhile. If it cannot, nothing of it changes.
+            self.guard("summing up", || {
+                let t = self.db().task(&t.id)?;
+                self.begin_compacting(&t)
+            });
+        }
+        went_on.map(drop)
     }
 
     /// Its figures and its changes, once its agent is gone.
@@ -200,12 +203,7 @@ impl Engine {
     ) -> Res<()> {
         self.end_turn(t, turn)?;
         self.change_status(t, status, Some(decision))?;
-        {
-            let mut r = self.readers();
-            if r.shown != t.id {
-                r.tasks.remove(&t.id);
-            }
-        }
+        self.forget_reader(&t.id);
         self.conversation_changed(&t.id);
         self.tasks_changed();
         Ok(())
@@ -273,14 +271,15 @@ impl Engine {
         Ok(())
     }
 
-    /// Starts what is queued. Only one that waits for its plan stays there, until its hour.
+    /// Starts what is queued. One that waits for its plan, or is being summed up, stays there.
     pub(super) fn dispatch_now(&self) {
         if self.is_leaving() {
             return;
         }
         self.guard("starting tasks", || {
             let tasks = self.db().open_tasks()?;
-            let is_time = |t: &&Task| t.status == Status::Queued && t.starts_at <= now();
+            let is_time =
+                |t: &&Task| t.status == Status::Queued && t.starts_at <= now() && !t.is_compacting;
             for t in tasks.iter().filter(is_time) {
                 if let Err(e) = self.start(t) {
                     self.change_status(t, Status::Stopped, Some(Decision::Problem(e)))?;
@@ -293,14 +292,28 @@ impl Engine {
     fn start(&self, t: &Task) -> Res<()> {
         let turn = self.last_turn(&t.id)?;
         self.db().set_status(&t.id, Status::Running, None)?;
+        let (pid, started_at) = self.launch(t, &self.run(&turn.id), false)?;
+        let saved = self.db().set_process(&turn.id, pid, started_at);
+        if saved.is_err() {
+            // Nobody could watch it nor stop it later.
+            ai::stop(pid, started_at);
+        }
+        saved?;
+        self.tasks_changed();
+        Ok(())
+    }
+
+    /// Opens its AI for a turn, or only to sum up the conversation.
+    pub(super) fn launch(&self, t: &Task, run: &Run, compacts: bool) -> Res<(u32, u64)> {
         let (rules, plugin) = self.crew_of(t)?;
         let reads = self.given_to(&t.id)?;
-        let seconds = self.db().settings().permission_hours.clamp(1, 168) * 3600;
-        let (pid, started_at) = t.ai.launch(
+        let settings = self.db().settings();
+        let seconds = settings.permission_hours.clamp(1, 168) * 3600;
+        t.ai.launch(
             &self.program(t.ai)?,
             &self.program,
             &Launch {
-                run: &self.run(&turn.id),
+                run,
                 folder: Path::new(&t.folder),
                 session: &t.session,
                 is_new: !t.session_started,
@@ -313,16 +326,10 @@ impl Engine {
                 plugin: plugin.as_deref(),
                 reads: &reads,
                 only_answers: false,
+                compact_at: if t.compact_at > 0 { t.compact_at } else { settings.compact_at },
+                compacts,
             },
-        )?;
-        let saved = self.db().set_process(&turn.id, pid, started_at);
-        if saved.is_err() {
-            // Nobody could watch it nor stop it later.
-            ai::stop(pid, started_at);
-        }
-        saved?;
-        self.tasks_changed();
-        Ok(())
+        )
     }
 }
 

@@ -63,16 +63,44 @@ fn say(v: Value) {
 }
 
 fn text(t: &str) {
+    // All that went into it, which is what the conversation takes.
+    let usage = json!({"input_tokens": 10, "cache_creation_input_tokens": 80,
+        "cache_read_input_tokens": 57900, "output_tokens": 10});
+    say(json!({"type": "assistant", "parent_tool_use_id": null, "message": {
+        "content": [{"type": "text", "text": t}], "usage": usage}}));
+}
+
+/// As the real one, that says how it went and not only that it ended.
+fn sum_up() {
+    say(json!({"type": "system", "subtype": "status", "status": "compacting"}));
+    if Path::new("hold").exists() {
+        wait_for_the_test();
+    }
+    if Path::new("too-short").exists() {
+        let why = "Not enough messages to compact.";
+        say(json!({"type": "system", "subtype": "status", "status": null,
+            "compact_result": "failed", "compact_error": why}));
+        say_and_forget(json!({"type": "assistant", "message": {"model": "<synthetic>",
+            "content": [{"type": "text", "text": why}]}}));
+        return finish(why, false);
+    }
+    keep("summed", "");
     say(
-        json!({"type": "assistant", "parent_tool_use_id": null, "message": {"content": [{"type": "text", "text": t}]}}),
+        json!({"type": "system", "subtype": "compact_boundary", "written_at": "2026-12-29T02:00:09.561Z",
+        "compact_metadata": {"trigger": "manual", "pre_tokens": 58000, "post_tokens": 9000}}),
     );
+    say(
+        json!({"type": "user", "message": {"role": "user", "content": "This session is being continued"}}),
+    );
+    finish("", false);
 }
 
 fn finish(t: &str, error: bool) {
     say(json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
         "five_hour": {"utilization": 0.55, "resetsAt": 1797978000}, "seven_day": {"utilization": 0.29, "resetsAt": 1798434000}}}}));
     say(json!({"type": "result", "subtype": "success", "is_error": error, "result": t,
-        "usage": {"input_tokens": 10, "cache_creation_input_tokens": 80, "cache_read_input_tokens": 5000, "output_tokens": 10}}));
+        "usage": {"input_tokens": 10, "cache_creation_input_tokens": 80, "cache_read_input_tokens": 5000, "output_tokens": 10},
+        "modelUsage": {"fake-claude-1": {"contextWindow": 1_000_000}}}));
 }
 
 /// Runs a hook as Claude does: what happened on stdin, and what it says on stdout.
@@ -147,8 +175,21 @@ fn wait_for_the_test() {
     }
 }
 
+/// What the conversation takes, with less of it once it was summed up.
+fn tell_what_fills_it(before: &[String], limit: Option<String>) {
+    let last = |what: &str| before.iter().rposition(|line| line.starts_with(what));
+    let talk = if last("[\"summed") > last("[\"asked") { 9000 } else { 38000 };
+    let limit = limit.map_or(400_000, |n| n.parse::<u64>().unwrap()).min(1_000_000);
+    say(json!({"type": "control_response", "response": {"subtype": "success", "response": {
+        "totalTokens": talk + 20000, "maxTokens": limit, "categories": [
+            {"id": "system_prompt", "tokens": 8000, "kind": "used"},
+            {"id": "system_tools", "tokens": 12000, "kind": "used"},
+            {"id": "messages", "tokens": talk, "kind": "used"},
+            {"id": "free_space", "tokens": 300_000, "kind": "free"}]}}}));
+}
+
 /// Asked for no turn: who it is, and what is left of its plan.
-fn tell_the_account() {
+fn tell_the_account(before: &[String], limit: Option<&str>) {
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let asked: Value = serde_json::from_str(&line).unwrap();
         if asked["request"]["subtype"] == "generate_session_title" {
@@ -162,6 +203,8 @@ fn tell_the_account() {
             }
             say(json!({"type": "control_response", "response": {"subtype": "success",
                 "request_id": asked["request_id"], "response": {"title": title}}}));
+        } else if asked["request"]["subtype"] == "get_context_usage" {
+            tell_what_fills_it(before, limit.map(str::to_owned));
         } else if asked["type"] == "control_request" {
             say(
                 json!({"type": "control_response", "response": {"subtype": "success", "response": {
@@ -207,7 +250,8 @@ fn main() {
     }
     let after_flag =
         |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
-    let builds = after_flag("--append-system-prompt-file").is_some();
+    let only_answers = after_flag("--tools").is_some_and(|tools| tools.is_empty());
+    let builds = only_answers && after_flag("--append-system-prompt-file").is_some();
     let before = after_flag("--resume")
         .map(|session| kept(&session, after_flag("--resume-session-at").as_deref()));
     if before == Some(None) {
@@ -215,11 +259,12 @@ fn main() {
         exit(1);
     }
     if !builds && args.iter().any(|a| a == "--input-format") {
-        return tell_the_account();
+        let before = before.flatten().unwrap_or_default();
+        return tell_the_account(&before, after_flag("--autocompact").as_deref());
     }
     let mut prompt = String::new();
     std::io::stdin().read_to_string(&mut prompt).unwrap();
-    if after_flag("--tools").is_some_and(|tools| tools.is_empty()) {
+    if only_answers {
         // Who builds an agent has nothing to act with, not even what the person has set up.
         let settings = fs::read_to_string(after_flag("--settings").unwrap()).unwrap();
         assert!(settings.contains("\"disableAllHooks\":true"), "{settings}");
@@ -264,6 +309,10 @@ fn main() {
         json!({"type": "system", "subtype": "init", "model": "fake-claude-1", "session_id": session}),
     );
     SESSION.set(session).unwrap();
+    if prompt == "/compact" {
+        assert!(!before.is_empty(), "there is nothing to sum up");
+        return sum_up();
+    }
     keep("asked", prompt.trim());
     let word = prompt.split_whitespace().next().unwrap_or_default();
     match word {
@@ -399,6 +448,23 @@ fn main() {
             let settings: Value = serde_json::from_str(&settings).unwrap();
             text(&settings["permissions"].to_string());
             finish("All set", false);
+        }
+        // Where it was told to sum up by itself.
+        "room" => {
+            let said = after_flag("--autocompact").unwrap_or("its own".into());
+            text(&said);
+            finish(&said, false);
+        }
+        // It does it by itself, between two steps.
+        "fills" => {
+            text("Half of it");
+            say(json!({"type": "system", "subtype": "status", "status": "compacting"}));
+            say(
+                json!({"type": "system", "subtype": "compact_boundary", "written_at": "2026-12-29T02:00:09.561Z",
+                "compact_metadata": {"trigger": "auto"}}),
+            );
+            text("All of it");
+            finish("All of it", false);
         }
         "error" => finish("Overloaded", true),
         // Everything that it was asked for in this session, as far as it knows.

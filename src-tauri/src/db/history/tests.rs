@@ -233,6 +233,18 @@ fn a_conversation_of_before_is_whole_and_has_nothing_to_go_back_to() {
 }
 
 #[test]
+fn a_conversation_of_before_is_summed_up_where_its_ai_does_it() {
+    let h = History::version_1(1);
+    drop(h.open(&MIGRATIONS[..16]).unwrap());
+    let db = Db::open(&h.path()).unwrap();
+    assert_nothing_lost(&db);
+    let t = db.task("t1").unwrap();
+    assert_eq!((t.compact_at, t.compacts_next, t.is_compacting), (0, false, false));
+    assert_eq!(db.settings().compact_at, 0);
+    assert!(db.compactions("t1").unwrap().is_empty());
+}
+
+#[test]
 fn each_step_runs_once_and_leaves_a_copy_of_before() {
     let h = History::version_1(1);
     // While someone else has it open, the latest change stays in the "-wal" file.

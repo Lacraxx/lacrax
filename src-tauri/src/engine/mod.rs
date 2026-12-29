@@ -22,6 +22,8 @@ mod asked;
 mod attached;
 mod chats;
 mod checks;
+mod compact;
+mod context;
 mod conversation;
 mod copies;
 mod helper;
@@ -310,7 +312,8 @@ impl Engine {
         let db = self.db();
         let open = db.open_tasks().unwrap_or_default();
         let building = db.open_agent_turns().map_or(0, |all| all.len());
-        open.iter().filter(|t| t.status != Status::Queued).count() + building
+        let summing = db.open_compactions().map_or(0, |all| all.len());
+        open.iter().filter(|t| t.status != Status::Queued).count() + building + summing
     }
 
     /// Before Lacrax closes for good: no agent goes on where nobody would see it.
@@ -330,6 +333,7 @@ impl Engine {
             Ok(())
         });
         // Each one apart: if one cannot be written down, the rest stop all the same.
+        self.guard("stopping who sums up", || self.stop_all_compacting());
         self.guard("stopping who builds agents", || self.stop_builders());
         self.guard("stopping the checks", || self.stop_all_checks());
         self.guard("stopping who proposes checks", || self.stop_all_proposing());
@@ -362,6 +366,7 @@ impl Engine {
     }
 
     fn stop_now(&self, id: &str) -> Res<()> {
+        self.stop_compacting(id)?;
         let t = self.db().task(id)?;
         if !t.status.is_open() {
             return Ok(());

@@ -43,6 +43,8 @@ impl Engine {
                     plugin: None,
                     reads: &[],
                     only_answers: true,
+                    compact_at: 0,
+                    compacts: false,
                 };
                 ai.launch(&program, &self.program, &launch)
             });

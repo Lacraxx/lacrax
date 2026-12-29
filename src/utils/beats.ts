@@ -5,6 +5,9 @@ const settled = (p: number) => 1 - (1 - p) ** 3 * Math.cos(p * 5.2);
 const POINTS = 16;
 export const SETTLES = `linear(${Array.from({ length: POINTS + 1 }, (_, i) => settled(i / POINTS).toFixed(3)).join(', ')})`;
 
+// It leaves slowly, and slowly it arrives.
+export const GLIDES = 'cubic-bezier(0.4, 0, 0.6, 1)';
+
 // Nobody looks, or nothing should move. The tests have no animations either.
 export const isStill = () =>
   document.hidden ||

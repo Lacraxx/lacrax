@@ -31,6 +31,10 @@ pub struct Launch<'a> {
     pub reads: &'a [PathBuf],
     /// It has no tools, and whatever it asked for would be denied.
     pub only_answers: bool,
+    /// Near this many tokens it sums up the conversation by itself. With 0, where its AI does it.
+    pub compact_at: u64,
+    /// It only sums it up now, and does nothing else.
+    pub compacts: bool,
 }
 
 /// The three files of a turn: what it reads, what it says and what fails.

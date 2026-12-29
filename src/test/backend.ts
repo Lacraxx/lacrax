@@ -32,6 +32,7 @@ export const settings: Settings = {
   ai: 'claude',
   model: 'opus',
   effort: '',
+  compact_at: 0,
   permissions: 'default',
   permission_hours: 24,
   editor: 'code',
@@ -90,6 +91,9 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   merged_into: '',
   discarded: false,
   pull_request: '',
+  compact_at: 0,
+  compacts_next: false,
+  is_compacting: false,
   doing: null,
   ...change,
 });
@@ -305,6 +309,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   aside: null,
   todos: [],
   todo: null,
+  between_turns: false,
   ...change,
 });
 

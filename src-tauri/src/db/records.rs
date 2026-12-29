@@ -113,6 +113,12 @@ pub struct Task {
     /// The last commit of its branch that went to GitHub.
     #[serde(skip)]
     pub uploaded: String,
+    /// Near this many tokens its AI sums it up by itself. With 0, as the settings say.
+    pub compact_at: u64,
+    /// The person wants it summed up as soon as its agent ends.
+    pub compacts_next: bool,
+    /// Its AI is summing it up right now, out of any turn. What is sent meanwhile waits for it.
+    pub is_compacting: bool,
     /// The last thing its agent did, while it works. It is not in the history.
     pub doing: Option<Doing>,
 }
@@ -234,6 +240,19 @@ pub struct Turn {
     pub base: String,
     /// The time that the person went back to before it. Empty: it is part of the conversation.
     pub aside: String,
+}
+
+/// An AI that was opened only to sum up a conversation.
+#[derive(Clone, Debug, Default)]
+pub struct Compaction {
+    pub id: String,
+    pub task: String,
+    /// The turn it comes after.
+    pub place: String,
+    pub pid: u32,
+    pub started_at: u64,
+    pub closed: bool,
+    pub asked_at: i64,
 }
 
 /// A time that the person went back, with what was put aside and how everything was then.
@@ -389,6 +408,8 @@ pub struct Settings {
     pub ai: Ai,
     pub model: String,
     pub effort: String,
+    /// Near how many tokens a conversation is summed up by itself. With 0, where its AI does it.
+    pub compact_at: u64,
     pub permissions: String,
     pub permission_hours: u64,
     pub editor: String,
@@ -424,6 +445,7 @@ impl Default for Settings {
             ai: Ai::Claude,
             model: "opus".into(),
             effort: String::new(),
+            compact_at: 0,
             permissions: AUTO.into(),
             permission_hours: 24,
             editor: "code".into(),

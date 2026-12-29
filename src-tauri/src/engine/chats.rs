@@ -79,13 +79,16 @@ impl Engine {
             if !is_ready(&t) {
                 return Err(Reason::TaskOpen.into());
             }
+            self.stop_compacting(id)?;
             let turns = self.db().every_turn(id)?;
+            let summed = self.db().compactions(id)?;
             // First what is on disk: if Lacrax closes right here, it can be deleted again.
             if t.is_chat() {
                 throw(Path::new(&t.folder), &gone)?;
             }
             let checked = self.db().check_runs(id)?;
-            for run in turns.iter().map(|x| &x.id).chain(checked.iter().map(|r| &r.id)) {
+            let runs = turns.iter().map(|x| &x.id).chain(summed.iter().map(|c| &c.id));
+            for run in runs.chain(checked.iter().map(|r| &r.id)) {
                 throw(self.run(run).folder(), &gone)?;
             }
             let _ = fs::remove_dir_all(self.crew_folder(id));

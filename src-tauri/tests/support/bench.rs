@@ -126,6 +126,8 @@ impl Drop for Bench {
             let turns = self.engine.db().turns(&t.id).unwrap_or_default();
             turns.iter().for_each(|x| lacrax_lib::ai::stop(x.pid, x.started_at));
         }
+        let summing = self.engine.db().open_compactions().unwrap_or_default();
+        summing.iter().for_each(|c| lacrax_lib::ai::stop(c.pid, c.started_at));
         let checks = self.engine.db().open_check_runs().unwrap_or_default();
         checks.iter().for_each(|r| lacrax_lib::ai::stop(r.pid, r.started_at));
         let asking = self.engine.db().asking_checks().unwrap_or_default();

@@ -2,7 +2,7 @@
 
 use crate::{
     ai::{Ai, EventReader, Finish, Limit, Lines, Message, Verb, permissions, said_in},
-    common::{as_list, as_text, relative_path},
+    common::{as_list, as_moment, as_text, relative_path},
 };
 use serde_json::Value;
 use std::path::Path;
@@ -12,7 +12,9 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
     if e["parent_tool_use_id"].is_string() {
         return;
     }
-    if matches!(e["type"].as_str(), Some("assistant" | "user")) && e["error"].is_null() {
+    // What its program says by itself is not in its history, and nobody can go back to it.
+    let is_kept = e["error"].is_null() && e["message"]["model"] != "<synthetic>";
+    if matches!(e["type"].as_str(), Some("assistant" | "user")) && is_kept {
         r.kept.extend(e["uuid"].as_str().map(str::to_owned));
     }
     match as_text(&e["type"]) {
@@ -21,7 +23,19 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
             r.model = as_text(&e["model"]).into();
             r.session = as_text(&e["session_id"]).into();
         }
+        "system" if e["subtype"] == "status" => {
+            if e["status"] == "compacting" {
+                r.compacts();
+            } else if e["compact_result"] == "failed" {
+                let at = as_moment(&e["written_at"]).unwrap_or(0);
+                r.has_compacted(at, Some(as_text(&e["compact_error"])));
+            }
+        }
+        "system" if e["subtype"] == "compact_boundary" => {
+            r.has_compacted(as_moment(&e["written_at"]).unwrap_or(0), None);
+        }
         "stream_event" => {
+            fill(r, &e["event"]["usage"]);
             if let Some(t) = e["event"]["delta"]["text"].as_str() {
                 r.answered = true;
                 r.partial.push_str(t);
@@ -43,8 +57,19 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
     }
 }
 
+/// All that went into its last answer, and that answer: what the conversation takes now.
+fn fill(r: &mut EventReader, usage: &Value) {
+    let count = |key: &str| usage[key].as_u64().unwrap_or(0);
+    let read = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
+    let read: u64 = read.map(count).iter().sum();
+    if read > 0 {
+        r.used = Some(read + count("output_tokens"));
+    }
+}
+
 /// Its words, and the actions that it begins.
 fn hear(r: &mut EventReader, e: &Value) {
+    fill(r, &e["message"]["usage"]);
     r.answered |= e["error"].is_null();
     let content = &e["message"]["content"];
     let is_of_the_plan = |c: &Value| as_text(&c["text"]).contains("hit your");
@@ -151,6 +176,7 @@ fn know_limits(r: &mut EventReader, info: &Value) {
 fn finish(r: &mut EventReader, e: &Value) {
     let used = |k: &str| e["usage"][k].as_u64().unwrap_or(0);
     r.tokens += used("input_tokens") + used("cache_creation_input_tokens") + used("output_tokens");
+    r.most = e["modelUsage"][&r.model]["contextWindow"].as_u64().unwrap_or(r.most);
     r.partial.clear();
     let errors: Vec<_> = as_list(&e["errors"]).filter_map(Value::as_str).collect();
     let text = e["result"].as_str().map_or_else(|| errors.join("\n"), str::to_owned);
@@ -211,8 +237,71 @@ fn text_of(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ai::TodoState, common::TestFolder};
+    use crate::{
+        ai::{MessageKind, TodoState},
+        common::TestFolder,
+    };
     use serde_json::json;
+
+    fn read(events: &[Value]) -> EventReader {
+        let mut r = EventReader::new(Ai::Claude, "");
+        on_event(&mut r, &json!({"type": "system", "subtype": "init", "model": "m"}));
+        events.iter().for_each(|e| on_event(&mut r, e));
+        r
+    }
+
+    #[test]
+    fn how_full_it_is_comes_with_each_answer_and_is_not_known_after_summing_up() {
+        let usage = |out: u64| {
+            json!({"input_tokens": 2, "cache_creation_input_tokens": 6336,
+                "cache_read_input_tokens": 51536, "output_tokens": out})
+        };
+        let answer = json!({"type": "assistant", "uuid": "a", "message": {"usage": usage(5), "content": []}});
+        let ends =
+            json!({"type": "stream_event", "event": {"type": "message_delta", "usage": usage(50)}});
+        // The one of a helper is of another conversation.
+        let mut helper = answer.clone();
+        helper["parent_tool_use_id"] = json!("t1");
+        helper["message"]["usage"]["input_tokens"] = json!(9);
+        let result = json!({"type": "result", "subtype": "success", "usage": usage(50),
+            "modelUsage": {"other": {"contextWindow": 200_000}, "m": {"contextWindow": 1_000_000}}});
+        let r = read(&[answer.clone(), ends.clone(), helper, result]);
+        assert_eq!((r.used, r.most), (Some(57924), 1_000_000));
+        let done = json!({"type": "system", "subtype": "compact_boundary", "written_at": "2026-12-29T02:00:09.561Z"});
+        assert_eq!(read(&[answer.clone(), done.clone()]).used, Some(0));
+        assert_eq!(read(&[done, answer]).used, Some(57879));
+        assert_eq!(read(&[]).used, None);
+    }
+
+    #[test]
+    fn it_says_when_it_sums_up_and_when_it_cannot() {
+        let begins = json!({"type": "system", "subtype": "status", "status": "compacting"});
+        let ends = json!({"type": "system", "subtype": "compact_boundary", "written_at": "2026-12-29T02:00:09.561Z"});
+        let told = |events: &[Value]| {
+            let r = read(events);
+            r.messages.iter().map(|m| (m.kind, m.live, m.error, m.asked_at)).collect::<Vec<_>>()
+        };
+        let line = |live, error, at| (MessageKind::Compacted, live, error, at);
+        // It says more than once that it is on it.
+        assert_eq!(told(&[begins.clone(), begins.clone()]), [line(true, false, 0)]);
+        let at = 1_798_509_609_561;
+        assert_eq!(told(&[begins.clone(), ends.clone()]), [line(false, false, at)]);
+        // An older one only says that it did it.
+        assert_eq!(
+            told(&[ends.clone(), begins.clone()]),
+            [line(false, false, at), line(true, false, 0)]
+        );
+        let cannot = json!({"type": "system", "subtype": "status", "status": null, "compact_result": "failed",
+            "compact_error": "Not enough messages to compact.", "written_at": "2026-12-29T02:00:09.561Z"});
+        let r = read(&[
+            begins,
+            cannot,
+            json!({"type": "assistant", "uuid": "a", "message": {"model": "<synthetic>", "content": []}}),
+        ]);
+        assert_eq!(r.messages[0].text, "Not enough messages to compact.");
+        assert!(r.messages[0].error && r.used.is_none());
+        assert!(r.kept.is_empty(), "it is not in its history: nobody could go back to it");
+    }
 
     #[test]
     fn a_figure_of_the_plan_is_told_once() {

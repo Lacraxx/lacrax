@@ -56,6 +56,9 @@ const task = (id, project, title, status, branch, model, minutes, counts, decisi
   merged_into: '',
   discarded: false,
   pull_request: '',
+  compact_at: 0,
+  compacts_next: false,
+  is_compacting: false,
   doing: DOING[id] ?? null,
 });
 const OPUS = 'claude-opus-5-6';
@@ -135,6 +138,7 @@ const message = (kind, text, verb = null, more = {}) => ({
   aside: null,
   todos: [],
   todo: null,
+  between_turns: false,
   ...more,
 });
 const lines = (added, removed = 0) => ({ lines: { added, removed } });
@@ -218,6 +222,7 @@ export const sampleAnswers = {
       ai: 'claude',
       model: 'opus',
       effort: '',
+      compact_at: 0,
       permissions: 'auto',
       permission_hours: 24,
       editor: 'code',

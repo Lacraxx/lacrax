@@ -59,9 +59,14 @@ fn serve(run: &Run) -> Res<()> {
         server.ask("skills/extraRoots/set", json!({"extraRoots": [skills]}))?;
     }
     let thread = open_thread(&mut server, &job, &servers)?;
-    let id = start_turn(&mut server, &job, &thread, input(run, &words))?;
+    let id = if job.compacts {
+        server.ask("thread/compact/start", json!({"threadId": thread}))?
+    } else {
+        start_turn(&mut server, &job, &thread, input(run, &words))?
+    };
     let midway = Midway::new(run);
-    if !job.only_answers {
+    // What the person writes while it sums up is for the turn that comes next.
+    if !job.only_answers && !job.compacts {
         midway.listen(server.input(), &thread, &id);
     }
     // Now, before anything of this turn could have touched them.

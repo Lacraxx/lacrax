@@ -93,6 +93,8 @@ impl Engine {
             plugin: None,
             reads: &[],
             only_answers: true,
+            compact_at: 0,
+            compacts: false,
         };
         let (pid, started_at) = p.ai.launch(program, &self.program, &launch)?;
         let saved = self.db().create_agent_turn(&AgentTurn {

@@ -40,6 +40,9 @@ pub(super) fn open_thread(
         // The list of its work, which its newest models do not have unless they are told.
         how["config"]["tools"] = json!({"update_plan": {"enabled": true}});
     }
+    if job.compact_at > 0 {
+        how["config"]["model_auto_compact_token_limit"] = json!(job.compact_at);
+    }
     let opened = if job.session.is_empty() {
         server.ask("thread/start", how)?
     } else {

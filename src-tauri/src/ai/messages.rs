@@ -21,6 +21,8 @@ pub enum MessageKind {
     Aside,
     /// The list that its AI made of its work in this turn.
     Todos,
+    /// Its AI summed up all that came before, to go on with more room.
+    Compacted,
 }
 
 /// What an action does. The window says it in the present or in the past.
@@ -77,7 +79,7 @@ pub struct Message {
     pub live: bool,
     /// Its turn ended before it did.
     pub unfinished: bool,
-    /// When the person asked for it. With 0, nobody kept it.
+    /// When the person asked for it, or when it happened. With 0, nobody kept it.
     pub asked_at: i64,
     /// The turn that it began, if the person can go back to before it.
     pub turn: Option<String>,
@@ -85,6 +87,8 @@ pub struct Message {
     pub todos: Vec<Todo>,
     /// Which one of them it is for.
     pub todo: Option<String>,
+    /// It is no step of a turn: it came once the one before was over.
+    pub between_turns: bool,
     #[serde(skip)]
     pub id: String,
     /// How much the turn had said before it.

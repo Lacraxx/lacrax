@@ -1,4 +1,4 @@
-.ending {
+.line {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -6,7 +6,11 @@
   font-size: var(--text-m);
   color: var(--muted);
 }
-.ending time {
+.line svg,
+.line time {
+  flex: none;
+}
+.line time {
   margin-left: auto;
   font-size: var(--text-s);
 }

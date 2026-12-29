@@ -2,6 +2,7 @@
 
 use super::{
     Engine, Said,
+    compact::runs_of,
     copies::has_copy,
     watch::{outcome, ran_out},
 };
@@ -175,6 +176,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskBusy.into());
         }
+        self.stop(id)?;
         if t.discarded {
             return Err(Reason::WorkDiscarded.into());
         }
@@ -302,9 +304,11 @@ impl Engine {
 
     /// The session that its AI goes on from, and the last thing of these turns that it keeps in it.
     fn last_known(&self, t: &Task, turns: &[Turn]) -> Res<Option<(String, String)>> {
-        for turn in turns.iter().rev() {
-            let (session, kept, ended_well) = self.with_reader(t, &turn.id, |l| {
-                l.read(&self.run(&turn.id).events());
+        let compactions = self.db().compactions(&t.id)?;
+        // Summed up after one of them, it goes on from there and not from all that was said.
+        for run in turns.iter().flat_map(|x| runs_of(x, &compactions)).rev() {
+            let (session, kept, ended_well) = self.with_reader(t, run, |l| {
+                l.read(&self.run(run).events());
                 let ended_well = l.finish.as_ref().is_some_and(|f| !f.error);
                 (l.session.clone(), l.kept.clone(), ended_well)
             });
@@ -323,12 +327,14 @@ impl Engine {
         if t.session_started && t.forks_at.is_empty() {
             return &[];
         }
-        let is_kept = |turn: &Turn| {
-            self.with_reader(t, &turn.id, |l| {
-                l.read(&self.run(&turn.id).events());
+        let compactions = self.db().compactions(&t.id).unwrap_or_default();
+        let has_it = |run: &str| {
+            self.with_reader(t, run, |l| {
+                l.read(&self.run(run).events());
                 !t.forks_at.is_empty() && l.kept.contains(&t.forks_at)
             })
         };
+        let is_kept = |turn: &Turn| runs_of(turn, &compactions).any(has_it);
         let first = turns.iter().rposition(is_kept).map_or(0, |i| i + 1);
         &turns[first..]
     }

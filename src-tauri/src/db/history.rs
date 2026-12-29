@@ -96,6 +96,12 @@ const MIGRATIONS: &[&str] = &[
      insert or ignore into data select 'settings', '{}' where exists (select 1 from tasks);
      update data set value = json_set(value, '$.permissions', 'default')
        where name = 'settings' and coalesce(json_extract(value, '$.permissions'), 'acceptEdits') = 'acceptEdits';",
+    "alter table tasks add column compact_at integer not null default 0;
+     alter table tasks add column compacts_next integer not null default 0;
+     create table compactions (
+       id text primary key, task text not null references tasks (id), place text not null, pid integer not null default 0,
+       started_at integer not null default 0, closed integer not null default 0, asked_at integer not null);
+     create index compactions_of_a_task on compactions (task);",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

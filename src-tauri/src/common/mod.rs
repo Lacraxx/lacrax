@@ -15,7 +15,7 @@ mod text;
 mod unix;
 
 pub(crate) use files::{unreadable, write_whole};
-pub(crate) use json::{as_list, as_text};
+pub(crate) use json::{as_list, as_moment, as_text};
 pub(crate) use log::Log;
 pub use problem::{Problem, Reason};
 pub(crate) use program::{Program, drop_variables, find, no_window};

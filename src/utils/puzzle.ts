@@ -1,6 +1,6 @@
-import { isStill, keepBeating, SETTLES } from './beats';
+import { GLIDES, isStill, keepBeating, SETTLES } from './beats';
 
-export type Does = 'think' | 'work' | 'rest';
+export type Does = 'think' | 'work' | 'compact' | 'rest';
 
 // The four places, in the order in which the gap goes round.
 const SPOTS = [
@@ -10,6 +10,7 @@ const SPOTS = [
   [0, 1],
 ] as const;
 const DIM = 0.35;
+const TOGETHER = 'translate(calc(var(--step) * 0.5), calc(var(--step) * 0.5)) scale(1.25)';
 
 const at = (spot: number, out = 0) => {
   const [x, y] = SPOTS[spot]!.map((n) => n + (n ? out : -out));
@@ -24,6 +25,7 @@ export function puzzleOf(pieces: HTMLElement[]) {
   let gap = 1;
   let turn = 0;
   let hasMoved = false;
+  let areTogether = false;
 
   const light = (i: number, to: number) => {
     if (lit[i] === to) return;
@@ -48,6 +50,19 @@ export function puzzleOf(pieces: HTMLElement[]) {
     [places[i], gap] = [gap, from];
     return 850;
   };
+  // All of them to the middle, one over the other, and back.
+  const gather = () => {
+    areTogether = !areTogether;
+    moving.forEach((el, i) => {
+      light(i, 1);
+      const apart = { transform: at(places[i]!) };
+      const both = [apart, { transform: TOGETHER }];
+      const [before, after] = areTogether ? both : both.reverse();
+      el.animate([before!, after!], { duration: 280, easing: areTogether ? GLIDES : SETTLES });
+      el.style.transform = after!.transform;
+    });
+    return areTogether ? 850 : 700;
+  };
   const end = () => {
     moving.forEach((el) => (el.style.opacity = ''));
     lit.fill(1);
@@ -65,8 +80,10 @@ export function puzzleOf(pieces: HTMLElement[]) {
 
   // What it does from now on, and how it is told to stop.
   return (does: Does) => {
+    // Each one in its place, before it does anything else.
+    if (areTogether && does !== 'compact') gather();
     if (does === 'rest') return void end();
     hasMoved = true;
-    return keepBeating(does === 'think' ? think : work);
+    return keepBeating({ think, work, compact: gather }[does]);
   };
 }

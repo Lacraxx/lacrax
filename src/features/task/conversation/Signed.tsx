@@ -13,11 +13,13 @@ import styles from './Signed.module.css';
 // Under its work, who did it. While it goes on, what it is on now, in sight also from above.
 export function Signed({
   task,
+  isLast,
   isWorking,
   isWriting,
   now,
 }: {
   task: Task;
+  isLast: boolean;
   isWorking: boolean;
   // Its words come right under this, and they say enough of what it does.
   isWriting: boolean;
@@ -26,15 +28,19 @@ export function Signed({
   const app = useApp();
   const t = useT();
   const isAgent = !!app.agent(task.agent);
+  // By itself, in the middle of its work, or after it, because the person asked for it.
+  const compacts = now?.kind === 'compacted' || (!isWorking && isLast && task.is_compacting);
   const isBusy = isWriting || !!now;
+  const does = compacts ? 'compact' : !isWorking ? 'rest' : isBusy ? 'work' : 'think';
+  const isWaiting = task.status === 'queued';
   // The name is not for a screen reader: it heard it before the work, as the title of all this.
   return (
     <div className={classes(styles.signed, isWorking && styles.live)}>
       <span className={styles.icon}>
         {isAgent ? (
-          <TaskFace task={task} size={28} thinks={isWorking} />
+          <TaskFace task={task} size={28} thinks={isWorking || compacts} />
         ) : (
-          <Puzzle does={!isWorking ? 'rest' : isBusy ? 'work' : 'think'} />
+          <Puzzle does={does} />
         )}
       </span>
       <div className={styles.by}>
@@ -49,7 +55,8 @@ export function Signed({
           <Working
             since={task.since}
             step={
-              now && (
+              now &&
+              !compacts && (
                 <>
                   {verbFor(t, now)}
                   <span className={classes(styles.subject, 'code truncate')} data-tip={now.text}>
@@ -59,7 +66,15 @@ export function Signed({
               )
             }
           >
-            {now ? t`Working…` : task.status === 'queued' ? t`Starting…` : t`Thinking…`}
+            {compacts
+              ? t`Compacting the conversation…`
+              : now
+                ? t`Working…`
+                : isWaiting && task.is_compacting
+                  ? t`It starts once the conversation is compacted`
+                  : isWaiting
+                    ? t`Starting…`
+                    : t`Thinking…`}
           </Working>
         )}
       </div>

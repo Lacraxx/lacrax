@@ -654,3 +654,40 @@ fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn()
     assert_eq!(asked[..2], [r#"["asked","first thing"]"#, r#"["asked","remember"]"#]);
     assert_eq!(asked.len(), 3, "the one that was stopped is not in it twice");
 }
+
+#[test]
+fn a_conversation_of_codex_is_summed_up_out_of_any_turn() {
+    let m = bench();
+    let t = m.wait_for(&create(&m, "write one").id, Status::Review);
+    let full = || {
+        let c = m.engine.context(&t.id, false).unwrap().unwrap();
+        (c.used, c.limit, c.most)
+    };
+    assert_eq!(full(), (5100, 258_400, 258_400));
+    assert!(m.engine.context(&t.id, true).unwrap().unwrap().parts.is_empty(), "it does not say it");
+    fs::write(Path::new(&t.folder).join("hold"), "").unwrap();
+    m.engine.compact(&t.id, true).unwrap();
+    m.engine.send(&t.id, Prompt { text: "remember".into(), ..Default::default() }).unwrap();
+    m.engine.tick();
+    let now = m.engine.db().task(&t.id).unwrap();
+    assert!(now.is_compacting && now.status == Status::Queued);
+    fs::write(Path::new(&t.folder).join("go"), "").unwrap();
+    m.wait_for(&t.id, Status::Review);
+    let told = m.engine.conversation(&t.id).unwrap();
+    let line = told.iter().find(|x| x.kind == MessageKind::Compacted).unwrap();
+    assert!(line.between_turns && !line.live && !line.error && !line.unfinished);
+    assert_eq!(line.asked_at, 1_798_509_753_138);
+    assert_eq!(said(&m, &t), "write one");
+
+    // The place that the person chose goes with each turn.
+    m.engine.set_compact_at(&t.id, 200_000).unwrap();
+    m.engine.send(&t.id, Prompt { text: "room".into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    assert_eq!((said(&m, &t).as_str(), full()), ("200000", (5100, 200_000, 258_400)));
+    m.engine.compact(&t.id, true).unwrap();
+    while m.engine.db().task(&t.id).unwrap().is_compacting {
+        m.engine.tick();
+        sleep(Duration::from_millis(50));
+    }
+    assert_eq!(full().0, 1300);
+}

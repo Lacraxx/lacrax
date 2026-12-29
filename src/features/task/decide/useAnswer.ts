@@ -5,7 +5,7 @@ import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
 import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import type { Review } from '@lacrax/features/task/code/useReview';
-import { AUTO, emptyPrompt, hasChanges, isChat, joinPrompts } from '@lacrax/utils/tasks';
+import { AUTO, emptyPrompt, hasChanges, isActive, isChat, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
 const HOLD = 700;
@@ -141,7 +141,8 @@ export function useAnswer(task: Task, review: Review) {
           ? ''
           : t`Task cancelled. Its changes are in the branch ${branch}.`,
       ),
-    stop: () => void app.run(() => api.stop(id), t`Task stopped.`),
+    // Of one that was only being compacted, its line already says it.
+    stop: () => void app.run(() => api.stop(id), isActive(task) ? t`Task stopped.` : ''),
     // If it cannot, whoever asked for it says why.
     rewind: async (turn: string) => {
       const back = await api.rewind(id, turn);

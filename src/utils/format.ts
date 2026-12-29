@@ -32,6 +32,13 @@ export function formatTokens(t: T, n: number) {
   return n >= 1000 ? t`${thousands}k tokens` : t`{${n} | one: # token | other: # tokens}`;
 }
 
+// In thousands or, from there on, in millions: how full something is needs no more.
+export function formatAmount(t: T, n: number) {
+  const [thousands, millions] = [Math.round(n / 1000), Math.round(n / 1_000_000)];
+  if (thousands >= 1000) return t`{${millions} | one: # million | other: # million}`;
+  return n >= 1000 ? t`${thousands}k` : String(n);
+}
+
 // Without its folders, whichever way the system writes them.
 export const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 

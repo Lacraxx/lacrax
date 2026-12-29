@@ -11,6 +11,7 @@ import { formatMoment } from '@lacrax/utils/format';
 import { GoBack } from '@lacrax/features/task/rewind/GoBack';
 import { waitsForLimit } from '@lacrax/utils/tasks';
 import { isChange, partsOf, type Step, type Turn } from '@lacrax/utils/turns';
+import { Compacted } from './Compacted';
 import { Signed } from './Signed';
 import { Work } from './Work';
 import styles from './ConversationTurn.module.css';
@@ -64,16 +65,29 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
               startsOpen={isLast && !answer}
               isOver={!isWorking && !(isLast && status === 'permission')}
               asks={status === 'permission'}
+              who={whoDoes(app, task)}
               changes={changes}
               openChanges={openChanges}
             />
           ) : (
-            done.map((step) => <AgentText key={step.at}>{step.text}</AgentText>)
+            done.map((step) =>
+              step.kind === 'compacted' ? (
+                <Compacted key={step.at} task={task} message={step} />
+              ) : (
+                <AgentText key={step.at}>{step.text}</AgentText>
+              ),
+            )
           )}
         </div>
       )}
       {(isWorking || words.length > 0) && (
-        <Signed task={task} isWorking={isWorking} isWriting={words.length > 0} now={now} />
+        <Signed
+          task={task}
+          isLast={isLast}
+          isWorking={isWorking}
+          isWriting={words.length > 0}
+          now={now}
+        />
       )}
       {words.length > 0 && (
         <div className={styles.says}>

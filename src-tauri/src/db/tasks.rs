@@ -7,7 +7,8 @@ use serde_json::json;
 
 const TASKS: &str = "select id, project, title, is_named, status, decision, branch, folder, base, session, session_started, forks_at, \
 ai, agent, model, actual_model, effort, permissions, (select coalesce(sum(tokens), 0) from turns where task = tasks.id) as tokens, \
-files, added, removed, created_at, since, is_seen, is_pinned, starts_at, started_from, merged_into, discarded, pull_request, uploaded from tasks";
+files, added, removed, created_at, since, is_seen, is_pinned, starts_at, started_from, merged_into, discarded, pull_request, uploaded, \
+compact_at, compacts_next, exists (select 1 from compactions where task = tasks.id and closed = 0) as is_compacting from tasks";
 
 fn status_text(s: Status) -> String {
     serde_json::to_value(s).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
@@ -48,6 +49,9 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         discarded: r.get("discarded")?,
         pull_request: r.get("pull_request")?,
         uploaded: r.get("uploaded")?,
+        compact_at: r.get::<_, i64>("compact_at")? as u64,
+        compacts_next: r.get("compacts_next")?,
+        is_compacting: r.get("is_compacting")?,
         doing: None,
     })
 }
@@ -97,7 +101,8 @@ impl Db {
     /// With all that was said in it, or nothing at all.
     pub fn delete_task(&self, id: &str) -> Res<()> {
         self.together(|| {
-            for table in ["turns", "rewinds", "check_runs", "comments", "seen_files"] {
+            for table in ["turns", "rewinds", "compactions", "check_runs", "comments", "seen_files"]
+            {
                 self.change(&format!("delete from {table} where task = ?1"), [id])?;
             }
             self.change("delete from tasks where id = ?1", [id])
@@ -236,7 +241,10 @@ mod tests {
     fn a_long_history_is_never_read_whole_for_each_task() {
         let ask = format!("explain query plan {TASKS}");
         let plan = with_a_task().all(&ask, [], |r| r.get::<_, String>("detail")).unwrap();
-        assert!(plan.iter().any(|x| x.contains("SEARCH turns USING INDEX")), "{plan:?}");
+        for table in ["turns", "compactions"] {
+            let is_found = |x: &String| x.contains(&format!("SEARCH {table} USING"));
+            assert!(plan.iter().any(is_found), "{table}: {plan:?}");
+        }
     }
 
     #[test]

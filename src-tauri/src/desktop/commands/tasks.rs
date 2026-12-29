@@ -2,7 +2,7 @@
 
 use super::Backend;
 use crate::{
-    ai::Message,
+    ai::{Context, Message},
     common::Res,
     db::Task,
     engine::{self, ImageAttachment, Looked, Prompt, RewindCheck, Said},
@@ -131,6 +131,23 @@ pub(crate) fn wait_for_limit(
 #[tauri::command(async)]
 pub(crate) fn conversation(engine: Backend, task: String) -> Res<Vec<Message>> {
     engine.conversation(&task)
+}
+
+/// How full it is, and what fills it if it is asked for `whole`.
+#[tauri::command(async)]
+pub(crate) fn context(engine: Backend, task: String, whole: bool) -> Res<Option<Context>> {
+    engine.context(&task, whole)
+}
+
+/// Now, or once its agent ends. Not `wanted`: it no longer waits for that.
+#[tauri::command(async)]
+pub(crate) fn compact_task(engine: Backend, task: String, wanted: bool) -> Res<()> {
+    engine.compact(&task, wanted)
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_compact_at(engine: Backend, task: String, tokens: u64) -> Res<()> {
+    engine.set_compact_at(&task, tokens)
 }
 
 /// The images that went with a message, also with one that nobody has read yet.

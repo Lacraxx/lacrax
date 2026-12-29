@@ -4,7 +4,7 @@ use super::{Engine, said::Waiting};
 use crate::{
     ai::{self, Aside, Doing, EventReader, Message, MessageKind, Run, Todo, said},
     common::{Res, lock},
-    db::{Rewind, Task, Turn},
+    db::{Compaction, Rewind, Task, Turn},
 };
 use std::{collections::HashMap, sync::MutexGuard};
 
@@ -14,8 +14,17 @@ pub(super) struct Readers {
     /// The task on the window. The others are forgotten when they end.
     pub(super) shown: String,
     pub(super) tasks: HashMap<String, HashMap<String, EventReader>>,
+    /// Where Claude sums up a conversation if the person chose nothing here, by its model.
+    pub(super) limits: HashMap<String, u64>,
     /// Those that are building an agent, by turn.
     pub(super) builders: HashMap<String, super::agents::Builder>,
+}
+
+/// All that there is of a conversation, also what was put aside.
+struct Whole {
+    turns: Vec<Turn>,
+    rewinds: Vec<Rewind>,
+    compactions: Vec<Compaction>,
 }
 
 fn asked_in(t: &Task, turn: &Turn) -> Message {
@@ -86,33 +95,38 @@ impl Engine {
     }
 
     pub fn conversation(&self, id: &str) -> Res<Vec<Message>> {
-        let (t, turns, rewinds) = {
+        let (t, whole) = {
             let db = self.db();
-            (db.task(id)?, db.every_turn(id)?, db.rewinds(id)?)
+            let whole = Whole {
+                turns: db.every_turn(id)?,
+                rewinds: db.rewinds(id)?,
+                compactions: db.compactions(id)?,
+            };
+            (db.task(id)?, whole)
         };
         self.show(id);
-        Ok(self.told(&t, &turns, &rewinds, ""))
+        Ok(self.told(&t, &whole, ""))
     }
 
     /// The conversation, or what was put aside one of the times that the person went back.
-    fn told(&self, t: &Task, turns: &[Turn], rewinds: &[Rewind], of: &str) -> Vec<Message> {
+    fn told(&self, t: &Task, whole: &Whole, of: &str) -> Vec<Message> {
         // Each one, where it happened: at the very start, or after the turn that was left last.
-        let aside = |place: &str| {
-            let here = rewinds.iter().filter(|r| r.place == place && r.id != of);
-            let put = |r: &Rewind| Message {
-                kind: MessageKind::Aside,
-                aside: Some(Aside {
-                    id: r.id.clone(),
-                    at: r.created_at,
-                    files: r.files,
-                    messages: self.told(t, turns, rewinds, &r.id),
-                }),
-                ..Default::default()
+        let between = |place: &str| {
+            let here = whole.rewinds.iter().filter(|r| r.place == place && r.id != of);
+            let put = |r: &Rewind| {
+                let messages = self.told(t, whole, &r.id);
+                let (id, at) = (r.id.clone(), r.created_at);
+                let aside = Some(Aside { id, at, files: r.files, messages });
+                (at, Message { kind: MessageKind::Aside, aside, ..Default::default() })
             };
-            here.map(put).collect::<Vec<_>>()
+            let summed = whole.compactions.iter().filter(|c| c.place == place);
+            let summed = summed.map(|c| (c.asked_at, self.told_compaction(t, c)));
+            let mut all: Vec<_> = summed.chain(here.map(put)).collect();
+            all.sort_by_key(|(at, _)| *at);
+            all.into_iter().map(|(_, m)| m)
         };
-        let mut all = if of.is_empty() { aside("") } else { Vec::new() };
-        let mut mine = turns.iter().filter(|x| x.aside == of).peekable();
+        let mut all: Vec<_> = if of.is_empty() { between("").collect() } else { Vec::new() };
+        let mut mine = whole.turns.iter().filter(|x| x.aside == of).peekable();
         let mut known = Vec::new();
         while let Some(turn) = mine.next() {
             all.push(asked_in(t, turn));
@@ -120,7 +134,7 @@ impl Engine {
             if mine.peek().is_none() {
                 all.extend(still_unread(&self.run(&turn.id), &turn.id));
             }
-            all.extend(aside(&turn.id));
+            all.extend(between(&turn.id));
         }
         all
     }
@@ -164,6 +178,14 @@ impl Engine {
         let mut r = self.readers();
         let turns = r.tasks.entry(t.id.clone()).or_default();
         f(turns.entry(turn.into()).or_insert_with(|| EventReader::new(t.ai, &t.folder)))
+    }
+
+    /// What it said, unless it is on the window: whoever wants it later reads it again.
+    pub(super) fn forget_reader(&self, task: &str) {
+        let mut r = self.readers();
+        if r.shown != task {
+            r.tasks.remove(task);
+        }
     }
 
     /// The window moves to another task: the one it leaves is forgotten if it had ended.

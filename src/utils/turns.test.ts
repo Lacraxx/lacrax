@@ -70,6 +70,28 @@ test('what it is on now is told once, and what may be its answer is in its place
   expect(parts('stopped', says('Half wa'))).toEqual([[], undefined, ['Half wa'], false]);
 });
 
+test('what is summed up between two turns is in none of them, and in the middle of one it is', () => {
+  const summed = (change: Partial<Message> = {}) => message({ kind: 'compacted', ...change });
+  const said = [you('Fix it'), says('Fixed'), summed({ live: true, between_turns: true })];
+  const [first, line, ...rest] = turnsOf(said, 'review');
+  expect([first!.isLast, first!.answer?.text, line!.compacted?.at]).toEqual([true, 'Fixed', 2]);
+  expect(rest).toEqual([]);
+
+  const work = [you('Fix it'), did('edit', 'a.ts'), summed({ live: true })];
+  const [turn] = turnsOf(work, 'running');
+  const { done, now, isBoxed } = partsOf(turn!, true);
+  expect([now?.kind, done.length, isBoxed]).toEqual(['compacted', 1, true]);
+  // With nothing else done there is no box to open: its line is enough.
+  const only = turnsOf([you('Hi'), summed(), says('Hello')], 'review')[0]!;
+  expect([partsOf(only, false).isBoxed, partsOf(only, false).done.length]).toEqual([false, 1]);
+
+  const marks = (change: Partial<Message>) =>
+    marksOf(t, [did('edit', 'a.ts'), summed(change)]).map((x) => x.text);
+  expect(marks({})).toEqual(['It compacted the conversation']);
+  for (const change of [{ live: true }, { error: true }, { unfinished: true }])
+    expect(marks(change)).toEqual([]);
+});
+
 test('only what it looks at goes together: a change, a command or a failure stands alone', () => {
   const [turn] = turnsOf(
     [

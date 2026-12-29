@@ -1,6 +1,7 @@
 //! What every AI has in common, and which ones there are: `claude/` and `codex/`.
 
 mod account;
+mod context;
 mod diff;
 pub mod leaving;
 mod messages;
@@ -15,6 +16,7 @@ mod todos;
 pub(crate) mod took;
 
 pub use account::*;
+pub use context::*;
 pub(crate) use diff::diff_lines;
 pub use messages::*;
 pub use process::*;
@@ -142,6 +144,14 @@ impl Ai {
             // Stopped at once, it may not have written down the last things it said.
             Self::Claude if !ended_well => claude::last_kept(program, folder, session, turn),
             _ => Ok(turn.last().cloned()),
+        }
+    }
+
+    /// How full a conversation is, without spending any plan. Nothing: it only says it as it works.
+    pub fn context(self, program: &Path, of: &Kept) -> Res<Option<Context>> {
+        match self {
+            Self::Claude => claude::context(program, of).map(Some),
+            Self::Codex => Ok(None),
         }
     }
 

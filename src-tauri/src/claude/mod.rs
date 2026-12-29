@@ -2,6 +2,7 @@
 
 mod account;
 mod cli;
+mod context;
 mod control;
 mod events;
 pub mod permissions;
@@ -13,6 +14,7 @@ pub mod took;
 
 pub use account::*;
 pub use cli::*;
+pub use context::context;
 pub use control::last_kept;
 pub(crate) use events::{is_about, on_event};
 pub use pieces::*;

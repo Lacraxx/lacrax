@@ -32,10 +32,16 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
             r.todos.set(all.map(|x| (as_text(&x["step"]), as_text(&x["status"]))));
         }
         // On going back to a conversation, Codex repeats what it had used.
-        "thread/tokenUsage/updated" if r.initialized => {
-            let used = |k: &str| p["tokenUsage"]["last"][k].as_u64().unwrap_or(0);
-            let fresh = used("inputTokens").saturating_sub(used("cachedInputTokens"));
-            r.tokens += fresh + used("outputTokens");
+        "thread/tokenUsage/updated" => {
+            let usage = &p["tokenUsage"];
+            let used = |k: &str| usage["last"][k].as_u64();
+            r.used = used("totalTokens").or(r.used);
+            r.most = usage["modelContextWindow"].as_u64().unwrap_or(r.most);
+            if r.initialized {
+                let used = |k: &str| used(k).unwrap_or(0);
+                let fresh = used("inputTokens").saturating_sub(used("cachedInputTokens"));
+                r.tokens += fresh + used("outputTokens");
+            }
         }
         "account/rateLimits/updated" => {
             r.limits = read_limits(&p["rateLimits"]);
@@ -76,8 +82,10 @@ fn finish(r: &mut EventReader, turn: &Value) {
 }
 
 fn start(r: &mut EventReader, item: &Value) {
-    if item["type"] == "agentMessage" {
-        r.partial.clear();
+    match as_text(&item["type"]) {
+        "agentMessage" => r.partial.clear(),
+        "contextCompaction" => return r.compacts(),
+        _ => {}
     }
     let id = as_text(&item["id"]);
     for (verb, what) in actions(&r.folder, &r.agent, item) {
@@ -88,6 +96,13 @@ fn start(r: &mut EventReader, item: &Value) {
 fn complete(r: &mut EventReader, item: &Value) {
     if matches!(item["type"].as_str(), Some("agentMessage" | "plan")) {
         return r.says(as_text(&item["text"]));
+    }
+    if item["type"] == "contextCompaction" {
+        // How much is left it says apart, right before this.
+        let used = r.used;
+        r.has_compacted(item["completedAtMs"].as_i64().unwrap_or(0), None);
+        r.used = used;
+        return;
     }
     let id = as_text(&item["id"]);
     // Some only say that they ended.
@@ -377,6 +392,31 @@ mod tests {
             ("thread/tokenUsage/updated", used),
         ];
         assert_eq!(read(&events).tokens, 50);
+    }
+
+    #[test]
+    fn how_full_it_is_and_when_it_sums_up() {
+        let usage = |last: Value| {
+            let usage = json!({"last": last, "total": {"totalTokens": 99999}, "modelContextWindow": 258_400});
+            ("thread/tokenUsage/updated", json!({"threadId": "t", "tokenUsage": usage}))
+        };
+        let item = |at: Value| {
+            let item = json!({"type": "contextCompaction", "id": "1", "completedAtMs": at});
+            json!({"threadId": "t", "item": item})
+        };
+        // Before its turn begins it says again what there was, and that is not spent twice.
+        let again = usage(json!({"totalTokens": 10507, "inputTokens": 10502, "outputTokens": 5}));
+        let r = read(&[again.clone(), ("item/started", item(Value::Null))]);
+        assert_eq!((r.used, r.most, r.tokens), (Some(10507), 258_400, 0));
+        assert!(r.messages[0].live && r.messages[0].kind == MessageKind::Compacted);
+        let r = read(&[
+            again,
+            ("item/started", item(Value::Null)),
+            usage(json!({"totalTokens": 1299})),
+            ("item/completed", item(json!(1_798_509_753_138_i64))),
+        ]);
+        assert_eq!((r.used, r.messages.len()), (Some(1299), 1));
+        assert_eq!((r.messages[0].live, r.messages[0].asked_at), (false, 1_798_509_753_138));
     }
 
     #[test]

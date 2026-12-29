@@ -43,6 +43,10 @@ pub struct EventReader {
     /// Its account has no session.
     pub(crate) signed_out: bool,
     pub tokens: u64,
+    /// What the conversation takes, with 0 when nobody knows. Nothing: it has not said it.
+    pub(crate) used: Option<u64>,
+    /// The most that its model takes. With 0, it has not said it.
+    pub(crate) most: u64,
     pub(crate) limits: Vec<Limit>,
     /// The window of the plan that let nothing else through.
     pub(crate) spent: Option<Limit>,
@@ -103,6 +107,27 @@ impl EventReader {
     /// One more, for the part of its work that it is on.
     pub(crate) fn tell(&mut self, message: Message) {
         self.messages.push(Message { todo: self.todos.now(), ..message });
+    }
+
+    /// It begins to sum up what was said, by itself or because the person asked for it.
+    pub(crate) fn compacts(&mut self) {
+        if !self.messages.iter().any(|m| m.live && m.kind == MessageKind::Compacted) {
+            self.tell(Message { kind: MessageKind::Compacted, live: true, ..Default::default() });
+        }
+    }
+
+    /// And it has done it or, with why, it could not.
+    pub(crate) fn has_compacted(&mut self, at: i64, why_not: Option<&str>) {
+        self.compacts();
+        let Some(m) = self.messages.iter_mut().rfind(|m| m.kind == MessageKind::Compacted) else {
+            return;
+        };
+        (m.live, m.asked_at, m.error) = (false, at, why_not.is_some());
+        m.text = why_not.unwrap_or_default().into();
+        if why_not.is_none() {
+            // Its instructions and its tools go in again: how much is left is said later.
+            self.used = Some(0);
+        }
     }
 
     /// Adds what its events do not say. Of a turn that is over, it is read from disk only once.
