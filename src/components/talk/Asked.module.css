@@ -63,14 +63,3 @@
   gap: 10px;
   margin-top: 8px;
 }
-.place {
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  overflow-wrap: anywhere;
-  color: var(--accent);
-}
-.place:hover {
-  text-decoration: underline;
-}

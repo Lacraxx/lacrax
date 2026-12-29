@@ -1,6 +1,6 @@
 import { useT } from '@verbaly/react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FileText, Folder, Plus } from 'lucide-react';
+import { AtSign, FileText, Folder, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { Option } from '@lacrax/components/ui/Option';
@@ -11,10 +11,13 @@ import styles from './AttachMenu.module.css';
 // What can go with a message. Windows asks which one, and here only its path arrives.
 export function AttachMenu({
   folder,
+  onName,
   onChoose,
 }: {
   // What is read of it, if it is not all.
   folder?: string;
+  // One of the project is only named: its agent already has it.
+  onName?: () => void;
   onChoose: (paths: string[]) => void;
 }) {
   const t = useT();
@@ -49,6 +52,16 @@ export function AttachMenu({
         };
         return (
           <>
+            {onName &&
+              line(
+                <AtSign size={16} aria-hidden />,
+                t`A file of the project`,
+                t`Or write @ and its name`,
+                () => {
+                  close();
+                  onName();
+                },
+              )}
             {line(
               <FileText size={16} aria-hidden />,
               t`Images and files`,

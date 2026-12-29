@@ -3,6 +3,7 @@ import { Copy, FileDiff } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
+import type { OpenFile } from '@lacrax/components/talk/Words';
 import { Button } from '@lacrax/components/ui/Button';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
@@ -21,6 +22,7 @@ interface Around {
   changes: FileChange[];
   // To the changes of the task, and of this file if there is one.
   openChanges: (path?: string) => void;
+  openFile?: OpenFile;
   // To before one of the messages of the person.
   goBack?: (message: Step) => void;
 }
@@ -30,7 +32,7 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
   const app = useApp();
   const t = useT();
   const { asked, todos, answer, isLast } = turn;
-  const { status, changes, openChanges, goBack } = around;
+  const { status, changes, openChanges, openFile, goBack } = around;
   const isStarting = status === 'queued' && !waitsForLimit(task);
   const isWorking = isLast && (status === 'running' || isStarting);
   const { done, now, words, isBoxed } = partsOf(turn, isWorking);
@@ -40,9 +42,7 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
       {asked && (
         <Asked
           {...asked}
-          openFile={(path) =>
-            changes.some((x) => x.path === path) ? () => openChanges(path) : undefined
-          }
+          openFile={openFile}
           near={
             (asked.asked_at > 0 || asked.turn) && (
               <>
@@ -68,6 +68,7 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
               who={whoDoes(app, task)}
               changes={changes}
               openChanges={openChanges}
+              openFile={openFile}
             />
           ) : (
             done.map((step) =>

@@ -6,6 +6,8 @@ import { AttachedList } from '@lacrax/components/write/AttachedList';
 import type { Attached, Comment } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { commentsOn, hasColumns } from '@lacrax/utils/turns';
+import { FileLink } from './FileLink';
+import { type OpenFile, Words } from './Words';
 import styles from './Asked.module.css';
 
 const LINES = 10;
@@ -32,8 +34,7 @@ export function Asked({
   attached?: Attached[];
   // What they said of some lines of the changes.
   comments?: Comment[];
-  // To where that file is, if it can still be seen.
-  openFile?: (path: string) => (() => void) | undefined;
+  openFile?: OpenFile;
   // Nobody has read it yet.
   waits?: boolean;
   // When it was, and what can be done with it. It shows up with the mouse over it, or the focus.
@@ -50,15 +51,16 @@ export function Asked({
       <div className={styles.bubble} data-waits={waits || undefined}>
         {text && (
           <div className={classes(styles.words, 'selectable', isLong && !isWhole && styles.cut)}>
-            {text.split(/(\n{2,})/).map((part, i) =>
-              hasColumns(part) ? (
+            {text.split(/(\n{2,})/).map((part, i) => {
+              const words = <Words key={i} text={part} openFile={openFile} />;
+              return hasColumns(part) ? (
                 <span key={i} className="code">
-                  {part}
+                  {words}
                 </span>
               ) : (
-                part
-              ),
-            )}
+                words
+              );
+            })}
           </div>
         )}
         {isLong && (
@@ -80,13 +82,7 @@ export function Asked({
   );
 }
 
-function Said({
-  comments,
-  openFile,
-}: {
-  comments: Comment[];
-  openFile?: (path: string) => (() => void) | undefined;
-}) {
+function Said({ comments, openFile }: { comments: Comment[]; openFile?: OpenFile }) {
   const t = useT();
   if (!comments.length) return null;
   return (
@@ -99,9 +95,7 @@ function Said({
           return (
             <li key={id}>
               {open ? (
-                <button type="button" className={classes(styles.place, 'code')} onClick={open}>
-                  {place}
-                </button>
+                <FileLink onOpen={open}>{place}</FileLink>
               ) : (
                 <span className="code muted">{place}</span>
               )}

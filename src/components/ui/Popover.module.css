@@ -27,6 +27,11 @@
       overlay var(--base) allow-discrete,
       display var(--base) allow-discrete;
   }
+  /* It stays over the text, however many lines it has now. */
+  .hints {
+    width: min(460px, anchor-size(width));
+    position-try: flip-block;
+  }
   .popover[data-side='end'] {
     position-area: bottom span-left;
   }

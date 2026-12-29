@@ -116,6 +116,7 @@ pub fn run() {
             commands::rename_project,
             commands::pin,
             commands::project_page,
+            commands::project_files,
             commands::project_checks,
             commands::propose_checks,
             commands::stop_proposing,

@@ -9,7 +9,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { ContextGauge } from '@lacrax/features/task/context/ContextGauge';
 import { MergeOffer } from '@lacrax/features/task/finish/MergeOffer';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
-import type { Aside, Task } from '@lacrax/lib/api';
+import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
 import { hasWork, isActive, isBlocked, isChat, isClosed, titleOf } from '@lacrax/utils/tasks';
 import { Comments } from './Comments';
@@ -20,10 +20,12 @@ import styles from './Dock.module.css';
 export function Dock({
   task,
   answer,
+  changes,
   attempt,
 }: {
   task: Task;
   answer: Answer;
+  changes: FileChange[];
   // The one that the person has just gone back from.
   attempt?: Aside;
 }) {
@@ -107,6 +109,15 @@ export function Dock({
               : undefined
           }
           onlyText={isAsking}
+          files={
+            isChat(task)
+              ? undefined
+              : {
+                  of: task.id,
+                  ask: () => api.files(task.id),
+                  changed: changes.map((x) => x.path),
+                }
+          }
           tools={
             <HowMenus
               prompt={prompt}

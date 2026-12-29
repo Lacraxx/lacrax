@@ -5,6 +5,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
 } from 'react';
 import { classes } from '@lacrax/utils/classes';
@@ -77,5 +78,37 @@ export function Popover({
         {typeof children === 'function' ? children(close) : children}
       </div>
     </>
+  );
+}
+
+// What fits what is being written, over its field. The keyboard stays there, and chooses from it.
+export function Hints({
+  id,
+  name,
+  anchor,
+  children,
+}: {
+  id: string;
+  name: string;
+  // Over what it goes, by the name of its anchor, and never wider.
+  anchor: string;
+  children: ReactNode;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  // It is there while there is something to choose. The tests have no popovers.
+  useLayoutEffect(() => void list.current?.togglePopover?.(true), []);
+  return (
+    <div
+      ref={list}
+      id={id}
+      popover="manual"
+      role="listbox"
+      aria-label={name}
+      data-side="above"
+      className={classes(styles.popover, styles.hints)}
+      style={{ positionAnchor: anchor }}
+    >
+      {children}
+    </div>
   );
 }

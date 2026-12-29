@@ -54,6 +54,8 @@ export const api = {
     invoke<void>('rename_project', { project, name }),
   pin: (what: Pinnable, id: string, on: boolean) => invoke<void>('pin', { what, id, on }),
   projectPage: (project: string) => invoke<ProjectPage>('project_page', { project }),
+  // Those of its last commit, which is what a new task finds.
+  projectFiles: (project: string) => invoke<string[]>('project_files', { project }),
   projectChecks: (project: string) => invoke<ProjectChecks>('project_checks', { project }),
   // With nothing in `asked`, from the start. Otherwise, what the person wants to be different.
   proposeChecks: (project: string, ai: Ai, model: string, asked: string, language: string) =>

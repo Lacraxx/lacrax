@@ -1,11 +1,13 @@
 import { useT } from '@verbaly/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { Prompt } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { AttachedImages } from './AttachedImages';
 import { AttachedList } from './AttachedList';
 import { AttachMenu } from './AttachMenu';
+import { MentionList } from './MentionList';
 import { useAttach } from './useAttach';
+import { type Files, useMentions } from './useMentions';
 import styles from './Composer.module.css';
 
 const without = <One,>(all: One[], at: number) => all.filter((_, i) => i !== at);
@@ -20,6 +22,7 @@ export function Composer({
   tail,
   onlyText,
   folder,
+  files,
   tall,
   above,
   tools,
@@ -37,6 +40,8 @@ export function Composer({
   onlyText?: boolean;
   // What is read of a folder, where it is not all of it.
   folder?: string;
+  // Those that can be named with an @. With no project, there are none.
+  files?: Files;
   tall?: boolean;
   // What goes with it and was not attached here.
   above?: ReactNode;
@@ -47,8 +52,10 @@ export function Composer({
 }) {
   const t = useT();
   const { isOver, attach, onPaste } = useAttach(prompt, onChange, onlyText);
+  const { list, field, begin, takes, onWrite } = useMentions(prompt, onChange, files);
+  const anchor = `--${useId()}`;
   return (
-    <div className={classes(styles.box, isOver && styles.over)}>
+    <div className={classes(styles.box, isOver && styles.over)} style={{ anchorName: anchor }}>
       {above && <div className={styles.attached}>{above}</div>}
       <AttachedImages
         images={prompt.images}
@@ -60,14 +67,20 @@ export function Composer({
         className={styles.attached}
         onRemove={(at) => onChange({ ...prompt, attached: without(prompt.attached, at) })}
       />
+      <MentionList {...list} anchor={anchor} />
       <textarea
+        {...field}
         className={classes(styles.text, tall && styles.tall)}
         aria-label={label}
         placeholder={isOver ? t`Drop it to attach it` : placeholder}
         value={prompt.text}
         onPaste={onPaste}
-        onChange={(e) => onChange({ ...prompt, text: e.target.value })}
+        onChange={(e) => {
+          onWrite(e);
+          onChange({ ...prompt, text: e.target.value });
+        }}
         onKeyDown={(e) => {
+          if (takes(e)) return;
           if (send && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send();
@@ -76,7 +89,7 @@ export function Composer({
       />
       {tail && prompt.text.trim() && <p className={styles.tail}>{tail}</p>}
       <div className={styles.toolbar}>
-        {!onlyText && <AttachMenu folder={folder} onChoose={attach} />}
+        {!onlyText && <AttachMenu folder={folder} onName={files && begin} onChoose={attach} />}
         {tools}
         <span className="grow" />
         {after}

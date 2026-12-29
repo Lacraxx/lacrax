@@ -330,6 +330,7 @@ export const sampleAnswers = {
     talk: [],
   },
   project_page: { pieces: [], branch: 'develop' },
+  project_files: [],
   project_checks: {
     list: [
       { check: CHECKS[0], last: 'passed', seconds: 9, gone: '' },

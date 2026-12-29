@@ -31,7 +31,7 @@ export function TaskView({ task }: { task: Task }) {
   // The message that the person is about to go back to.
   const [back, setBack] = useState<Message>();
   const last = lastAsked(thread.data);
-  // Where the changes go. Another one each time: it may be the same file again.
+  // Where what is next to it goes. Another one each time: it may be the same file again.
   const [start, setStart] = useState({ path: '' });
   const [widened, setWidened] = useState(false);
   const isWide = widened && !!beside;
@@ -81,6 +81,7 @@ export function TaskView({ task }: { task: Task }) {
             changes={changes.data ?? []}
             place={`${beside} ${isWide}`}
             openChanges={openChanges}
+            openFile={(path) => show('files', path)}
             takeBack={answer.takeBack}
             goBack={setBack}
             recover={answer.recover}
@@ -103,7 +104,12 @@ export function TaskView({ task }: { task: Task }) {
               {isBlocked(task) ? t`An answer waits for you` : t`It finished. Say if it is good`}
             </button>
           )}
-          <Dock task={task} answer={answer} attempt={lastAttempt(thread.data)} />
+          <Dock
+            task={task}
+            answer={answer}
+            changes={changes.data ?? []}
+            attempt={lastAttempt(thread.data)}
+          />
         </div>
         {beside && (
           <BesidePanel
@@ -128,7 +134,7 @@ export function TaskView({ task }: { task: Task }) {
                 isWide={isWide}
               />
             ) : (
-              <Files task={task} changes={changes.data ?? []} isWide={isWide} />
+              <Files task={task} changes={changes.data ?? []} start={start} isWide={isWide} />
             )}
           </BesidePanel>
         )}

@@ -1,5 +1,6 @@
 import { useT } from '@verbaly/react';
 import { Asked } from '@lacrax/components/talk/Asked';
+import type { OpenFile } from '@lacrax/components/talk/Words';
 import { Button } from '@lacrax/components/ui/Button';
 import type { Message, Status } from '@lacrax/lib/api';
 import styles from './WaitingMessage.module.css';
@@ -8,15 +9,17 @@ import styles from './WaitingMessage.module.css';
 export function WaitingMessage({
   message: { goes_next, ...message },
   status,
+  openFile,
   onTakeBack,
 }: {
   message: Message;
   status: Status;
+  openFile: OpenFile;
   onTakeBack: () => void;
 }) {
   const t = useT();
   return (
-    <Asked {...message} waits>
+    <Asked {...message} openFile={openFile} waits>
       <small className={styles.when}>
         {status === 'question' || status === 'stopped' || status === 'limit'
           ? t`It goes with the next thing you send`

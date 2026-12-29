@@ -71,6 +71,12 @@ impl Engine {
         Ok(ProjectPage { pieces: claude::of_project(&folder), branch })
     }
 
+    /// The files that a new task of it would find in its copy, for the person to name one.
+    pub fn project_files(&self, project: &str) -> Res<Vec<String>> {
+        let repo = PathBuf::from(self.db().project(project)?.path);
+        git::Work::last_commit(&repo).files()
+    }
+
     pub fn pin(&self, what: Pinnable, id: &str, is_pinned: bool) -> Res<()> {
         self.db().pin(what, id, is_pinned)?;
         self.tasks_changed();

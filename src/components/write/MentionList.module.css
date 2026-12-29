@@ -1,0 +1,8 @@
+/* With no room for both, the name is the last one to be cut. */
+.name {
+  flex: 0 1 auto;
+}
+.folder {
+  flex: 0 1000 auto;
+  margin-left: auto;
+}

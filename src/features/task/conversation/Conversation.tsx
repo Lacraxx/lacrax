@@ -1,11 +1,14 @@
 import { useT } from '@verbaly/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Thread } from '@lacrax/components/talk/Thread';
+import type { OpenFile } from '@lacrax/components/talk/Words';
 import { Bone, Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import type { Aside, FileChange, Message, Task } from '@lacrax/lib/api';
+import { mentions } from '@lacrax/utils/mentions';
 import { explain, type Problem } from '@lacrax/utils/problems';
 import { PutAside } from '@lacrax/features/task/rewind/PutAside';
-import { isActive, isBlocked } from '@lacrax/utils/tasks';
+import { useFiles } from '@lacrax/features/task/useFiles';
+import { isActive, isBlocked, isChat } from '@lacrax/utils/tasks';
 import { turnsOf } from '@lacrax/utils/turns';
 import { Compacted } from './Compacted';
 import { ConversationTurn } from './ConversationTurn';
@@ -20,6 +23,7 @@ export function Conversation({
   changes,
   place,
   openChanges,
+  openFile,
   takeBack,
   goBack,
   recover,
@@ -32,6 +36,7 @@ export function Conversation({
   // What is next to it. With something else there, everything in it has moved.
   place: string;
   openChanges: (path?: string) => void;
+  openFile: (path: string) => void;
   takeBack: (said: string) => void;
   goBack: (message: Message) => void;
   recover: (aside: Aside) => void;
@@ -42,7 +47,17 @@ export function Conversation({
   // Of those that nobody has read, each one with its way back. The rest is what was said.
   const waiting = messages?.filter((m) => m.waiting) ?? [];
   const said = messages?.filter((m) => !m.waiting);
-  const around = { task, status: task.status, changes, openChanges };
+  // Only if the person named one, or a line of it. Until they are known, it is what they wrote.
+  const isNamed = messages?.some(
+    (m) => m.comments?.length || (['user', 'said'].includes(m.kind) && mentions(m.text)),
+  );
+  const { last: files } = useFiles(task, changes, !!isNamed && !isChat(task));
+  const there = useMemo(() => new Set(files), [files]);
+  const toFile: OpenFile = (path) => {
+    if (changes.some((x) => x.path === path)) return () => openChanges(path);
+    return there.has(path) ? () => openFile(path) : undefined;
+  };
+  const around = { task, status: task.status, changes, openChanges, openFile: toFile };
   // Inside of what was put aside nothing can be done: first it comes back.
   const told = (of: Message[], isAside = false) =>
     turnsOf(of, isAside ? 'review' : task.status).map((turn, i) =>
@@ -62,7 +77,7 @@ export function Conversation({
           key={i}
           turn={turn}
           {...around}
-          {...(isAside ? { status: 'review', changes: [] } : { goBack })}
+          {...(isAside ? { status: 'review', changes: [], openFile: undefined } : { goBack })}
         />
       ),
     );
@@ -96,6 +111,7 @@ export function Conversation({
           key={m.waiting}
           message={m}
           status={task.status}
+          openFile={toFile}
           onTakeBack={() => takeBack(m.waiting!)}
         />
       ))}

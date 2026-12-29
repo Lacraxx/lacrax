@@ -356,7 +356,10 @@ test('in the conversation, a comment leads to its file while it can be seen', as
   expect(await thread.findAllByText('2 comments on the changes')).toHaveLength(2);
   expect(thread.getByText('It reads it when it finishes')).toBeTruthy();
   expect(thread.queryByRole('button', { name: /^gone\.ts/ })).toBeNull();
-  await person.click(thread.getByRole('button', { name: `${PRICE}, line 1` }));
+  // Also of the one that nobody has read yet
+  const links = thread.getAllByRole('button', { name: `${PRICE}, line 1` });
+  expect(links).toHaveLength(2);
+  await person.click(links[1]!);
   expect(beside().getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
   expect(await code()).toBeTruthy();
 });

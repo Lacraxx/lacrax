@@ -222,6 +222,11 @@ export async function open({ home, complaints }, size) {
         page.run(`return !!document.querySelector('[popover]:popover-open [role=menuitem]')`),
       );
     },
+    // A list or a menu is over the page: until then, the same name may be of something behind
+    floats: () =>
+      until('something that floats', () =>
+        page.run(`return !!document.querySelector('[popover]:popover-open')`),
+      ),
     // Over what is selected, as somebody who writes
     insert: (text) => page.send('Input.insertText', { text }),
     // The app ignores a click on what has just come or moved: no person reads it that fast

@@ -67,3 +67,19 @@ fn a_project_never_goes_with_a_task_that_is_just_beginning() {
         m.engine.add_project(&m.dir.join("shop")).unwrap();
     }
 }
+
+#[test]
+fn the_files_of_a_project_are_those_that_a_new_task_finds() {
+    let m = bench();
+    let repo = m.dir.join("shop");
+    fill(&repo, &[("src/año nuevo.ts", "one")], &[("not-yet.ts", "two")]);
+    fs::remove_file(repo.join("README.md")).unwrap();
+    let files = m.engine.project_files(&m.project).unwrap();
+    assert_eq!(files, ["README.md", "src/año nuevo.ts"]);
+    let t = m.create("fix it");
+    m.wait_for(&t.id, Status::Review);
+    let mut found = m.engine.work(&t.id, |work, _| work.files()).unwrap();
+    found.retain(|path| path != "new.txt");
+    assert_eq!(found, files, "what it makes is apart");
+    assert_eq!(m.engine.project_files("").unwrap_err().reason, Reason::ProjectMissing);
+}

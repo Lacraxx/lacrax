@@ -25,6 +25,11 @@ pub(crate) fn project_page(engine: Backend, project: String) -> Res<ProjectPage>
 }
 
 #[tauri::command(async)]
+pub(crate) fn project_files(engine: Backend, project: String) -> Res<Vec<String>> {
+    engine.project_files(&project)
+}
+
+#[tauri::command(async)]
 pub(crate) fn revoke_command(engine: Backend, project: String, command: String) -> Res<()> {
     engine.db().revoke(&project, &command)
 }

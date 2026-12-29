@@ -191,6 +191,33 @@ describe.for([
     await app.decide('Mark as done');
   });
 
+  walk('a file is named with an @, and in what was said it leads to it', async () => {
+    await app.press('shop');
+    await app.write('Your message', 'write named.txt as in @read');
+    await app.floats();
+    await app.key('Enter');
+    // Neither Enter nor the mouse takes the keyboard out of the box
+    await app.insert('says');
+    await app.press('Create task');
+    await app.see('write named.txt as in @README.md says');
+    await app.see(ENDED);
+    // The same button that opens what is next to the chat closes it
+    await app.press('@README.md');
+    await app.see('Read only');
+    await app.see('# Shop');
+    await app.press('Changes 1');
+    await app.write('Your message', 'hello @nam');
+    await app.floats();
+    await app.press('named.txt');
+    await app.insert('again');
+    await app.key('Enter');
+    await app.see('Got: hello @named.txt again');
+    await app.press('@named.txt');
+    await app.press('Changes 3');
+    await app.see(ENDED);
+    await app.decide('Mark as done');
+  });
+
   walk('a line of the changes is commented, and its agent is told which one', async () => {
     await create('fix it');
     await app.see(ENDED);

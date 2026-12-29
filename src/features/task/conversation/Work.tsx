@@ -2,6 +2,7 @@ import { useT } from '@verbaly/react';
 import { ArrowsToAxisDashedHorizontal, ChevronRight, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { AgentText } from '@lacrax/components/talk/AgentText';
+import { type OpenFile, Words } from '@lacrax/components/talk/Words';
 import type { FileChange, Todo } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { compactedLine } from '@lacrax/utils/context';
@@ -17,6 +18,7 @@ interface Around {
   who: string;
   changes: FileChange[];
   openChanges: (path?: string) => void;
+  openFile?: OpenFile;
 }
 
 // What was done in a turn, in a box. With a list, by the parts of it.
@@ -76,7 +78,8 @@ export function Work({
 }
 
 // One after another. What it only looked at in a row, in one line.
-function Steps({ of: steps, asks, who, changes, openChanges }: { of: Step[] } & Around) {
+function Steps({ of: steps, ...around }: { of: Step[] } & Around) {
+  const { asks, who, changes, openChanges, openFile } = around;
   const t = useT();
   const row = (step: Step) => {
     if (step.kind === 'text')
@@ -101,7 +104,9 @@ function Steps({ of: steps, asks, who, changes, openChanges }: { of: Step[] } & 
             <MessageCircle size={15} aria-hidden />
             {step.waiting ? t`It did not read this message` : t`It read your message`}
           </p>
-          <p className={classes(styles.words, 'selectable')}>{step.text}</p>
+          <p className={classes(styles.words, 'selectable')}>
+            <Words text={step.text} openFile={openFile} />
+          </p>
         </div>
       );
     const hasDiff = changes.some(({ path }) => path === step.text);

@@ -95,6 +95,11 @@ impl<'a> Work<'a> {
         Self::Branch(repo, format!("refs/heads/{name}"))
     }
 
+    /// What a new copy begins with: neither what is not committed, nor what git ignores.
+    pub fn last_commit(repo: &'a Path) -> Self {
+        Self::Branch(repo, "HEAD".into())
+    }
+
     /// Compares the start with the files as they are, or with how the branch ended.
     fn compare(&self, base: &str, how: &[&str], paths: &[&str]) -> Res<String> {
         let end = match self {

@@ -1,6 +1,7 @@
 const MOST = 40;
 
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+// As it is compared: without its accents, and all in small letters.
+export const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 // Those that have every word that was written, in any order, with accents or without them.
 export function searchIn<One extends { name: string; kind: string }>(all: One[], query: string) {

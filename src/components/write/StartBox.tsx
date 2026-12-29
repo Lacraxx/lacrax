@@ -57,7 +57,8 @@ export function StartBox({
   const send = () => {
     if (canSend) void create(async () => (await api.create(project, prompt)).id);
   };
-  const place = app.project(project)?.name;
+  const known = app.project(project);
+  const place = known?.name;
   const agent = app.agent(prompt.agent)?.name;
   // Whoever comes here comes to write in it, unless it is to change a name in its header.
   const arrive = useEffectEvent(() => {
@@ -81,6 +82,7 @@ export function StartBox({
           send={send}
           label={t`Your message`}
           placeholder={placeholder}
+          files={known && { of: known.id, ask: () => api.projectFiles(known.id) }}
           tools={
             <>
               <PlaceMenu project={project} onChange={(next) => change({ project: next })} />
