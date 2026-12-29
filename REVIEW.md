@@ -36,4 +36,6 @@ What CI already checks (types, lint, format, clippy, comments), `Cargo.lock`, `p
 - If Lacrax is killed in the instant between opening an agent and writing down its process, it does not know of that agent when it opens again.
 - Clicking a Windows notification opens its task only while it is on screen, not later from the notification center.
 - Every turn of a very long conversation is in the page, although only what is in sight is laid out.
+- What summing up a conversation spends is not in the usage of its task: Claude Code does not say it.
+- Enter sends what is written while the list of files that an @ brings has not come yet: it chooses only from a list that is in sight.
 - The installer is not signed: Windows warns about an unknown publisher.
