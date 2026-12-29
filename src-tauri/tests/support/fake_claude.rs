@@ -309,6 +309,44 @@ fn main() {
             text(&format!("Heard: {}", told.rsplit("\n\n").next().unwrap()));
             finish("All set", false);
         }
+        // Three parts with a list, and it stops in the second one. Asked again, it goes on there.
+        "listed" => {
+            assert_eq!(env::var("CLAUDE_CODE_ENABLE_TODO_TOOLS").as_deref(), Ok("1"));
+            let act = |id: &str, name: &str, input: Value, came: &str| {
+                say(json!({"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": id, "name": name, "input": input}]}}));
+                say(json!({"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": id, "content": came}]}}));
+            };
+            let mark = |id: &str, state: &str| {
+                act("mark", "TaskUpdate", json!({"taskId": id, "status": state}), "Updated");
+            };
+            let write = |name: &str| {
+                fs::write(name, "one\n").unwrap();
+                act(name, "Write", json!({"file_path": name}), "Written");
+            };
+            if before.iter().any(|line| line.contains("listed")) {
+                write("second.txt");
+                mark("2", "completed");
+                mark("3", "in_progress");
+                write("third.txt");
+                mark("3", "completed");
+                text("All of it");
+                return finish("All of it", false);
+            }
+            for (i, name) in ["First part", "Second part", "Third part"].iter().enumerate() {
+                let id = i + 1;
+                let came = format!("Task #{id} created successfully: {name}");
+                act(&format!("make-{id}"), "TaskCreate", json!({"subject": name}), &came);
+            }
+            mark("1", "in_progress");
+            write("first.txt");
+            mark("1", "completed");
+            mark("2", "in_progress");
+            let t = "QUESTION: {\"question\": \"Go on?\", \"options\": [\"Yes\", \"No\"]}";
+            text(t);
+            finish(t, false);
+        }
         // It ends without another step, as the rest of what it was asked for says.
         "waits" => {
             wait_for_the_test();

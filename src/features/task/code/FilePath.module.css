@@ -1,0 +1,12 @@
+.path {
+  display: flex;
+  min-width: 0;
+}
+/* With no room for all of it, its name is the last thing to be cut. */
+.folder {
+  flex: 0 1000 auto;
+  color: var(--muted);
+}
+.name {
+  flex: 0 1 auto;
+}

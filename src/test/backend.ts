@@ -45,6 +45,7 @@ export const settings: Settings = {
   stay_open: true,
   sidebar_width: 236,
   panel_width: 324,
+  review_width: 500,
   two_columns: false,
   folded: [],
   seen: [],
@@ -302,6 +303,8 @@ export const message = (change: Partial<Message> = {}): Message => ({
   asked_at: 0,
   turn: null,
   aside: null,
+  todos: [],
+  todo: null,
   ...change,
 });
 

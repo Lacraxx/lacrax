@@ -1,8 +1,10 @@
 .seen {
-  flex: none;
+  margin: 4px 2px -4px;
+  color: var(--muted);
 }
 .seen b {
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--text);
 }
 .talks {
   flex: none;

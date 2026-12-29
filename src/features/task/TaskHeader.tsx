@@ -1,5 +1,6 @@
 import { useT } from '@verbaly/react';
 import { FileDiff } from 'lucide-react';
+import { type RefObject, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
 import { Button } from '@lacrax/components/ui/Button';
@@ -13,11 +14,16 @@ import styles from './TaskHeader.module.css';
 export function TaskHeader({
   task,
   changes,
-  openChanges,
+  opener,
+  isOpen,
+  onTurn,
 }: {
   task: Task;
   changes: FileChange[];
-  openChanges: () => void;
+  // The button of what is next to the chat: open or not, and what turns it.
+  opener: RefObject<HTMLButtonElement | null>;
+  isOpen: boolean;
+  onTurn: () => void;
 }) {
   const app = useApp();
   const t = useT();
@@ -25,6 +31,13 @@ export function TaskHeader({
   const project = app.project(task.project);
   const sum = (of: 'added' | 'removed') => changes.reduce((all, change) => all + change[of], 0);
   const [added, removed] = [sum('added'), sum('removed')];
+  const lines = added + removed;
+  // How many times it went up since it was first known.
+  const [count, setCount] = useState({ lines, grew: 0 });
+  if (count.lines !== lines) {
+    const isMore = count.lines > 0 && lines > count.lines;
+    setCount({ lines, grew: count.grew + (isMore ? 1 : 0) });
+  }
   return (
     <header className={styles.header}>
       {project && (
@@ -44,12 +57,22 @@ export function TaskHeader({
       )}
       <TaskTitle task={task} />
       <span className="grow" />
-      {changes.length > 0 && (
-        <Button variant="quiet" className={styles.changes} onClick={openChanges}>
+      {!inChat && (
+        <Button
+          ref={opener}
+          variant="quiet"
+          className={styles.changes}
+          aria-expanded={isOpen}
+          onClick={onTurn}
+        >
           <FileDiff size={15} aria-hidden />
           <span className={styles.word}>{t`Changes`}</span>
-          {changes.length}
-          {(added > 0 || removed > 0) && <ChangeCount added={added} removed={removed} />}
+          {changes.length > 0 && changes.length}
+          {lines > 0 && (
+            <span key={count.grew} className={styles.count} data-grew={count.grew > 0 || undefined}>
+              <ChangeCount added={added} removed={removed} />
+            </span>
+          )}
         </Button>
       )}
       <ItemDots

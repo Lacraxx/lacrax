@@ -130,6 +130,8 @@ export type Settings = {
   sidebar_width: number;
   // What opens on the right of a page.
   panel_width: number;
+  // What changed in a task, next to its chat. Code asks for more room than the rest.
+  review_width: number;
   // The parts of the window that are folded. Not an enum: a new one would reset every setting.
   folded: Array<string>;
   // What was explained already, or put away for good. Not an enum either.
@@ -280,7 +282,7 @@ export type ModelRecord = {
   first_try: number;
 };
 
-export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside';
+export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside' | 'todos';
 
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
@@ -313,6 +315,15 @@ export type Comment = {
 };
 
 export type Lines = { added: number; removed: number };
+
+export type TodoState = 'next' | 'now' | 'done';
+
+export type Todo = {
+  // Only of its conversation: what was done for it names it.
+  id: string;
+  text: string;
+  state: TodoState;
+};
 
 export type Message = {
   kind: MessageKind;
@@ -354,6 +365,9 @@ export type Message = {
   // The turn that it began, if the person can go back to before it.
   turn: string | null;
   aside: Aside | null;
+  todos: Array<Todo>;
+  // Which one of them it is for.
+  todo: string | null;
 };
 
 export type FileState = 'new' | 'changed' | 'gone';

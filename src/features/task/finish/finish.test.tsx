@@ -2,7 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { failure, fromHeader, permission, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
-import { choose, decision, done, inMain, open, opened, start } from '@lacrax/test/window';
+import {
+  choose,
+  decision,
+  done,
+  inMain,
+  open,
+  openBeside,
+  opened,
+  start,
+} from '@lacrax/test/window';
 
 moveClock();
 
@@ -94,7 +103,7 @@ test('a closed task has no copy to open in the editor, and its files are still r
   await person.click(more());
   expect(screen.queryByRole('menuitem', { name: 'Open in VS Code' })).toBeNull();
   await person.keyboard('{Escape}');
-  await person.click(screen.getByRole('tab', { name: 'Files' }));
+  await openBeside(person, 'Files', true);
   expect(await screen.findByText(/as the agent left it/)).toBeTruthy();
 });
 

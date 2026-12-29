@@ -1,31 +1,37 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import styles from './Explorer.module.css';
 
-// The files on the left, and next to them what is in them.
+// The files on the left, and next to them what is in them. With no room for both, one of the two.
 export function Explorer({
   listName,
   list,
+  listRef,
   name,
   bar,
   children,
 }: {
   listName: string;
-  list: ReactNode;
+  list?: ReactNode;
+  listRef?: Ref<HTMLElement>;
   name: string;
-  // Over it: which one is open, or how all of them are.
+  // Over it: which one is open.
   bar?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <>
-      <nav className={styles.tree} aria-label={listName}>
-        {list}
-      </nav>
-      <section className={styles.viewer} aria-label={name}>
-        {bar && <div className={styles.bar}>{bar}</div>}
-        {children}
-      </section>
+      {list && (
+        <nav ref={listRef} className={styles.tree} aria-label={listName}>
+          {list}
+        </nav>
+      )}
+      {children && (
+        <section className={styles.viewer} aria-label={name}>
+          {bar && <div className={styles.bar}>{bar}</div>}
+          {children}
+        </section>
+      )}
     </>
   );
 }

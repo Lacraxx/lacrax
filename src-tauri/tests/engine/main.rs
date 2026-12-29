@@ -18,7 +18,7 @@ mod words;
 
 use bench::*;
 use lacrax_lib::{
-    ai::{Ai, MessageKind, Verb, permissions::Denier},
+    ai::{Ai, MessageKind, TodoState, Verb, permissions::Denier},
     common::{Reason, Res},
     db::{Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
     engine::{

@@ -4,6 +4,10 @@
   border-right: 1px solid var(--border);
   overflow: auto;
 }
+.tree:only-child {
+  flex: 1;
+  border-right: 0;
+}
 .viewer {
   flex: 1;
   min-width: 0;
@@ -13,7 +17,7 @@
 .bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-height: 38px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);

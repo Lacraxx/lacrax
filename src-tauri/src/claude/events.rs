@@ -55,13 +55,44 @@ fn hear(r: &mut EventReader, e: &Value) {
     for c in as_list(content) {
         match as_text(&c["type"]) {
             "text" => r.says(as_text(&c["text"])),
+            "tool_use" if is_of_its_own(r, c) => {}
             "tool_use" => {
                 let (verb, what) = describe_action(&r.folder, as_text(&c["name"]), &c["input"]);
-                r.messages.push(Message::begins(as_text(&c["id"]), verb, what));
+                r.tell(Message::begins(as_text(&c["id"]), verb, what));
             }
             _ => {}
         }
     }
+}
+
+/// What it does only to keep its list, or to find its own tools: it is not work to be told.
+fn is_of_its_own(r: &mut EventReader, c: &Value) -> bool {
+    let input = &c["input"];
+    match as_text(&c["name"]) {
+        "TaskCreate" => r.todos.add(as_text(&c["id"]), as_text(&input["subject"])),
+        "TaskUpdate" => {
+            let (state, text) = (input["status"].as_str(), input["subject"].as_str());
+            r.todos.mark(as_text(&input["taskId"]), state, text);
+        }
+        // The same list, in those that are told to keep it as before.
+        "TodoWrite" => {
+            let all = as_list(&input["todos"]);
+            r.todos.set(all.map(|x| (as_text(&x["content"]), as_text(&x["status"]))));
+        }
+        "TaskList" | "TaskGet" | "ToolSearch" => {}
+        _ => return false,
+    }
+    true
+}
+
+/// Its number, which comes apart or, with several at once, only in words: "Task #1 created".
+fn number_of(said: &str, came: &Value) -> Option<String> {
+    let apart = came["task"]["id"].as_str().map(str::to_owned);
+    apart.or_else(|| {
+        let after = said.split_once('#')?.1;
+        let end = after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len());
+        Some(after[..end].to_owned()).filter(|n| !n.is_empty())
+    })
 }
 
 /// How Claude Code starts what it says of an output that was too long for it to bring.
@@ -71,10 +102,14 @@ const TOO_LONG: &str = "<persisted-output>";
 fn end_action(r: &mut EventReader, c: &Value, came: &Value) {
     // Without one it is of no action: a text has none either, and is not taken for it.
     let id = &c["tool_use_id"];
+    let result = text_of(&c["content"]);
+    let number = || number_of(&result, came).filter(|_| c["is_error"] != true);
+    if r.todos.is_made(as_text(id), number) {
+        return;
+    }
     let Some(m) = r.messages.iter_mut().rfind(|m| *id == *m.id) else { return };
     m.live = false;
     m.error = c["is_error"] == true;
-    let result = text_of(&c["content"]);
     let denial = permissions::denial(&result).filter(|_| m.error);
     m.denied = denial.map(|(who, _)| who);
     m.lines = lines_of(came);
@@ -176,7 +211,7 @@ fn text_of(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::common::TestFolder;
+    use crate::{ai::TodoState, common::TestFolder};
     use serde_json::json;
 
     #[test]
@@ -225,6 +260,57 @@ mod tests {
         let user = json!({"type": "user", "message": {"content": ends}, "tool_use_result": came});
         on_event(&mut r, &user);
         r.messages.remove(0)
+    }
+
+    #[test]
+    fn its_list_is_told_apart_and_says_what_each_thing_was_for() {
+        let mut r = EventReader::new(Ai::Claude, "C:/copy");
+        let mut asks = |id: &str, name: &str, input: Value| {
+            let c = json!([{"type": "tool_use", "id": id, "name": name, "input": input}]);
+            on_event(&mut r, &json!({"type": "assistant", "message": {"content": c}}));
+        };
+        asks("t0", "ToolSearch", json!({"query": "select:TaskCreate,TaskUpdate"}));
+        asks("t1", "Read", json!({"file_path": "C:/copy/a.ts"}));
+        for (id, subject) in [("t2", "Look"), ("t3", "Write"), ("t4", "Test")] {
+            asks(id, "TaskCreate", json!({"subject": subject, "description": "x"}));
+        }
+        let came = |id: &str, text: &str, is_error: bool| json!({"type": "tool_result", "tool_use_id": id, "content": text, "is_error": is_error});
+        // One says its number apart. Several at once, only in words.
+        let first = json!([came("t2", "Task #1 created successfully: Look", false)]);
+        on_event(
+            &mut r,
+            &json!({"type": "user", "message": {"content": first}, "tool_use_result": {"task": {"id": "1"}}}),
+        );
+        let rest = json!([
+            came("t3", "Task #2 created successfully: Write", false),
+            came("t4", "Error #7", true)
+        ]);
+        on_event(&mut r, &json!({"type": "user", "message": {"content": rest}}));
+        // As it really does it: the marks and the next action, all in one message.
+        let marks = |id: &str, state: &str| json!({"type": "tool_use", "id": "m", "name": "TaskUpdate", "input": {"taskId": id, "status": state}});
+        let edit = json!({"type": "tool_use", "id": "t5", "name": "Edit", "input": {"file_path": "C:/copy/a.ts"}});
+        let all = json!([marks("1", "completed"), marks("2", "in_progress"), edit]);
+        on_event(&mut r, &json!({"type": "assistant", "message": {"content": all}}));
+        r.says("Half of it");
+        let told: Vec<_> =
+            r.messages.iter().map(|m| (m.text.as_str(), m.todo.as_deref())).collect();
+        assert_eq!(told, [("a.ts", None), ("a.ts", Some("2")), ("Half of it", Some("2"))]);
+        let list = r.todos.told(&mut Vec::new());
+        let list: Vec<_> = list.iter().map(|x| (x.text.as_str(), x.state)).collect();
+        assert_eq!(list, [("Look", TodoState::Done), ("Write", TodoState::Now)]);
+    }
+
+    #[test]
+    fn a_list_that_comes_whole_each_time_is_the_same_list() {
+        let mut r = EventReader::new(Ai::Claude, "");
+        for state in ["pending", "in_progress"] {
+            let todos = json!([{"content": "Look", "status": state, "activeForm": "Looking"}]);
+            let c = json!([{"type": "tool_use", "id": "1", "name": "TodoWrite", "input": {"todos": todos}}]);
+            on_event(&mut r, &json!({"type": "assistant", "message": {"content": c}}));
+        }
+        let list = r.todos.told(&mut Vec::new());
+        assert_eq!((list.len(), list[0].state), (1, TodoState::Now));
+        assert!(r.messages.is_empty() && r.doing().is_none());
     }
 
     #[test]

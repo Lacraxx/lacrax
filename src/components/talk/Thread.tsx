@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react';
 import { type ReactNode, type UIEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useStill } from '@lacrax/hooks/useStill';
 import { classes } from '@lacrax/utils/classes';
+import { Following } from './following';
 import styles from './Thread.module.css';
 
 // So close to the end, who reads is following it.
@@ -54,7 +55,7 @@ export function Thread({
     <div className={styles.frame}>
       <div className={styles.scroll} ref={container} tabIndex={-1} data-scrolls onScroll={onScroll}>
         <div ref={thread} className={styles.thread}>
-          {children}
+          <Following.Provider value={isAtEnd}>{children}</Following.Provider>
           {decision && (
             <div
               className={styles.decision}

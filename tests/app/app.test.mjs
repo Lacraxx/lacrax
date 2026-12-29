@@ -182,9 +182,22 @@ describe.for([
     await app.press('Save');
     await app.see('Not sent');
     await app.press('Send');
-    await app.press('Conversation');
+    // The same button that opened them closes them: in a narrow window they are over the chat
+    await app.press('Changes 2');
     await app.see('1 comment on the changes');
     await app.see('new.txt, line 2: two Better three');
+    await app.see(ENDED);
+    await app.decide('Mark as done');
+  });
+
+  walk('work with a list is told by its parts, and goes on where it was left', async () => {
+    await create('listed');
+    await app.see('Go on?');
+    await app.see('1 of 3 tasks');
+    await app.see('Second part');
+    await app.write('Your message', 'listed again');
+    await app.decide('Send');
+    await app.see('2 tasks done');
     await app.see(ENDED);
     await app.decide('Mark as done');
   });
@@ -210,6 +223,8 @@ describe.for([
     await app.press('Changes');
     await app.see('# Shop');
     await app.see('# Changed');
+    // In the place of the chat there is room for the list of its files
+    await app.press('Make it bigger');
     await app.press('new.txt +2');
     await app.see('two');
     await app.press('Files');
@@ -230,6 +245,7 @@ describe.for([
       // What it did is still there to read, from its branch.
       await goTo('change the title');
       await app.press('Changes');
+      await app.press('Make it bigger');
       await app.see('# Changed');
       await app.write('Your message', 'permission npm run again');
       await app.decide('Send');

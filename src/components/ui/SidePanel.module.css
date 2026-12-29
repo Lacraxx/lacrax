@@ -32,12 +32,28 @@
     font-size: var(--text-l);
     font-weight: 600;
   }
+  .panel > header[data-heading] {
+    padding-left: 12px;
+  }
   .inside {
     padding: 6px 18px 24px;
   }
+  .inside[data-fills] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    padding: 0;
+  }
+  /* In the place of the page: there is nothing next to it to leave room for. */
+  .frame[data-enlarged] .panel {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    border-left: 0;
+  }
   /* The sheet tells its own width, whatever the sidebar takes. */
   @container sheet (max-width: 1020px) {
-    .frame {
+    .frame:not([data-enlarged]) {
       position: absolute;
       inset: 0 0 0 auto;
       z-index: 3;

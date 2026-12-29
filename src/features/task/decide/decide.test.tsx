@@ -4,6 +4,7 @@ import type { Decision, Message, Prompt } from '@lacrax/lib/api';
 import { fileChange, message, permission, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
 import {
+  beside,
   box,
   choose,
   decision,
@@ -37,12 +38,14 @@ test('a double click does not approve the next request', async () => {
 
 test('a press that was for something else does not decide', async () => {
   // Only what the page does by itself: nobody is scrolling
-  let grows: () => void = () => {};
+  const told: ResizeObserverCallback[] = [];
+  const size = { contentRect: { width: 1200 } } as ResizeObserverEntry;
+  const grows = () => told.forEach((tell) => tell([size], {} as ResizeObserver));
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(told: () => void) {
-        grows = told;
+      constructor(tell: ResizeObserverCallback) {
+        told.push(tell);
       }
       observe() {}
       unobserve() {}
@@ -210,8 +213,8 @@ test('the decision is there before the conversation is, and does not move when i
   expect(await screen.findByText('Loading the conversation…')).toBeTruthy();
   const button = decision().getByRole('button', { name: 'Allow' });
   // It is the last thing of the chat, and the box is out of it
-  const chat = screen.getByRole('tabpanel');
-  expect(chat.contains(button) && !chat.contains(box())).toBe(true);
+  const own = screen.getByRole('region', { name: 'Conversation' });
+  expect(own.contains(button) && !own.contains(box())).toBe(true);
   await act(async () => answer([]));
   expect(button.isConnected).toBe(true);
 });
@@ -275,12 +278,13 @@ test('what ended says what changed, and from there it is read and closed', async
     fileChange(`src/${i}.ts`, { added: i + 1 }),
   );
   const { person } = await open({ load_state: state([review]), list_changes });
-  expect(screen.getByRole('tab', { name: 'Conversation', selected: true })).toBeTruthy();
   const card = decision();
   expect(await card.findByText('2 files more')).toBeTruthy();
   await person.click(card.getByRole('button', { name: 'src/2.ts' }));
-  expect(screen.getByRole('tab', { name: /^Changes/, selected: true })).toBeTruthy();
-  // Reading the code, the way back to say yes is in sight
+  expect(beside().getByRole('region', { name: 'src/2.ts' })).toBeTruthy();
+  // Next to it, what is decided is still there. With only the code, the way back to it is in sight
+  expect(card.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  await person.click(beside().getByRole('button', { name: 'Make it bigger' }));
   await person.click(screen.getByRole('button', { name: 'It finished. Say if it is good' }));
   expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
 });

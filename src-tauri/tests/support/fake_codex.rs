@@ -332,6 +332,22 @@ impl Codex {
                 eprintln!("panicked");
                 exit(1);
             }
+            // Two parts with a plan, that it tells whole each time.
+            "listed" => {
+                assert_eq!(self.config["tools"]["update_plan"]["enabled"], true);
+                let plan = |states: [&str; 2]| {
+                    let steps = ["First part", "Second part"].into_iter().zip(states);
+                    let steps = steps.map(|(step, status)| json!({"step": step, "status": status}));
+                    let plan = steps.collect::<Vec<_>>();
+                    self.say("turn/plan/updated", json!({"turnId": self.turn, "plan": plan}));
+                };
+                plan(["inProgress", "pending"]);
+                self.edit("first.txt");
+                let plan = json!([{"step": "First part", "status": "completed"},
+                    {"step": "Second part", "status": "completed"}]);
+                self.say("turn/plan/updated", json!({"turnId": self.turn, "plan": plan}));
+                self.text("All of it");
+            }
             "slow" => {
                 self.say("item/agentMessage/delta", json!({"delta": "Half wa"}));
                 sleep(Duration::from_secs(60));

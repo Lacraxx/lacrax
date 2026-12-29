@@ -4,7 +4,8 @@ import type { AiInfo } from '@lacrax/utils/ais';
 import type { Problem } from '@lacrax/utils/problems';
 import type { ViewName } from '@lacrax/utils/lists';
 
-export type TabName = 'conversation' | 'changes' | 'files';
+// What is open next to the chat of a task: what it changed, or the files of its copy.
+export type BesideName = 'changes' | 'files';
 // The parts of the sidebar that fold on their own, and each project in it.
 export type SectionName = 'agents' | 'projects' | 'chats' | `project ${string}`;
 
@@ -57,7 +58,8 @@ export interface AppValue extends AppState {
   place: string;
   // The task, or the chat, that is open.
   selected: Task | undefined;
-  tab: TabName;
+  // Nothing: only its chat.
+  beside: BesideName | '';
   showView: (view: ViewName) => void;
   // Where a chat or a task begins, with its box ready to write.
   goHome: () => void;
@@ -67,8 +69,7 @@ export interface AppValue extends AppState {
   showsHow: boolean;
   // From anywhere: the task, or the chat, with the whole sheet.
   openTask: (id: string) => void;
-  // Another part of the one that is open.
-  showTab: (tab: TabName) => void;
+  showBeside: (beside: BesideName | '') => void;
   // There is one at most. Closing one that is not there any more leaves the new one.
   menu: OpenMenu | null;
   openMenu: (menu: AskedMenu) => void;

@@ -51,6 +51,8 @@ fn types() -> String {
         ai::Aside,
         ai::Comment,
         ai::Lines,
+        ai::TodoState,
+        ai::Todo,
         ai::Message,
         git::FileState,
         git::FileChange,

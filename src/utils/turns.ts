@@ -1,4 +1,4 @@
-import type { Aside, Message, Status, Verb } from '@lacrax/lib/api';
+import type { Aside, Lines, Message, Status, Todo, Verb } from '@lacrax/lib/api';
 import { currentLocale, type T } from '@lacrax/lib/i18n';
 import { fileName, shorten } from './format';
 import { verbFor, verbs } from './tasks';
@@ -12,6 +12,8 @@ export interface Turn {
   // In its place, and with nothing else: what was put aside there.
   aside?: Aside;
   work: Step[];
+  // The list that its AI made of that work, if it made one.
+  todos: Todo[];
   answer?: Step;
   isLast: boolean;
 }
@@ -23,11 +25,14 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
   const turns: Turn[] = [];
   messages.forEach((message, at) => {
     const step = { ...message, at };
-    if (message.aside) return void turns.push({ aside: message.aside, work: [], isLast: false });
+    const empty = { work: [], todos: [], isLast: false };
+    if (message.aside) return void turns.push({ ...empty, aside: message.aside });
     const isAsked = message.kind === 'user';
     if (isAsked || !turns.length)
-      turns.push({ asked: isAsked ? step : undefined, work: [], isLast: false });
-    if (!isAsked) turns.at(-1)!.work.push(step);
+      turns.push({ ...empty, work: [], asked: isAsked ? step : undefined });
+    const turn = turns.at(-1)!;
+    if (message.kind === 'todos') turn.todos = message.todos;
+    else if (!isAsked) turn.work.push(step);
   });
   const last = turns.findLast((turn) => !turn.aside);
   turns.forEach((turn) => {
@@ -68,11 +73,12 @@ export function commandsSince(messages: Message[], message: Message) {
 const hasSteps = (work: Step[]) => work.some((step) => step.kind !== 'text');
 
 // What is told of a turn: what it did, what it is on now, and what it says beside its name.
-export function partsOf({ work, answer }: Turn, isWorking: boolean) {
+export function partsOf({ work, todos, answer }: Turn, isWorking: boolean) {
+  const isListed = todos.length > 0;
   if (!isWorking) {
-    const isOnlySaid = !answer && !hasSteps(work);
+    const isOnlySaid = !answer && !isListed && !hasSteps(work);
     const [done, words] = isOnlySaid ? [[], work] : [work, answer ? [answer] : []];
-    return { done, words, isBoxed: hasSteps(done) };
+    return { done, words, isBoxed: isListed || hasSteps(done) };
   }
   // Nothing came after those words: they may be its answer, and then they are in their place.
   const last = work.at(-1);
@@ -80,7 +86,38 @@ export function partsOf({ work, answer }: Turn, isWorking: boolean) {
   // Of several at once, one. The others are told where they will stay.
   const now = words.length ? undefined : work.findLast((x) => x.kind === 'action' && x.live);
   const done = work.filter((step) => step !== now && !words.includes(step));
-  return { done, now, words, isBoxed: hasSteps(done) };
+  return { done, now, words, isBoxed: isListed || hasSteps(done) };
+}
+
+// What was done before the list was made, and what for each part of it.
+export function listedOf(work: Step[], todos: Todo[]) {
+  const before: Step[] = [];
+  const parts = todos.map((todo) => ({ todo, steps: [] as Step[] }));
+  let now: string | null = null;
+  for (const step of work) {
+    // What the person wrote meanwhile goes where it was read.
+    now = step.todo ?? now;
+    (parts.find(({ todo }) => todo.id === now)?.steps ?? before).push(step);
+  }
+  return { before, parts };
+}
+
+// What is left of a part once it is done: what it ran, and each file that it changed, once.
+export function resultsOf(steps: Message[]) {
+  const done = steps.filter((m) => isDone(m) && !m.live && !m.unfinished);
+  const ran = new Set(done.filter((m) => m.verb === 'run').map((m) => m.text));
+  const files = new Map<string, Lines>();
+  for (const { text, lines } of done.filter(isChange)) {
+    const { added, removed } = files.get(text) ?? { added: 0, removed: 0 };
+    files.set(text, {
+      added: added + (lines?.added ?? 0),
+      removed: removed + (lines?.removed ?? 0),
+    });
+  }
+  const results: { name: string; lines?: Lines }[] = [];
+  ran.forEach((text) => results.push({ name: shorten(text, LONGEST) }));
+  files.forEach((lines, path) => results.push({ name: fileName(path), lines }));
+  return results;
 }
 
 // What it looks at in a row goes together. What it changes or runs is never put away.

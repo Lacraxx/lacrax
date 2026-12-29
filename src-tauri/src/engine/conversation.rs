@@ -2,7 +2,7 @@
 
 use super::{Engine, said::Waiting};
 use crate::{
-    ai::{self, Aside, Doing, EventReader, Message, MessageKind, Run, said},
+    ai::{self, Aside, Doing, EventReader, Message, MessageKind, Run, Todo, said},
     common::{Res, lock},
     db::{Rewind, Task, Turn},
 };
@@ -113,9 +113,10 @@ impl Engine {
         };
         let mut all = if of.is_empty() { aside("") } else { Vec::new() };
         let mut mine = turns.iter().filter(|x| x.aside == of).peekable();
+        let mut known = Vec::new();
         while let Some(turn) = mine.next() {
             all.push(asked_in(t, turn));
-            all.extend(self.said_in(t, turn));
+            all.extend(self.said_in(t, turn, &mut known));
             if mine.peek().is_none() {
                 all.extend(still_unread(&self.run(&turn.id), &turn.id));
             }
@@ -124,19 +125,28 @@ impl Engine {
         all
     }
 
-    /// All that was said in a turn, after what the person asked for.
-    fn said_in(&self, t: &Task, turn: &Turn) -> Vec<Message> {
+    /// All that was said in a turn after what was asked. `known`: the parts named so far.
+    fn said_in(&self, t: &Task, turn: &Turn, known: &mut Vec<Todo>) -> Vec<Message> {
         let run = self.run(&turn.id);
-        let mut all = self.with_reader(t, &turn.id, |l| {
+        let (mut all, todos) = self.with_reader(t, &turn.id, |l| {
             l.read(&run.events());
             l.fill_in(&run, turn.closed);
             let whole =
                 l.messages.iter().cloned().filter_map(|m| for_window(m, t.is_chat(), turn.closed));
-            whole.chain(half_written(&l.partial, t.is_chat(), turn.closed)).collect::<Vec<_>>()
+            let half = half_written(&l.partial, t.is_chat(), turn.closed);
+            let mut whole: Vec<_> = whole.chain(half).collect();
+            if let Some(left) = l.todos.left(known) {
+                let first = whole.iter_mut().filter(|m| m.todo.is_none());
+                first.for_each(|m| m.todo = Some(left.clone()));
+            }
+            (whole, l.todos.told(known))
         });
         for (at, text) in said::heard(&run) {
             let i = all.iter().position(|m| m.at >= at).unwrap_or(all.len());
             all.insert(i, Message { kind: MessageKind::Said, text, at, ..Default::default() });
+        }
+        if !todos.is_empty() {
+            all.insert(0, Message { kind: MessageKind::Todos, todos, ..Default::default() });
         }
         all
     }

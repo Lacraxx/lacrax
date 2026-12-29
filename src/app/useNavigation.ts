@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { ItemAt, TabName } from '@lacrax/state/context';
+import type { BesideName, ItemAt } from '@lacrax/state/context';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import type { AppState } from '@lacrax/lib/api';
 import { hereOf } from '@lacrax/utils/agents';
@@ -9,13 +9,13 @@ interface Page {
   view: ViewName;
   // The agent, the project or the task that it is about.
   place: string;
-  // The part of the task that is on screen. What it needs from the person is in what was said.
-  tab: TabName;
+  // Opening a task leaves only its chat: what it needs from the person is there.
+  beside: BesideName | '';
   showsHow: boolean;
   // Going to a page again leaves its box ready, also when it was already open.
   key: number;
 }
-const START: Page = { view: 'home', place: '', tab: 'conversation', showsHow: false, key: 0 };
+const START: Page = { view: 'home', place: '', beside: '', showsHow: false, key: 0 };
 
 // Whether what the page is about is still in Lacrax.
 function isThere({ tasks, agents, projects }: AppState, { view, place }: Page) {
@@ -38,7 +38,10 @@ export function useNavigation(data?: AppState) {
   }, []);
   const goHome = useCallback(() => showView('home'), [showView]);
   const openTask = useCallback((id: string) => showView('task', id), [showView]);
-  const showTab = useCallback((tab: TabName) => setPage((now) => ({ ...now, tab })), []);
+  const showBeside = useCallback(
+    (beside: BesideName | '') => setPage((now) => ({ ...now, beside })),
+    [],
+  );
   // A click on a Windows notice.
   useBackendEvent<string>('open-task', openTask);
 
@@ -51,11 +54,11 @@ export function useNavigation(data?: AppState) {
   // The person has just deleted it or taken it out, and its page left with it.
   if (data && !isThere(data, page)) goHome();
 
-  const { view, place, tab, showsHow, key } = page;
+  const { view, place, beside, showsHow, key } = page;
   const selected = view === 'task' ? data?.tasks.find((x) => x.id === place) : undefined;
   const navigation = useMemo(() => {
-    const where = { view, place, selected, tab, showsHow, naming };
-    return { ...where, showView, openPlace: showView, goHome, openTask, showTab, setNaming };
-  }, [view, place, selected, tab, showsHow, naming, showView, goHome, openTask, showTab]);
+    const where = { view, place, selected, beside, showsHow, naming };
+    return { ...where, showView, openPlace: showView, goHome, openTask, showBeside, setNaming };
+  }, [view, place, selected, beside, showsHow, naming, showView, goHome, openTask, showBeside]);
   return { navigation, pageKey: key };
 }

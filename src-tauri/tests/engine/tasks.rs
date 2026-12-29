@@ -352,6 +352,43 @@ fn how_long_a_command_of_claude_took_is_told_also_when_it_is_read_again() {
 }
 
 #[test]
+fn the_list_of_a_task_goes_on_in_its_next_turn_by_the_names_that_it_had() {
+    let m = bench();
+    let t = m.wait_for(&m.create("listed").id, Status::Question);
+    // By turns: its list, and what was done for each part of it.
+    let told = |engine: &Engine| {
+        let mut turns: Vec<(Vec<_>, Vec<_>)> = Vec::new();
+        for x in engine.conversation(&t.id).unwrap() {
+            match x.kind {
+                MessageKind::User => turns.push(Default::default()),
+                MessageKind::Todos => {
+                    let list = x.todos.into_iter().map(|x| (x.id, x.text, x.state));
+                    turns.last_mut().unwrap().0 = list.collect();
+                }
+                MessageKind::Action => turns.last_mut().unwrap().1.push((x.text, x.todo.unwrap())),
+                _ => {}
+            }
+        }
+        turns
+    };
+    let of = |id: &str, text: &str, state: TodoState| (id.to_owned(), text.to_owned(), state);
+    let did = |text: &str, of: &str| (text.to_owned(), of.to_owned());
+    let (done, now, next) = (TodoState::Done, TodoState::Now, TodoState::Next);
+    let first = (
+        vec![of("1", "First part", done), of("2", "Second part", now), of("3", "Third part", next)],
+        vec![did("first.txt", "1")],
+    );
+    assert_eq!(told(&m.engine), std::slice::from_ref(&first));
+    m.engine.send(&t.id, Prompt { text: "listed again".into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Review);
+    // What was done in the first turn is not here again, and nobody said the names of the rest.
+    let then = vec![of("2", "Second part", done), of("3", "Third part", done)];
+    let rest = (then, vec![did("second.txt", "2"), did("third.txt", "3")]);
+    assert_eq!(told(&m.engine), [first.clone(), rest.clone()]);
+    assert_eq!(told(&open_engine(&m.dir, &m.events)), [first, rest]);
+}
+
+#[test]
 fn an_action_that_never_ended_is_not_told_as_done() {
     let m = bench();
     let t = m.wait_for(&m.create("permission rm all").id, Status::Permission);

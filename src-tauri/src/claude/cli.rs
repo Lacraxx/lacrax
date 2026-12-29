@@ -152,6 +152,10 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
         fs::write(&rules, l.rules).map_err(failed)?;
         c.arg("--append-system-prompt-file").arg(rules);
     }
+    if !l.only_answers {
+        // The list of its work, which the newest models do not have unless they are told.
+        c.env("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
+    }
     if l.only_answers {
         // It is told everything it needs each time: there is no conversation to go back to.
         c.args(["--tools", "", "--strict-mcp-config", "--no-session-persistence"]);

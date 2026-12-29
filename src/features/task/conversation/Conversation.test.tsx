@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { App } from '@lacrax/app/App';
 import type { Message, Status, Task } from '@lacrax/lib/api';
 import { backend, fileChange, goToTasks, message, state, task } from '@lacrax/test/backend';
+import { beside, openBeside } from '@lacrax/test/window';
 
 const you = (text: string, images = 0) => message({ kind: 'user', text, images });
 const says = (text: string) => message({ text });
@@ -20,14 +21,13 @@ async function open(
   render(<App />);
   await screen.findByRole('heading', { name: 'Projects' });
   goToTasks();
-  await screen.findByRole('tab', { name: 'Conversation' });
+  await screen.findByRole('region', { name: 'Conversation' });
   const person = userEvent.setup();
-  if (screen.getByRole('tab', { name: 'Conversation' }).ariaSelected !== 'true')
-    await person.click(screen.getByRole('tab', { name: 'Conversation' }));
   await waitFor(() => expect(screen.queryByText('Loading the conversation…')).toBeNull());
   return { rust, person };
 }
-const thread = () => within(screen.getByRole('tabpanel'));
+const whole = () => screen.getByRole('region', { name: 'Conversation' });
+const thread = () => within(whole());
 const work = () => thread().getByText(/^(Edited|Ran|Runs|Read|Asked) /, { selector: 'summary *' });
 
 const FIXED = [
@@ -41,7 +41,7 @@ const FIXED = [
 
 test('the work of a turn that ended is one line, with its files and commands in it', async () => {
   const { person } = await open('review', FIXED);
-  const panel = screen.getByRole('tabpanel');
+  const panel = whole();
   expect(panel.textContent).toContain('Edited pages.ts, ran npm test, and read list.ts');
   expect(thread().getByText('It is kept now.')).toBeTruthy();
   expect(thread().queryByText('Let me look')).toBeNull();
@@ -115,7 +115,7 @@ test('what the agent read halfway is one more step, and what it has not read is 
     said('In green', { waiting: '1' }),
     said('As in here', { waiting: '2', attached: [file], goes_next: true }),
   ]);
-  const steps = within(screen.getByRole('tabpanel').querySelector('details')!);
+  const steps = within(whole().querySelector('details')!);
   expect(steps.getByText('It read your message')).toBeTruthy();
   expect(steps.getByText('In blue')).toBeTruthy();
   expect(steps.queryByText('In green')).toBeNull();
@@ -166,7 +166,7 @@ test('what it read goes together, and opens to say which', async () => {
     did('search', 'cart'),
     did('run', 'npm test', { live: true }),
   ]);
-  const panel = screen.getByRole('tabpanel');
+  const panel = whole();
   const [, group] = panel.querySelectorAll('summary');
   expect(group!.textContent).toBe('Read 2 files and searched once');
   await person.click(group!);
@@ -180,29 +180,31 @@ test('a file it changed leads to its changes', async () => {
     file_diff: (args: { path: string }) => diff(args.path),
   });
   await person.click(await thread().findByRole('button', { name: /^Edited.*b\.txt/ }));
-  const tab = screen.getByRole('tab', { name: /^Changes/, selected: true });
-  // The row left with the conversation: the keyboard goes on from the tab
-  expect(document.activeElement).toBe(tab);
+  const file = beside().getByRole('region', { name: 'src/b.txt' });
+  // The keyboard goes on from that file
+  expect(file.contains(document.activeElement)).toBe(true);
   expect(await screen.findByText('inside src/b.txt')).toBeTruthy();
 });
 
-test('on its own, the tab of the changes starts in the first file', async () => {
+test('on its own, what changed starts in the first file', async () => {
   const { person } = await open('review', [you('Do it'), did('edit', 'b.txt'), says('Done')], {
     list_changes: ['a.txt', 'b.txt'].map((path) => fileChange(path)),
     file_diff: ({ path }: { path: string }) => [{ sign: '+', n: 1, text: `inside ${path}` }],
     list_files: ['a.txt'],
   });
-  const go = (name: RegExp) => person.click(screen.getByRole('tab', { name }));
-  await go(/^Changes/);
-  const files = await screen.findByRole('navigation', { name: 'Changed files' });
-  await person.click(await within(files).findByRole('button', { name: /^b\.txt/ }));
-  expect(await screen.findByText('inside b.txt')).toBeTruthy();
+  const go = (name: string) => person.click(beside().getByRole('tab', { name }));
+  const names = () => within(beside().getByRole('navigation', { name: 'Changed files' }));
+  const read = () => names().getByRole('button', { current: true }).textContent;
+  await openBeside(person, 'Changes', true);
+  expect(read()).toMatch(/^a\.txt/);
+  await person.click(names().getByRole('button', { name: /^b\.txt/ }));
+  expect(read()).toMatch(/^b\.txt/);
   // Pressing the tab that is open moves nothing
-  await go(/^Changes/);
-  expect(screen.getByText('inside b.txt')).toBeTruthy();
-  await go(/^Files/);
-  await go(/^Changes/);
-  expect(await screen.findByText('inside a.txt')).toBeTruthy();
+  await go('Changes');
+  expect(read()).toMatch(/^b\.txt/);
+  await go('Files');
+  await go('Changes');
+  expect(read()).toMatch(/^a\.txt/);
 });
 
 test('a very long message is cut, and read whole when asked for', async () => {
@@ -257,7 +259,7 @@ test('the header says where it is, what it is called and what it changed', async
   const box = within(screen.getByRole('region', { name: 'Write to the agent' }));
   expect(box.getByRole('button', { name: /^Model: Opus/ })).toBeTruthy();
   await person.click(await header.findByRole('button', { name: 'Changes 2 +89 −2' }));
-  expect(screen.getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
+  expect(beside().getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
   await person.click(header.getByRole('button', { name: 'Project: shop' }));
   expect(await screen.findByRole('main', { name: 'shop' })).toBeTruthy();
 });
@@ -265,7 +267,7 @@ test('the header says where it is, what it is called and what it changed', async
 test('what it is on now is by its icon, and goes to the box once it is done', async () => {
   const test = did('run', 'npm test export', { live: true });
   const { rust } = await open('running', [you('Do it'), did('edit', 'a.ts'), test]);
-  const steps = () => screen.getByRole('tabpanel').querySelector('details')!.textContent;
+  const steps = () => whole().querySelector('details')!.textContent;
   expect(thread().getAllByText('npm test export')).toHaveLength(1);
   expect(steps()).not.toContain('npm test');
   rust.answer('conversation', [

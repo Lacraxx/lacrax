@@ -36,6 +36,10 @@ pub(super) fn open_thread(
     if !job.model.is_empty() {
         how["model"] = json!(job.model);
     }
+    if !job.only_answers {
+        // The list of its work, which its newest models do not have unless they are told.
+        how["config"]["tools"] = json!({"update_plan": {"enabled": true}});
+    }
     let opened = if job.session.is_empty() {
         server.ask("thread/start", how)?
     } else {

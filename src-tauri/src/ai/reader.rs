@@ -1,6 +1,6 @@
 //! Reads what the agent of a turn writes, in parts: only what is new since last time.
 
-use super::{Ai, Doing, Limit, Message, MessageKind, Run, Verb, permissions, took};
+use super::{Ai, Doing, Limit, Message, MessageKind, Run, Todos, Verb, permissions, took};
 use crate::common::{Reason, as_list, truncate_text};
 use serde_json::Value;
 use std::{
@@ -30,6 +30,7 @@ pub struct EventReader {
     /// Where the files of its agent are, when it reads them with commands.
     pub agent: String,
     pub messages: Vec<Message>,
+    pub(crate) todos: Todos,
     pub partial: String,
     pub model: String,
     /// The conversation, when it is the AI who names it.
@@ -95,8 +96,13 @@ impl EventReader {
         self.partial.clear();
         let text = words.trim().to_owned();
         if !text.is_empty() {
-            self.messages.push(Message { text, ..Default::default() });
+            self.tell(Message { text, ..Default::default() });
         }
+    }
+
+    /// One more, for the part of its work that it is on.
+    pub(crate) fn tell(&mut self, message: Message) {
+        self.messages.push(Message { todo: self.todos.now(), ..message });
     }
 
     /// Adds what its events do not say. Of a turn that is over, it is read from disk only once.

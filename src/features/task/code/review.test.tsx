@@ -12,7 +12,7 @@ import {
   task,
 } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
-import { box, dialog, inMain, open } from '@lacrax/test/window';
+import { beside, box, chat, dialog, inMain, open, openBeside } from '@lacrax/test/window';
 
 moveClock();
 
@@ -54,7 +54,7 @@ async function openChanges(answers: Record<string, unknown> = {}, own = task('re
     file_diff: DIFF,
     ...answers,
   });
-  await all.person.click(await screen.findByRole('tab', { name: /^Changes/ }));
+  await openBeside(all.person, 'Changes', true);
   await screen.findByRole('region', { name: 'All the changes' });
   return all;
 }
@@ -170,8 +170,8 @@ test('a line is commented where it is, and it is kept if it could not be saved',
   expect(lines.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Only here');
 
   // Written halfway, it is there again on coming back
-  await person.click(screen.getByRole('tab', { name: 'Conversation' }));
-  await person.click(screen.getByRole('tab', { name: /^Changes/ }));
+  await person.click(beside().getByRole('button', { name: 'Close' }));
+  await openBeside(person, 'Changes', true);
   const again = within(await code());
   expect(again.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Only here');
   rust.answer('add_comment', null);
@@ -321,7 +321,7 @@ test('comments alone do not answer a question that has just come', async () => {
 
 test('what ended is decided on with the changes of now, never with those of before', async () => {
   const { rust, person } = await openChanges({}, task('running', { id: 'review' }));
-  await person.click(screen.getByRole('tab', { name: 'Conversation' }));
+  await person.click(beside().getByRole('button', { name: 'Back to the chat' }));
   let answer: (files: FileChange[]) => void = () => {};
   rust.answer('list_changes', () => new Promise((done) => (answer = done)));
   rust.answer('load_state', state([task('review', { since: 5, files: 1 })]));
@@ -335,6 +335,7 @@ test('what ended is decided on with the changes of now, never with those of befo
 test('one that was not sent is in sight also when its file has no changes any more', async () => {
   await openChanges({ list_changes: [], task_review: review({ comments: [placed()] }) });
   expect(await inMain().findByText('has no changes any more.')).toBeTruthy();
+  expect(inMain().queryByText('0 of 0')).toBeNull();
   expect(inMain().getByText('Say why')).toBeTruthy();
 });
 
@@ -351,12 +352,12 @@ test('in the conversation, a comment leads to its file while it can be seen', as
     file_diff: DIFF,
     conversation,
   });
-  const thread = within(screen.getByRole('tabpanel'));
+  const thread = chat();
   expect(await thread.findAllByText('2 comments on the changes')).toHaveLength(2);
   expect(thread.getByText('It reads it when it finishes')).toBeTruthy();
   expect(thread.queryByRole('button', { name: /^gone\.ts/ })).toBeNull();
   await person.click(thread.getByRole('button', { name: `${PRICE}, line 1` }));
-  expect(screen.getByRole('tab', { name: /^Changes/, selected: true })).toBeTruthy();
+  expect(beside().getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
   expect(await code()).toBeTruthy();
 });
 

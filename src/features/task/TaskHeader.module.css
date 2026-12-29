@@ -36,6 +36,21 @@
 .changes svg {
   color: var(--muted);
 }
+.changes[aria-expanded='true'],
+.changes[aria-expanded='true']:hover {
+  background: var(--selected);
+}
+/* Once, on going up: slow enough to be seen by who is reading something else. */
+@media (prefers-reduced-motion: no-preference) {
+  .count[data-grew] {
+    animation: grew 700ms var(--ease);
+  }
+}
+@keyframes grew {
+  from {
+    opacity: 0.25;
+  }
+}
 /* The task tells its own width, whatever the window and the sidebar take. */
 @container (max-width: 560px) {
   .word {

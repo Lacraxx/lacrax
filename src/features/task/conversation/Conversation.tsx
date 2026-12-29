@@ -17,6 +17,7 @@ export function Conversation({
   messages,
   error,
   changes,
+  place,
   openChanges,
   takeBack,
   goBack,
@@ -27,6 +28,8 @@ export function Conversation({
   messages?: Message[];
   error?: Problem;
   changes: FileChange[];
+  // What is next to it. With something else there, everything in it has moved.
+  place: string;
   openChanges: (path?: string) => void;
   takeBack: (said: string) => void;
   goBack: (message: Message) => void;
@@ -62,8 +65,8 @@ export function Conversation({
     );
   return (
     <Thread
-      news={[messages, task.status, task.decision, changes]}
-      asked={`${task.since} ${task.decision?.id}`}
+      news={[messages, task.status, task.decision, changes, place]}
+      asked={`${task.since} ${task.decision?.id} ${place}`}
       waits={isBlocked(task)}
       decision={decision}
     >

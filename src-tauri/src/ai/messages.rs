@@ -1,6 +1,6 @@
 //! What is said in a conversation, whichever AI says it.
 
-use super::permissions::Denier;
+use super::{Todo, permissions::Denier};
 use crate::common::{end_of, truncate_text};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,8 @@ pub enum MessageKind {
     Said,
     /// What was put aside when the person went back.
     Aside,
+    /// The list that its AI made of its work in this turn.
+    Todos,
 }
 
 /// What an action does. The window says it in the present or in the past.
@@ -80,6 +82,9 @@ pub struct Message {
     /// The turn that it began, if the person can go back to before it.
     pub turn: Option<String>,
     pub aside: Option<Aside>,
+    pub todos: Vec<Todo>,
+    /// Which one of them it is for.
+    pub todo: Option<String>,
     #[serde(skip)]
     pub id: String,
     /// How much the turn had said before it.

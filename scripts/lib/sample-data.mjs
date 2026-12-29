@@ -133,6 +133,8 @@ const message = (kind, text, verb = null, more = {}) => ({
   asked_at: kind === 'user' ? now - 1500000 : 0,
   turn: kind === 'user' ? 'a-turn' : null,
   aside: null,
+  todos: [],
+  todo: null,
   ...more,
 });
 const lines = (added, removed = 0) => ({ lines: { added, removed } });
@@ -229,6 +231,7 @@ export const sampleAnswers = {
       stay_open: true,
       sidebar_width: 236,
       panel_width: 324,
+      review_width: 500,
       two_columns: false,
       folded: [],
       seen: [],

@@ -1,0 +1,65 @@
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  font-size: var(--text-m);
+  list-style: none;
+}
+summary.line:hover {
+  background: var(--hover);
+}
+/* Done is grey and not green: that its AI says so does not mean that it is right. */
+.todo[data-state='done'] .line,
+.todo[data-state='next'] .line {
+  color: var(--muted);
+}
+.todo[data-state='now'] .name {
+  font-weight: 600;
+}
+.mark {
+  flex: none;
+  fill: var(--field);
+}
+.frame {
+  fill: none;
+  stroke: var(--field);
+  stroke-width: 1.8;
+}
+.todo[data-state='now'] .frame {
+  stroke: var(--text);
+}
+.todo[data-state='cut'] .frame {
+  stroke: var(--amber);
+}
+.piece {
+  fill: var(--accent);
+}
+.name {
+  flex: 0 1 auto;
+}
+/* Its name is read first: what came of it takes what is left. */
+.results {
+  flex: 1 1 0;
+  font-size: var(--text-s);
+  text-align: right;
+}
+.result + .result {
+  margin-left: 14px;
+}
+.result > * + * {
+  margin-left: 6px;
+}
+.cut,
+.wrong {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-s);
+}
+.within {
+  margin: 0 0 6px 15px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}

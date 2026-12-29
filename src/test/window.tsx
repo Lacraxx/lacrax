@@ -42,6 +42,15 @@ export const inMain = () => within(screen.getByRole('main'));
 export const list = () => within(screen.getByRole('region', { name: 'Tasks' }));
 export const choose = (person: UserEvent, title: string) =>
   person.click(sidebar().getByText(title));
+// A task is its chat, and next to it, or in its place, what it changed and its files
+export const chat = () => within(screen.getByRole('region', { name: 'Conversation' }));
+export const beside = () =>
+  within(screen.getByRole('complementary', { name: 'Changes and files' }));
+export async function openBeside(person: UserEvent, part: 'Changes' | 'Files', isBigger = false) {
+  await person.click(await inMain().findByRole('button', { name: /^Changes/, expanded: false }));
+  if (part === 'Files') await person.click(beside().getByRole('tab', { name: part }));
+  if (isBigger) await person.click(beside().getByRole('button', { name: 'Make it bigger' }));
+}
 export const opened = () => screen.getByRole('main').querySelector('h1')!.textContent;
 export const decision = () =>
   within(screen.getByRole('region', { name: /^(Pending decision|Decisión pendiente)$/ }));

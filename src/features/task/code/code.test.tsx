@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { failure, fileChange, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
-import { inMain, open } from '@lacrax/test/window';
+import { beside, inMain, open, openBeside } from '@lacrax/test/window';
 
 moveClock();
 
@@ -16,7 +16,7 @@ const names = () =>
 
 test('the folders with changes start open, and each one opens and closes in its place', async () => {
   const { person } = await open({ ...review, list_files, list_changes });
-  await person.click(screen.getByRole('tab', { name: 'Files' }));
+  await openBeside(person, 'Files', true);
   const all = ['docs', 'src', 'cart', 'index.ts', 'price.tsM', 'package.json'];
   await waitFor(() => expect(names()).toEqual(all));
   const press = (name: string) => person.click(inMain().getByRole('button', { name }));
@@ -40,7 +40,7 @@ test('the folders with changes start open, and each one opens and closes in its 
 test('a file is read as the agent has it, line by line', async () => {
   const read_file = 'const a = 1;\r\n\r\nconst b = 2;\r\n';
   const { rust, person } = await open({ ...review, list_files: ['a.ts'], read_file });
-  await person.click(screen.getByRole('tab', { name: 'Files' }));
+  await openBeside(person, 'Files', true);
   expect(await inMain().findByText(/as the agent has it in its working copy/)).toBeTruthy();
   await person.click(inMain().getByRole('button', { name: 'a.ts' }));
   const code = await inMain().findByRole('region', { name: 'Contents of a.ts' });
@@ -56,11 +56,11 @@ test('a file is read as the agent has it, line by line', async () => {
 test('what cannot be read is said where it would be', async () => {
   const read_file = failure('file_too_big');
   const { rust, person } = await open({ ...review, list_files: ['a.zip'], read_file });
-  await person.click(screen.getByRole('tab', { name: 'Files' }));
+  await openBeside(person, 'Files', true);
   await person.click(await inMain().findByRole('button', { name: 'a.zip' }));
   expect(await inMain().findByText(/weighs more than 1 MB/)).toBeTruthy();
   rust.answer('list_changes', failure('git_failed', 'it is locked'));
   await rust.tell('conversation', 'review');
-  await person.click(screen.getByRole('tab', { name: 'Changes' }));
+  await person.click(beside().getByRole('tab', { name: 'Changes' }));
   expect(await inMain().findByText('The changes could not be read')).toBeTruthy();
 });

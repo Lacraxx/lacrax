@@ -49,8 +49,11 @@ export function CommentBox({
         onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') leave();
-          else if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.key === 'Escape') {
+            // It is for this box, and not for the panel that it is in.
+            e.stopPropagation();
+            leave();
+          } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             void keep();
           }

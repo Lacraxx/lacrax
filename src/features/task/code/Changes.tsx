@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { EmptyState } from '@lacrax/components/ui/EmptyState';
 import { Option } from '@lacrax/components/ui/Option';
-import { Segments } from '@lacrax/components/ui/Segments';
 import type { FileChange, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { fileName } from '@lacrax/utils/format';
@@ -16,9 +15,6 @@ import { LineComment } from './LineComment';
 import type { Review } from './useReview';
 import styles from './Changes.module.css';
 
-const sum = (files: FileChange[], what: 'added' | 'removed') =>
-  files.reduce((all, file) => all + file[what], 0);
-
 // All that a task changed, one file after another, for the person to go through it.
 export function Changes({
   task,
@@ -26,19 +22,28 @@ export function Changes({
   error,
   review,
   start,
+  isWide,
 }: {
   task: Task;
   changes?: FileChange[];
   error?: Problem;
   review: Review;
-  // The path of the file that it opens on. The first one, if there is none with it.
-  start: string;
+  // Where it begins, or goes when there is another one: that file, or the top with no path.
+  start: { path: string };
+  // With room for the list of its files, and for two columns.
+  isWide: boolean;
 }) {
   const app = useApp();
   const t = useT();
   const all = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState(start);
+  const [current, setCurrent] = useState(start.path);
+  const [gone, setGone] = useState(start);
+  if (gone !== start) {
+    setGone(start);
+    setCurrent(start.path);
+  }
   const chosen = useRef('');
+  const arrived = useRef<typeof start>(null);
   const sectionOf = (path: string) =>
     [...(all.current?.children ?? [])].find(
       (x): x is HTMLElement => x instanceof HTMLElement && x.dataset.path === path,
@@ -50,7 +55,19 @@ export function Changes({
   };
   const isHere = !!changes?.length;
   useEffect(() => {
-    if (isHere && start) sectionOf(start)?.scrollIntoView({ block: 'start' });
+    // Once each time that it is asked for, also if all of them go and come back meanwhile.
+    if (!isHere || !all.current || arrived.current === start) return;
+    arrived.current = start;
+    chosen.current = start.path;
+    const section = start.path && sectionOf(start.path);
+    if (!section) {
+      all.current.scrollTop = 0;
+      return;
+    }
+    section.scrollIntoView({ block: 'start' });
+    // The keyboard goes on from there, unless they are writing meanwhile.
+    if (!(document.activeElement instanceof HTMLTextAreaElement))
+      section.querySelector('button')?.focus({ preventScroll: true });
   }, [start, isHere]);
   if (error)
     return (
@@ -94,66 +111,54 @@ export function Changes({
     <Explorer
       listName={t`Changed files`}
       name={t`All the changes`}
-      bar={
-        <>
-          <span className={styles.seen}>
-            <b>{t`${seen} of ${many}`}</b> {t`seen`}
-          </span>
-          <span className={styles.seen}>
-            <ChangeCount added={sum(changes, 'added')} removed={sum(changes, 'removed')} />
-          </span>
-          <span className="muted grow truncate">{t`Compared with the start of the task`}</span>
-          <Segments
-            name={t`How they are seen`}
-            options={[
-              ['one', t`Unified`],
-              ['two', t`Two columns`],
-            ]}
-            chosen={app.settings.two_columns ? 'two' : 'one'}
-            onChoose={(how) => app.updateSettings({ two_columns: how === 'two' })}
-          />
-        </>
-      }
-      list={changes.map((file) => {
-        const Icon = iconOf(file);
-        const isSeen = review.isSeen(file);
-        const talks = unsent.filter((x) => x.comment.path === file.path).length;
-        return (
-          <Option
-            key={file.path}
-            dense
-            tip={file.path}
-            aria-current={file === open}
-            onClick={() => goTo(file.path)}
-          >
-            {isSeen ? (
-              <Check size={16} className="green" role="img" aria-label={t`Seen`} />
-            ) : (
-              <Icon size={16} aria-hidden />
-            )}
-            <span className={isSeen ? 'grow truncate muted' : 'grow truncate'}>
-              {fileName(file.path)}
-            </span>
-            {talks > 0 && (
-              <span
-                className={styles.talks}
-                role="img"
-                aria-label={t`{${talks} | one: # comment | other: # comments}`}
-              >
-                <MessageSquare size={13} aria-hidden />
-                {talks}
+      list={
+        isWide &&
+        changes.map((file) => {
+          const Icon = iconOf(file);
+          const isSeen = review.isSeen(file);
+          const talks = unsent.filter((x) => x.comment.path === file.path).length;
+          return (
+            <Option
+              key={file.path}
+              dense
+              tip={file.path}
+              aria-current={file === open}
+              onClick={() => goTo(file.path)}
+            >
+              {isSeen ? (
+                <Check size={16} className="green" role="img" aria-label={t`Seen`} />
+              ) : (
+                <Icon size={16} aria-hidden />
+              )}
+              <span className={isSeen ? 'grow truncate muted' : 'grow truncate'}>
+                {fileName(file.path)}
               </span>
-            )}
-            {file.added + file.removed > 0 && (
-              <small>
-                <ChangeCount added={file.added} removed={file.removed} />
-              </small>
-            )}
-          </Option>
-        );
-      })}
+              {talks > 0 && (
+                <span
+                  className={styles.talks}
+                  role="img"
+                  aria-label={t`{${talks} | one: # comment | other: # comments}`}
+                >
+                  <MessageSquare size={13} aria-hidden />
+                  {talks}
+                </span>
+              )}
+              {file.added + file.removed > 0 && (
+                <small>
+                  <ChangeCount added={file.added} removed={file.removed} />
+                </small>
+              )}
+            </Option>
+          );
+        })
+      }
     >
       <div ref={all} className={styles.all} tabIndex={-1} onScroll={follow}>
+        {many > 0 && (
+          <p className={styles.seen}>
+            <b>{t`${seen} of ${many}`}</b> {t`seen`}
+          </p>
+        )}
         {review.error && (
           <p className="red" role="alert">
             {explain(t, review.error)}
@@ -173,7 +178,13 @@ export function Changes({
           </div>
         ))}
         {changes.map((file) => (
-          <FileReview key={file.path} task={task} change={file} review={review} />
+          <FileReview
+            key={file.path}
+            task={task}
+            change={file}
+            review={review}
+            isTwo={isWide && app.settings.two_columns}
+          />
         ))}
       </div>
     </Explorer>

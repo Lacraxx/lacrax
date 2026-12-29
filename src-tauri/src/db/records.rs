@@ -405,6 +405,8 @@ pub struct Settings {
     pub sidebar_width: u32,
     /// What opens on the right of a page.
     pub panel_width: u32,
+    /// What changed in a task, next to its chat. Code asks for more room than the rest.
+    pub review_width: u32,
     /// The parts of the window that are folded. Not an enum: a new one would reset every setting.
     pub folded: Vec<String>,
     /// What was explained already, or put away for good. Not an enum either.
@@ -435,6 +437,7 @@ impl Default for Settings {
             stay_open: true,
             sidebar_width: 236,
             panel_width: 324,
+            review_width: 500,
             folded: Vec::new(),
             seen: Vec::new(),
             two_columns: false,

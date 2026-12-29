@@ -6,7 +6,7 @@ mod bench;
 
 use bench::*;
 use lacrax_lib::{
-    ai::{Ai, MessageKind, Verb, permissions::Denier},
+    ai::{Ai, MessageKind, TodoState, Verb, permissions::Denier},
     db::{Status, Task},
     engine::{Event, ImageAttachment, Prompt, look_at},
 };
@@ -53,6 +53,18 @@ fn without_a_session_of_codex_the_same_message_goes_again() {
     m.wait_for(&t.id, Status::Review);
     let told: Vec<_> = m.engine.conversation(&t.id).unwrap().into_iter().map(|x| x.text).collect();
     assert_eq!(told, ["expired one", "Got: expired one, with 0 images"]);
+}
+
+#[test]
+fn the_plan_of_codex_is_the_list_of_its_task() {
+    let m = bench();
+    let t = m.wait_for(&ask(&m, "listed", "auto").id, Status::Review);
+    let all = m.engine.conversation(&t.id).unwrap();
+    let list = all.iter().find(|x| x.kind == MessageKind::Todos).unwrap();
+    let list: Vec<_> = list.todos.iter().map(|x| (x.text.as_str(), x.state)).collect();
+    assert_eq!(list, [("First part", TodoState::Done), ("Second part", TodoState::Done)]);
+    let did = all.iter().find(|x| x.text == "first.txt").unwrap();
+    assert_eq!(did.todo.as_deref(), Some("1"));
 }
 
 #[test]

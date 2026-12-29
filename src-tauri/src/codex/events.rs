@@ -27,6 +27,10 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
         "item/started" => start(r, &p["item"]),
         "item/completed" => complete(r, &p["item"]),
         "lacrax/denied" => deny(r, p),
+        "turn/plan/updated" => {
+            let all = as_list(&p["plan"]);
+            r.todos.set(all.map(|x| (as_text(&x["step"]), as_text(&x["status"]))));
+        }
         // On going back to a conversation, Codex repeats what it had used.
         "thread/tokenUsage/updated" if r.initialized => {
             let used = |k: &str| p["tokenUsage"]["last"][k].as_u64().unwrap_or(0);
@@ -76,8 +80,9 @@ fn start(r: &mut EventReader, item: &Value) {
         r.partial.clear();
     }
     let id = as_text(&item["id"]);
-    let actions = actions(&r.folder, &r.agent, item).into_iter();
-    r.messages.extend(actions.map(|(verb, what)| Message::begins(id, verb, what)));
+    for (verb, what) in actions(&r.folder, &r.agent, item) {
+        r.tell(Message::begins(id, verb, what));
+    }
 }
 
 fn complete(r: &mut EventReader, item: &Value) {
@@ -186,7 +191,7 @@ fn result_of(item: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::{Limit, permissions::Denier};
+    use crate::ai::{Limit, TodoState, permissions::Denier};
     use serde_json::json;
 
     fn read(events: &[(&str, Value)]) -> EventReader {
@@ -272,6 +277,40 @@ mod tests {
         let lines: Vec<_> = r.messages[1..].iter().map(|m| (m.took, m.lines)).collect();
         let changed = |added, removed| (None, Some(Lines { added, removed }));
         assert_eq!(lines, [changed(2, 1), changed(3, 0), changed(0, 1), (None, None)]);
+    }
+
+    #[test]
+    fn its_plan_is_a_list_that_comes_whole_each_time() {
+        let plan = |states: [&str; 2]| {
+            let steps = ["Look", "Write"].into_iter().zip(states);
+            let steps: Vec<_> =
+                steps.map(|(step, status)| json!({"step": step, "status": status})).collect();
+            ("turn/plan/updated", json!({"threadId": "t", "turnId": "1", "plan": steps}))
+        };
+        let edit = |id: &str| {
+            let change = json!([{"path": r"C:\copy\a.ts", "kind": {"type": "update"}}]);
+            let item =
+                json!({"type": "fileChange", "id": id, "status": "completed", "changes": change});
+            ("item/completed", json!({"threadId": "t", "item": item}))
+        };
+        let mut helper = plan(["completed", "completed"]);
+        helper.1["threadId"] = json!("other");
+        let r = read(&[
+            edit("1"),
+            plan(["inProgress", "pending"]),
+            edit("2"),
+            plan(["completed", "inProgress"]),
+            edit("3"),
+            // The one of a helper of its own is not this one.
+            helper,
+        ]);
+        let of: Vec<_> = r.messages.iter().map(|m| m.todo.as_deref()).collect();
+        assert_eq!(of, [None, Some("1"), Some("2")]);
+        let list = r.todos.told(&mut Vec::new());
+        assert_eq!(
+            list.iter().map(|x| x.state).collect::<Vec<_>>(),
+            [TodoState::Done, TodoState::Now]
+        );
     }
 
     #[test]

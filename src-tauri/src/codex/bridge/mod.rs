@@ -20,9 +20,10 @@ use start::{input, open_thread, start_turn};
 use std::{io, process::Stdio};
 
 /// What the window reads of a turn. The rest is noise, and there is a lot of it.
-const SHOWN: [&str; 7] = [
+const SHOWN: [&str; 8] = [
     "turn/started",
     "turn/completed",
+    "turn/plan/updated",
     "item/started",
     "item/completed",
     "item/agentMessage/delta",

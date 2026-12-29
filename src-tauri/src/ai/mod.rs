@@ -11,6 +11,7 @@ mod reader;
 mod rules;
 mod run;
 pub mod said;
+mod todos;
 pub(crate) mod took;
 
 pub use account::*;
@@ -20,6 +21,8 @@ pub use process::*;
 pub use reader::*;
 pub use rules::*;
 pub use run::Run;
+pub(crate) use todos::Todos;
+pub use todos::{Todo, TodoState};
 
 use crate::{
     claude, codex,

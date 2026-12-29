@@ -13,6 +13,7 @@ import { isClosed } from '@lacrax/utils/tasks';
 import { ChangeCount } from './ChangeCount';
 import { ComingLines } from './ComingLines';
 import { DiffLines } from './DiffLines';
+import { FilePath } from './FilePath';
 import { LineComment } from './LineComment';
 import type { Review } from './useReview';
 import styles from './FileReview.module.css';
@@ -31,20 +32,24 @@ export function FileReview({
   task,
   change,
   review,
+  isTwo,
 }: {
   task: Task;
   change: FileChange;
   review: Review;
+  // In two columns, before and now, if it has something of both.
+  isTwo: boolean;
 }) {
   const t = useT();
   const { path, state, added, removed } = change;
   const [section, isNear] = useNear<HTMLElement>();
   const isSeen = review.isSeen(change);
+  // Said alone: next to the chat there is no room for more than that and its name.
+  const isStale = review.isStale(change);
   // Seen, it folds. Whoever opens it again only wants to look at it.
   const [turned, setTurned] = useState<{ seen: boolean; open: boolean }>();
   const isOpen = turned?.seen === isSeen ? turned.open : !isSeen;
   const Chevron = isOpen ? ChevronDown : ChevronRight;
-  const cut = path.lastIndexOf('/') + 1;
   const comments = useMemo(
     () => review.comments.filter((x) => x.comment.path === path),
     [review, path],
@@ -60,13 +65,10 @@ export function FileReview({
           onClick={() => setTurned({ seen: isSeen, open: !isOpen })}
         >
           <Chevron size={15} className="muted" aria-hidden />
-          <span className="code truncate" data-tip={path}>
-            <span className="muted">{path.slice(0, cut)}</span>
-            {path.slice(cut)}
-          </span>
+          <FilePath path={path} />
         </button>
-        {state === 'new' && <span className={styles.tag}>{t`New`}</span>}
-        {review.isStale(change) && (
+        {state === 'new' && !isStale && <span className={styles.tag}>{t`New`}</span>}
+        {isStale && (
           <span className={styles.tag} data-news>
             {t`Changed since you saw it`}
           </span>
@@ -92,6 +94,7 @@ export function FileReview({
             task={task}
             change={change}
             review={review}
+            isTwo={isTwo}
             comments={comments}
             onLeave={() => section.current?.querySelector('button')?.focus()}
           />
@@ -106,12 +109,14 @@ function Body({
   task,
   change,
   review,
+  isTwo,
   comments,
   onLeave,
 }: {
   task: Task;
   change: FileChange;
   review: Review;
+  isTwo: boolean;
   comments: PlacedComment[];
   // A comment that goes away leaves the focus in the name of its file.
   onLeave: () => void;
@@ -170,7 +175,15 @@ function Body({
   if (added + removed > LONG && !isAsked)
     return odd(t`It is very long, and almost always a program writes it.`, show(t`Show it anyway`));
   return (
-    <Lines task={task} change={change} review={review} comments={comments} who={who} said={said} />
+    <Lines
+      task={task}
+      change={change}
+      review={review}
+      isTwo={isTwo}
+      comments={comments}
+      who={who}
+      said={said}
+    />
   );
 }
 
@@ -179,6 +192,7 @@ function Lines({
   task: { id },
   change: { path, state, version, added, removed },
   review,
+  isTwo,
   comments,
   who,
   said,
@@ -186,12 +200,12 @@ function Lines({
   task: Task;
   change: FileChange;
   review: Review;
+  isTwo: boolean;
   comments: PlacedComment[];
   who: string;
   // The same comments, for when there are no lines to put them under.
   said: ReactNode;
 }) {
-  const app = useApp();
   const t = useT();
   const key = `${id} ${path} ${version} ${added} ${removed}`;
   // While the new ones come, the ones of before: who is reading does not lose their place.
@@ -210,7 +224,7 @@ function Lines({
     <DiffLines
       lines={last}
       path={path}
-      isTwo={app.settings.two_columns && state === 'changed'}
+      isTwo={isTwo && state === 'changed'}
       comments={comments}
       who={who}
       review={review}

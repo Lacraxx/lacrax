@@ -140,10 +140,9 @@ test('what is written while it works is there to send when it finishes', async (
   rust.answer('load_state', at('review', 2));
   await rust.tell('tasks');
   await screen.findByRole('region', { name: 'Pending decision' });
-  // Still writing: neither the box nor the tab moved from under the person
+  // Still writing: nothing moved from under the person
   await person.keyboard(' tests');
   expect(box().value).toBe('And the tests');
-  expect(screen.getByRole('tab', { name: 'Conversation', selected: true })).toBeTruthy();
   await person.keyboard('{Enter}');
   expect(rust.asked('send_message')[0]).toMatchObject({ prompt: { text: 'And the tests' } });
 });

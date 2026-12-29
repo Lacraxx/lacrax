@@ -1,7 +1,8 @@
 import { useT } from '@verbaly/react';
-import { useState } from 'react';
-import { type TabName, useApp } from '@lacrax/state/context';
-import { panelOf, Tabs } from '@lacrax/components/ui/Tabs';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { type BesideName, useApp } from '@lacrax/state/context';
+import { COVERS } from '@lacrax/components/ui/SidePanel';
 import { Changes } from '@lacrax/features/task/code/Changes';
 import { Conversation } from '@lacrax/features/task/conversation/Conversation';
 import { Decision } from '@lacrax/features/task/decide/Decision';
@@ -9,64 +10,76 @@ import { Dock } from '@lacrax/features/task/decide/Dock';
 import { useAnswer } from '@lacrax/features/task/decide/useAnswer';
 import { Files } from '@lacrax/features/task/code/Files';
 import { RewindDialog } from '@lacrax/features/task/rewind/RewindDialog';
+import { useNarrow } from '@lacrax/hooks/useNarrow';
 import type { Message, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
-import { isBlocked, isChat, isFinished } from '@lacrax/utils/tasks';
+import { isBlocked, isFinished } from '@lacrax/utils/tasks';
 import { lastAsked, lastAttempt } from '@lacrax/utils/turns';
+import { BesidePanel } from './BesidePanel';
 import { TaskHeader } from './TaskHeader';
 import { useProgress } from './useProgress';
 import { useSeen } from './useSeen';
 import styles from './TaskView.module.css';
 
-const TABS: TabName[] = ['conversation', 'changes', 'files'];
-
+// A chat, or a task with its chat, and next to it what it changed when the person wants to see it.
 export function TaskView({ task }: { task: Task }) {
-  const app = useApp();
+  const { beside, showBeside } = useApp();
   const t = useT();
-  const { tab } = app;
-  const tabNames = { conversation: t`Conversation`, changes: t`Changes`, files: t`Files` };
-  const inChat = isChat(task);
   const { thread, changes, review } = useProgress(task);
   const answer = useAnswer(task, review);
   useSeen(task);
   // The message that the person is about to go back to.
   const [back, setBack] = useState<Message>();
   const last = lastAsked(thread.data);
-  // The one that is open in the changes. On coming back to them, the first one again.
-  const [file, setFile] = useState('');
-  const show = (next: TabName, path = '') => {
-    if (next !== tab) setFile(path);
-    app.showTab(next);
+  // Where the changes go. Another one each time: it may be the same file again.
+  const [start, setStart] = useState({ path: '' });
+  const [widened, setWidened] = useState(false);
+  const isWide = widened && !!beside;
+  const [sheet, isNarrow] = useNarrow<HTMLDivElement>(COVERS);
+  const opener = useRef<HTMLButtonElement>(null);
+  const chat = useRef<HTMLElement>(null);
+  const show = (next: BesideName, path = '') => {
+    // It opens next to the chat, however it was the last time.
+    if (!beside) setWidened(false);
+    setStart({ path });
+    showBeside(next);
   };
-  // What was pressed leaves with its part, and the keyboard goes on from the tab of the new one.
-  const goTo = (next: TabName, path?: string) => {
-    show(next, path);
-    document.getElementById(`task-${next}`)?.focus();
+  const openChanges = (path?: string) => show('changes', path);
+  const close = () => {
+    showBeside('');
+    opener.current?.focus();
   };
-  const openChanges = (path?: string) => goTo('changes', path);
-  // In another part of it, what it waits for is out of sight.
-  const isAway = !inChat && tab !== 'conversation' && (isBlocked(task) || isFinished(task));
+  // Next to the chat, whoever was reviewing keeps their place. In a narrow sheet it would cover it.
+  const goToChat = () => {
+    flushSync(() => (isWide && !isNarrow ? setWidened(false) : showBeside('')));
+    chat.current?.focus();
+  };
+  // Under the panel, or in another place, what it waits for is out of sight.
+  const isAway = !!beside && (isWide || isNarrow) && (isBlocked(task) || isFinished(task));
 
   return (
     <main className={classes(styles.task, 'arrives')}>
-      <TaskHeader task={task} changes={changes.last ?? []} openChanges={() => openChanges()} />
-      {!inChat && (
-        <Tabs
-          id="task"
-          name={t`Parts of the task`}
-          className={styles.tabs}
-          tabs={TABS.map((id) => [id, tabNames[id]])}
-          chosen={tab}
-          onChoose={(next) => show(next)}
-        />
-      )}
-      <div className={styles.part} {...(!inChat && panelOf('task', tab))}>
-        {tab === 'conversation' && (
+      <TaskHeader
+        task={task}
+        changes={changes.last ?? []}
+        opener={opener}
+        isOpen={!!beside}
+        onTurn={() => (beside ? close() : openChanges())}
+      />
+      <div ref={sheet} className={styles.sheet} data-wide={isWide || undefined}>
+        <section
+          ref={chat}
+          className={styles.chat}
+          aria-label={t`Conversation`}
+          tabIndex={-1}
+          hidden={isWide}
+        >
           <Conversation
             task={task}
             messages={thread.data}
             error={thread.error}
             changes={changes.data ?? []}
+            place={`${beside} ${isWide}`}
             openChanges={openChanges}
             takeBack={answer.takeBack}
             goBack={setBack}
@@ -82,26 +95,44 @@ export function TaskView({ task }: { task: Task }) {
               />
             }
           />
-        )}
-        {tab === 'changes' && (
-          <Changes
+        </section>
+        <div className={styles.foot}>
+          {isAway && (
+            <button type="button" className={styles.back} onClick={goToChat}>
+              <i className="piece" aria-hidden />
+              {isBlocked(task) ? t`An answer waits for you` : t`It finished. Say if it is good`}
+            </button>
+          )}
+          <Dock task={task} answer={answer} attempt={lastAttempt(thread.data)} />
+        </div>
+        {beside && (
+          <BesidePanel
             task={task}
-            // Read again when its agent ends: until then, what is being read stays.
-            changes={changes.last}
-            error={changes.error}
-            review={review}
-            start={file}
-          />
+            shown={beside}
+            // On coming back to the changes, the first one again.
+            onShow={(next) => next !== beside && show(next)}
+            hasChanges={!!changes.last?.length}
+            isWide={isWide}
+            onWiden={setWidened}
+            onClose={close}
+            className={styles.beside}
+          >
+            {beside === 'changes' ? (
+              <Changes
+                task={task}
+                // Read again when its agent ends: until then, what is being read stays.
+                changes={changes.last}
+                error={changes.error}
+                review={review}
+                start={start}
+                isWide={isWide}
+              />
+            ) : (
+              <Files task={task} changes={changes.data ?? []} isWide={isWide} />
+            )}
+          </BesidePanel>
         )}
-        {tab === 'files' && <Files task={task} changes={changes.data ?? []} />}
       </div>
-      {isAway && (
-        <button type="button" className={styles.back} onClick={() => goTo('conversation')}>
-          <i className="piece" aria-hidden />
-          {isBlocked(task) ? t`An answer waits for you` : t`It finished. Say if it is good`}
-        </button>
-      )}
-      <Dock task={task} answer={answer} attempt={lastAttempt(thread.data)} />
       {back && (
         <RewindDialog
           task={task}
