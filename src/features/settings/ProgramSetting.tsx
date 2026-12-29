@@ -16,7 +16,7 @@ export function ProgramSetting({ ai }: { ai: AiInfo }) {
   const apply = async (chosen: string) => {
     if (await app.run(() => api.saveSettings({ ...app.settings, [ai.id]: chosen }))) {
       await app.reload();
-      ai.find();
+      await ai.find();
     }
   };
   const choose = async () => {

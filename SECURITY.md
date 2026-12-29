@@ -67,8 +67,9 @@ The message of a commit, the title and the text of a PR, and what to avoid after
 
 ## Your data
 
-- Lacrax never asks for, reads or stores your Claude or Codex credentials. It uses the Claude Code and the Codex you already have installed, each with its own session.
-- When the session of an AI ends, you sign in again in its own window. Then Lacrax sends, once, the messages that had not got through. When you press Update in Your AIs, it runs `claude update`: Claude Code brings its own new version from Anthropic.
+- Lacrax never asks for, reads or stores your Claude or Codex credentials. It uses the Claude Code and the Codex installed on your PC, each with its own session.
+- If you have neither, Lacrax can bring one: when you press Install, it runs `winget install Anthropic.ClaudeCode` or `winget install OpenAI.Codex`, the installer that comes with Windows, and shows that command. By pressing it you accept the terms of that program. winget downloads it from its own company and checks that the file is the one that was published. Then its window opens for you to sign in there.
+- When the session of an AI ends, you sign in again in its own window. Then Lacrax sends, once, the messages that had not got through. When you press Update in Your AIs, it runs `claude update`: Claude Code brings its own new version from Anthropic. One that winget installed is brought up to date with `winget upgrade`.
 - What an agent reads goes to the company of its AI, through its own program and as always: Anthropic with Claude Code, OpenAI with Codex. In Auto, the reviewer is of that same company: it gets each step and what you asked for.
 - A chat with no project works in an empty folder of its own, in `~/.lacrax/chats`, and asks for the rest as you chose, like any task. To give a conversation its title, the first messages you wrote in it are sent once more to the AI that has it, in a request that uses no tools.
 - What you attach is yours to choose. A file is copied to `~/.lacrax` with its message, and the agent reads that copy. A folder is not copied: its agent can read all of it without asking, for as long as the conversation lasts, and has to ask to change anything there, in any mode but Without asking.

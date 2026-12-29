@@ -52,7 +52,7 @@ test('an agent works with the AI that there is, and without any none is offered'
   const nobody = await open({ accounts: [off, codex({ signed_in: false })] });
   await goTo(nobody.person, /^New chat/);
   expect(start().queryByRole('menuitemradio', { name: /^Mara/ })).toBeNull();
-  expect(start().getByRole('heading', { name: 'Sign in to Claude' })).toBeTruthy();
+  expect(start().getByRole('heading', { name: 'Sign in to one of your AIs' })).toBeTruthy();
 });
 
 test('a new task says what its agent leaves out, and only with the AI that does', async () => {

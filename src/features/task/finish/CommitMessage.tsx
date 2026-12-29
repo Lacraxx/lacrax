@@ -1,7 +1,5 @@
 import { useT } from '@verbaly/react';
-import { Copy } from 'lucide-react';
-import { useApp } from '@lacrax/state/context';
-import { Button } from '@lacrax/components/ui/Button';
+import { CopyButton } from '@lacrax/components/talk/CopyButton';
 import { Input } from '@lacrax/components/ui/Input';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { AskIcon } from '@lacrax/features/task/propose/AskIcon';
@@ -17,7 +15,6 @@ interface Written {
 
 // For the commit that the person makes in their editor. Lacrax never makes it.
 export function CommitMessage({ task }: { task: string }) {
-  const app = useApp();
   const t = useT();
   const [{ text, before }, write] = useDraft<Written>(`commit ${task}`, { text: '' });
   const writing = useWords(task, 'commit', ({ title }) => write({ text: title, before: text }));
@@ -38,13 +35,7 @@ export function CommitMessage({ task }: { task: string }) {
             />
           }
         />
-        <Button
-          disabled={!text.trim()}
-          onClick={() => void app.run(() => navigator.clipboard.writeText(text.trim()), t`Copied.`)}
-        >
-          <Copy size={14} aria-hidden />
-          {t`Copy`}
-        </Button>
+        <CopyButton text={text.trim()} disabled={!text.trim()} />
       </div>
       <WordsNote writing={writing} />
     </div>

@@ -16,7 +16,7 @@ export function DeleteDialog({ task, onClose }: { task: Task; onClose: () => voi
   const said = useLoad(task.id, () => api.conversation(task.id));
   const hasAside = said.data?.some((m) => m.aside) && !task.discarded;
   const remove = async () => {
-    const isGone = await app.run(() => api.deleteTask(task.id), t`Deleted.`);
+    const isGone = await app.run(() => api.deleteTask(task.id));
     if (isGone) {
       forgetLoaded();
       await app.reload();

@@ -63,7 +63,7 @@ export function AgentLines({
           {
             icon: CopyPlus,
             text: t`Duplicate`,
-            run: () => app.run(duplicate, t`Duplicated. Change what you need in this one.`),
+            run: () => app.run(duplicate),
           },
           pin(agent.is_pinned),
         ],

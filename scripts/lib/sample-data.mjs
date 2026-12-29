@@ -276,7 +276,7 @@ export const sampleAnswers = {
       },
     ],
   },
-  program_info: { path: '', version: '2.1.355', days: 0, error: null },
+  program_info: { path: '', version: '2.1.355', days: 0, error: null, installs: null },
   model_records: [
     { model: OPUS, tasks: 13, first_try: 11 },
     { model: HAIKU, tasks: 9, first_try: 6 },

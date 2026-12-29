@@ -175,18 +175,26 @@ export const limits = [
 ];
 
 // The programs of this PC. Without Codex, unless the test says so: the most common.
-type Program = { path: string; version: string; days: number | null; error: unknown };
+type Program = {
+  path: string;
+  version: string;
+  days: number | null;
+  error: unknown;
+  installs: string | null;
+};
 export const program = (version: string): Program => ({
   path: 'C:/bin/ai.exe',
   version,
   days: 0,
   error: null,
+  installs: null,
 });
 export const missing = (reason: string): Program => ({
   path: '',
   version: '',
   days: null,
   error: { reason, detail: '' },
+  installs: `winget install ${reason}`,
 });
 export const programs =
   ({ claude = program('2.1.288'), codex = missing('codex_missing') } = {}) =>
@@ -203,9 +211,15 @@ export const aiInfo = (change: Partial<AiInfo> = {}): AiInfo => ({
   updating: false,
   isOld: false,
   error: null,
+  installing: 0,
+  notInstalled: null,
+  signing: false,
   refresh: () => Promise.resolve(),
   update: () => Promise.resolve(),
-  find: () => {},
+  find: () => Promise.resolve(true),
+  install: () => Promise.resolve(),
+  stopInstalling: () => Promise.resolve(),
+  signIn: () => Promise.resolve(),
   ...change,
 });
 

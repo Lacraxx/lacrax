@@ -2,26 +2,26 @@ import { useT } from '@verbaly/react';
 import { LoaderCircle } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
+import { Elapsed } from '@lacrax/components/who/Elapsed';
 import { Button } from '@lacrax/components/ui/Button';
 import { CheckIcon } from '@lacrax/components/ui/CheckIcon';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { Bone, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api } from '@lacrax/lib/api';
-import { type AiInfo, aiNames, programNames } from '@lacrax/utils/ais';
+import {
+  type AiInfo,
+  aiNames,
+  companies,
+  type Lack,
+  lackOf,
+  programNames,
+} from '@lacrax/utils/ais';
 import { INSTALL_AI } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
 import { aiState, planName } from '@lacrax/utils/usage';
 import { LimitMeter } from './LimitMeter';
 import styles from './AiCard.module.css';
-
-// What it still needs to take tasks. One that was never here is not a failure: it can be added.
-type Lack = 'install' | 'program' | 'session';
-
-function lackOf({ program, account }: AiInfo): Lack | undefined {
-  if (program?.error) return program.error.reason === 'codex_missing' ? 'install' : 'program';
-  return account && !account.signed_in ? 'session' : undefined;
-}
 
 // One account: whose it is, how much of it is used and what it takes to connect it.
 export function AiCard({ ai }: { ai: AiInfo }) {
@@ -31,7 +31,8 @@ export function AiCard({ ai }: { ai: AiInfo }) {
   const { id, account, program } = ai;
   const name = aiNames[id];
   const lack = lackOf(ai);
-  const problem = program?.error ?? ai.error;
+  // One that was never here is not a failure: it can be added.
+  const problem = lack === 'install' ? ai.notInstalled : (program?.error ?? ai.error);
   const note =
     lack === 'install'
       ? t`Not connected`
@@ -56,7 +57,7 @@ export function AiCard({ ai }: { ai: AiInfo }) {
           </Skeleton>
         )}
         {!lack && ai.limits.map((x) => <LimitMeter key={x.kind + x.scope} limit={x} />)}
-        {problem && lack !== 'install' && (
+        {problem && (
           <p className="red selectable" role="alert">
             {explain(t, problem)}
           </p>
@@ -69,18 +70,33 @@ export function AiCard({ ai }: { ai: AiInfo }) {
 }
 
 // What it takes to give it tasks: signing in, or having its program here.
-function Connect({ ai: { id, find }, lack }: { ai: AiInfo; lack: Lack }) {
+function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
   const app = useApp();
   const t = useT();
+  const { id, find, installing, program } = ai;
   const programName = programNames[id];
+  if (installing)
+    return (
+      <>
+        <p className={styles.installing}>
+          <LoaderCircle size={14} className="spin blue" aria-hidden />
+          <span role="status">{t`Installing ${programName}`}</span>
+          <Elapsed since={installing} />
+        </p>
+        <code className={styles.command}>{program?.installs}</code>
+        <div className={styles.actions}>
+          <Button onClick={() => void ai.stopInstalling()}>{t`Stop`}</Button>
+        </div>
+      </>
+    );
   if (lack === 'session') {
-    const company = { claude: 'Anthropic', codex: 'OpenAI' }[id];
+    const company = companies[id];
     return (
       <>
         <p>{t`You sign in with ${programName}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
         <div className={styles.actions}>
-          <Button variant="primary" onClick={() => void app.run(() => api.signIn(id))}>
-            {t`Sign in`}
+          <Button variant="primary" onClick={() => void ai.signIn()}>
+            {ai.signing ? t`Open it again` : t`Sign in`}
           </Button>
         </div>
       </>
@@ -92,8 +108,19 @@ function Connect({ ai: { id, find }, lack }: { ai: AiInfo; lack: Lack }) {
       {isNew && (
         <p>{t`Install ${programName} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
       )}
+      {isNew && program?.installs && (
+        <>
+          <code className={styles.command}>{program.installs}</code>
+          <p className="muted">{t`By installing it you accept its terms.`}</p>
+        </>
+      )}
       <div className={styles.actions}>
-        {isNew && (
+        {isNew && program?.installs && (
+          <Button variant="primary" onClick={() => void ai.install()}>
+            {t`Install`}
+          </Button>
+        )}
+        {isNew && (!program?.installs || ai.notInstalled) && (
           <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
             {t`How to install ${programName}`}
           </Button>
@@ -101,7 +128,7 @@ function Connect({ ai: { id, find }, lack }: { ai: AiInfo; lack: Lack }) {
         <Button variant={isNew ? undefined : 'primary'} onClick={() => app.openDialog('settings')}>
           {t`Open settings`}
         </Button>
-        <Button onClick={find}>{t`Look for it again`}</Button>
+        <Button onClick={() => void find()}>{t`Look for it again`}</Button>
       </div>
     </>
   );

@@ -1,0 +1,7 @@
+/* Over the box of a task, wherever it ends: its buttons are never hidden. */
+.corner {
+  position: absolute;
+  right: 20px;
+  bottom: calc(anchor(--dock top, 8px) + 12px);
+  z-index: 6;
+}

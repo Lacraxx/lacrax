@@ -119,7 +119,6 @@ test('"Always allow" leaves the task alone, also with what is sent to it next', 
   await choose(person, 'A task in permission');
   await person.click(decision().getByRole('button', { name: 'Always allow' }));
   expect(rust.asked('answer_permission')[0]).toMatchObject({ allow: true, always: true });
-  expect(await screen.findByText('This task goes on in Auto.')).toBeTruthy();
   rust.answer('load_state', state([task('review', { id: 'permission', permissions: 'auto' })]));
   await rust.tell('tasks');
   expect(await screen.findByRole('button', { name: 'Permissions: Auto' })).toBeTruthy();

@@ -40,6 +40,22 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.command {
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--soft);
+  font: 12.5px var(--font-code);
+  overflow-wrap: anywhere;
+}
+.installing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.installing time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .plan {
   flex: none;
   padding: 2px 8px;

@@ -22,10 +22,10 @@ export function MergeOffer({ task }: { task: Task }) {
   const [isPublishing, setPublishing] = useState(false);
   const { pull_request } = task;
   const { line, offers } = offersOf(t, task, standing);
-  const run = async (action: () => Promise<unknown>, notice?: string) => {
+  const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
-    await app.run(action, notice);
+    await app.run(action);
     await refresh();
     setBusy(false);
   };
@@ -34,7 +34,7 @@ export function MergeOffer({ task }: { task: Task }) {
   const askTheAgent = () => {
     const files = fileList(t, found);
     const text = t`${into} changed while you worked, and your branch clashes with it in ${files}. Merge ${into} into your branch, solve it keeping what both sides wanted, and commit it.`;
-    return run(() => api.send(task.id, { ...emptyPrompt(task), text }), t`Message sent.`);
+    return run(() => api.send(task.id, { ...emptyPrompt(task), text }));
   };
   const publish = (what: string) => (
     <Button

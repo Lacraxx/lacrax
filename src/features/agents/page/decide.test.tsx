@@ -79,7 +79,6 @@ test('once created, it is ready to be asked for something', async () => {
   await person.click(create);
   await rust.tell('tasks');
   expect(await screen.findByRole('heading', { name: 'What do you ask of Mara?' })).toBeTruthy();
-  expect(screen.getByText('Mara can take tasks now.')).toBeTruthy();
 });
 
 test('what somebody changed by hand is approved again before it takes tasks', async () => {

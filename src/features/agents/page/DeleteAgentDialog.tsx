@@ -10,10 +10,9 @@ export function DeleteAgentDialog({ agent, onClose }: { agent: Agent; onClose: (
   const t = useT();
   const name = agentName(t, agent);
   const title = agent.is_draft ? t`Discard ${name}` : t`Delete ${name}`;
-  const told = agent.is_draft ? t`Discarded. Nothing was created.` : t`${name} was deleted.`;
   const remove = () => {
     onClose();
-    void app.run(() => api.deleteAgent(agent.id), told);
+    void app.run(() => api.deleteAgent(agent.id));
   };
   return (
     <ConfirmDialog

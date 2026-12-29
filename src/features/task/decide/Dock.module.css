@@ -1,4 +1,6 @@
 .dock {
+  /* What the corner of the window says goes over it: its buttons are never hidden. */
+  anchor-name: --dock;
   flex: none;
   padding: 8px 24px 16px;
 }

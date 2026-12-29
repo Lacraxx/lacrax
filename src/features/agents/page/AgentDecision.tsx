@@ -33,18 +33,12 @@ export function AgentDecision({
   const approve = () =>
     void settle(
       () => api.approveAgent(id, suggestion?.id ?? '', seen),
-      is_draft ? t`${name} can take tasks now.` : t`Done. It works like this from its next task.`,
       () => is_draft && onCreated(),
     );
-  const discard = () =>
-    void settle(
-      () => api.discardProposal(id),
-      is_draft ? t`Discarded. Nothing was created.` : t`Discarded. It stays as it was.`,
-      () => {},
-    );
+  const discard = () => void settle(() => api.discardProposal(id));
   const trouble = problem && <Trouble problem={problem} />;
   const again = onAgain && (
-    <Button disabled={busy} onClick={() => void settle(onAgain, '', () => {})}>
+    <Button disabled={busy} onClick={() => void settle(onAgain)}>
       {t`Ask for it again`}
     </Button>
   );

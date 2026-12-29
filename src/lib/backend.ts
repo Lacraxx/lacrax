@@ -593,6 +593,8 @@ export type Reason =
   | 'codex_error'
   | 'codex_signed_out'
   | 'codex_unguarded'
+  | 'installer_missing'
+  | 'not_installed'
   | 'agent_missing'
   | 'agent_busy'
   | 'agent_draft'
@@ -627,6 +629,8 @@ export type ProgramInfo = {
   // How many days ago it brought this version, when that is up to it and not to its app.
   days: number | null;
   error: Problem | null;
+  // What would bring it here, as it is written in a terminal. Nothing: Lacrax cannot.
+  installs: string | null;
 };
 
 export type PieceKind = 'instructions' | 'rule' | 'skill' | 'helper' | 'hook' | 'server';

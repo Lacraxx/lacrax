@@ -13,13 +13,13 @@ test('what was said leaves the way it came, and nobody hears it twice', async ()
   const before = { showPopover: el.showPopover, animate: el.animate };
   Object.assign(el, { showPopover: () => {}, animate: () => ({ finished }) });
   try {
-    const { rerender } = render(<Toast>Saved.</Toast>);
-    expect(screen.getByRole('status').textContent).toBe('Saved.');
-    await act(async () => rerender(<Toast>{''}</Toast>));
-    const leaving = screen.getByText('Saved.');
+    const { rerender } = render(<Toast said={{ title: 'Saved', about: 'At the start' }} />);
+    expect(screen.getByRole('status').textContent).toBe('SavedAt the start');
+    await act(async () => rerender(<Toast />));
+    const leaving = screen.getByText('Saved').closest('div')!;
     expect([leaving.inert, leaving.getAttribute('aria-hidden')]).toEqual([true, 'true']);
     await act(async () => arrived());
-    expect(screen.queryByText('Saved.')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
   } finally {
     Object.assign(el, before);
   }

@@ -1,9 +1,9 @@
 import { useT } from '@verbaly/react';
 import { CircleQuestionMark, PanelRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useApp } from '@lacrax/state/context';
 import { Composer } from '@lacrax/components/write/Composer';
 import { ConnectAi } from '@lacrax/components/page/ConnectAi';
+import { Ideas, Phrases } from '@lacrax/components/page/Ideas';
 import { Face } from '@lacrax/components/who/Face';
 import { Aside } from '@lacrax/components/page/Aside';
 import { SheetHeader } from '@lacrax/components/page/SheetHeader';
@@ -14,28 +14,31 @@ import { BuiltBy } from '@lacrax/features/agents/Builder';
 import { Works } from '@lacrax/features/agents/sheet/AgentOptions';
 import { AgentSheet } from '@lacrax/features/agents/sheet/AgentSheet';
 import { useMedia } from '@lacrax/hooks/useMedia';
-import { EXPLAINED, ROOMY } from '@lacrax/utils/agents';
+import { ROOMY } from '@lacrax/utils/agents';
 import { classes } from '@lacrax/utils/classes';
 import { explain } from '@lacrax/utils/problems';
+import { beginWith } from '@lacrax/utils/tasks';
 import { HowItWorks } from './HowItWorks';
 import { useNewAgent } from './useNewAgent';
 import styles from './NewAgent.module.css';
 
-// What the person wants it for, and how it works if they already know. The rest is up to its AI.
+// What the person would like to stop doing, in their words. The rest is up to its AI.
 export function NewAgent() {
-  const app = useApp();
   const t = useT();
   const making = useNewAgent();
   const { prompt, own, how, ask, build, busy, error } = making;
   const { isOpen, setOpen, button, close } = useAside(useMedia(ROOMY));
   const box = useRef<HTMLDivElement>(null);
-  const { seen } = app.settings;
-  const isKnown = seen.includes(EXPLAINED);
-  const [explains, setExplains] = useState(!isKnown && !app.agents.length);
+  const [explains, setExplains] = useState(false);
   const toBox = () => box.current?.querySelector('textarea')?.focus();
   // Whoever comes here comes to write.
   useEffect(toBox, []);
   const title = t`Create an agent`;
+  const examples = [
+    t`Every Friday I write by hand what changed in the week`,
+    t`When a test fails, I lose the morning looking for why`,
+    t`The documentation gets old each time the code changes`,
+  ];
   return (
     <main className={classes(styles.agent, 'arrives')} aria-label={title}>
       <SheetHeader
@@ -43,7 +46,7 @@ export function NewAgent() {
         name={title}
         about={t`You say what you want it for, and your AI builds it`}
       >
-        <Button variant="quiet" onClick={() => setExplains(true)}>
+        <Button variant="quiet" aria-expanded={explains} onClick={() => setExplains(!explains)}>
           <CircleQuestionMark size={16} aria-hidden />
           {t`How agents work`}
         </Button>
@@ -57,12 +60,11 @@ export function NewAgent() {
       </SheetHeader>
       <div className={styles.sheet}>
         <StartPage
-          title={t`Which agent do you need?`}
+          title={t`What takes up your time?`}
           picture={
             explains && (
               <HowItWorks
                 onClose={() => {
-                  if (!isKnown) app.updateSettings({ seen: [...seen, EXPLAINED] });
                   setExplains(false);
                   toBox();
                 }}
@@ -79,7 +81,7 @@ export function NewAgent() {
               onChange={ask}
               send={build}
               label={t`What you want it for`}
-              placeholder={t`To answer the questions of customers with what our documentation says`}
+              placeholder={t`Tell it as you would tell a person`}
               tools={<BuiltBy prompt={prompt} choose={making.chooseBuilder} />}
               after={
                 <Button variant="primary" disabled={!making.canBuild} onClick={build}>
@@ -94,14 +96,17 @@ export function NewAgent() {
             </p>
           )}
           <p className={classes(styles.note, 'muted')}>
-            {t`Attach what helps it: a guide, a screenshot, an example. Nothing is created until you say yes.`}
+            {t`Your AI asks you for what is missing, and nothing is created until you say yes.`}
           </p>
-          <Examples
-            onChoose={(text) => {
-              ask({ ...prompt, text });
-              toBox();
-            }}
-          />
+          <Ideas title={t`For example`}>
+            <Phrases
+              all={examples}
+              write={(given, all) => {
+                ask({ ...prompt, text: beginWith(prompt.text, given, all) });
+                toBox();
+              }}
+            />
+          </Ideas>
         </StartPage>
         {isOpen && (
           <Aside title={t`How it is`} onClose={close}>
@@ -116,24 +121,5 @@ export function NewAgent() {
         )}
       </div>
     </main>
-  );
-}
-
-// To begin with something written, for who does not know what to ask for.
-function Examples({ onChoose }: { onChoose: (text: string) => void }) {
-  const t = useT();
-  const examples = [
-    [t`Support`, t`Answers the questions of customers with what our documentation says`],
-    [t`Documentation`, t`Keeps the documentation up to date when the code changes`],
-    [t`Tests`, t`Fixes nothing without a test that fails first, and says what it checked`],
-  ] as const;
-  return (
-    <div className={styles.examples}>
-      {examples.map(([name, text]) => (
-        <Button key={name} onClick={() => onChoose(text)}>
-          {name}
-        </Button>
-      ))}
-    </div>
   );
 }

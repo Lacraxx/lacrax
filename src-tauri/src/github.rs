@@ -211,7 +211,7 @@ pub fn sign_in(gh: &Path, folder: &Path) -> Res<()> {
     c.args(["auth", "login", "--hostname", HOST]).current_dir(folder);
     // Otherwise it first offers to change the git of the person, which nobody needs here.
     c.env("GH_PROMPT_DISABLED", "1");
-    PROGRAM.sign_in(c.args(["--git-protocol", "https", "--web"]))
+    PROGRAM.sign_in(c.args(["--git-protocol", "https", "--web"])).map(drop)
 }
 
 #[cfg(test)]

@@ -42,7 +42,7 @@
 
 ## Install
 
-You need Windows 11, [Git](https://git-scm.com/downloads/win) and, signed in and up to date, [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). To create PRs, also [GitHub CLI](https://cli.github.com).
+You need Windows 11, [Git](https://git-scm.com/downloads/win) and an account that includes [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). If you have neither of the two programs, Lacrax installs the one you choose and opens its window for you to sign in. To create PRs, also [GitHub CLI](https://cli.github.com).
 
 Download the installer from the [latest release](https://github.com/Lacraxx/lacrax/releases) and open it. It asks for no administrator rights. It is not signed for Windows yet, so you will see an unknown publisher warning: [SECURITY.md](SECURITY.md) says how to check that the file came from this repository.
 

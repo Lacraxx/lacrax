@@ -23,7 +23,7 @@ import { side, start } from '@lacrax/test/window';
 moveClock();
 
 test('an agent starts from what the person wants it for, and is seen while it is built', async () => {
-  const known = { ...settings, seen: ['agents', 'agents-invitation'] };
+  const known = { ...settings, seen: ['agents-invitation'] };
   const { rust, person } = await open({ agents: [], settings: known }, { build_agent: 'lia' });
   expect(side().getByText('No agents yet.')).toBeTruthy();
   await goTo(person, /^Create an agent/);
@@ -116,16 +116,16 @@ test('what cannot start is said there, and what was written stays', async () => 
   const { person } = await open({}, { build_agent: failure('claude_missing') });
   await goTo(person, /^Create an agent/);
   const create = await page('Create an agent');
-  await person.click(create.getByRole('button', { name: 'Support' }));
+  await person.click(create.getByRole('button', { name: /^Every Friday/ }));
   await person.click(create.getByRole('button', { name: 'Build the agent' }));
   expect((await create.findByRole('alert')).textContent).toContain('Claude Code is not on this PC');
   const written = () =>
     screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What you want it for' }).value;
-  expect(written()).toContain('Answers the questions');
+  expect(written()).toContain('Every Friday');
   // Also after leaving to look at something else
   await goTo(person, /^New chat/);
   await goTo(person, /^Create an agent/);
-  expect(written()).toContain('Answers the questions');
+  expect(written()).toContain('Every Friday');
 });
 
 test('quitting while an agent is built says that somebody is at work', async () => {
@@ -147,29 +147,28 @@ const guide = () => screen.queryByRole('region', { name: 'How an agent works' })
 const press = (person: UserEvent, { getByRole }: Pick<typeof screen, 'getByRole'>, name: string) =>
   person.click(getByRole('button', { name }));
 
-test('the first time, an agent is explained over its box, and later only if it is asked', async () => {
+test('it asks what takes time, and what an agent is only for who wants to know', async () => {
   const { rust, person } = await openEmpty();
   await goTo(person, /^See how/);
+  const box = () =>
+    screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What you want it for' });
+  expect(screen.getByRole('heading', { name: 'What takes up your time?' })).toBeTruthy();
+  expect([guide(), document.activeElement]).toEqual([null, box()]);
+  // Something to begin with, that is changed in the box
+  const examples = within(screen.getByRole('region', { name: 'For example' }));
+  await person.click(examples.getByRole('button', { name: /^When a test fails/ }));
+  await person.keyboard(', and I am tired of it');
+  expect(box().value).toMatch(/^When a test fails.*, and I am tired of it$/);
+  await press(person, screen, 'How agents work');
   const steps = within(guide()!).getAllByRole('listitem');
   expect(steps.map((x) => x.querySelector(':scope > b')!.textContent)).toEqual([
     'You say what you want it for',
     'Your AI builds it',
     'You say yes',
   ]);
-  // It is in nobody's way: one can write from the start
-  const box = () => screen.getByRole('textbox', { name: 'What you want it for' });
-  expect(document.activeElement).toBe(box());
-  await person.type(box(), 'Writes');
   await press(person, screen, 'Close the explanation');
   expect([guide(), document.activeElement]).toEqual([null, box()]);
-  expect(rust.asked('save_settings')[0]).toMatchObject({ settings: { seen: ['agents'] } });
-  await goTo(person, /^New chat/);
-  await goTo(person, /^See how/);
-  expect(guide()).toBeNull();
-  await press(person, screen, 'How agents work');
-  expect(guide()).toBeTruthy();
-  await press(person, screen, 'Close the explanation');
-  expect(rust.asked('save_settings')).toHaveLength(1);
+  expect(rust.asked('save_settings')).toEqual([]);
 });
 
 test('the sidebar invites to build the first agent until it is put away', async () => {
@@ -183,7 +182,7 @@ test('the sidebar invites to build the first agent until it is put away', async 
     settings: { seen: ['agents-invitation'] },
   });
   await person.click(add);
-  expect(guide()).toBeTruthy();
+  expect(await page('Create an agent')).toBeTruthy();
 });
 
 test('the start offers to build an agent next to who can answer, and keeps what was written', async () => {

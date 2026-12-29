@@ -1,6 +1,6 @@
 // Opens the built Lacrax with a folder of its own, and uses its window as a person does
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +53,18 @@ export function workplace() {
   const own = (...args) => git(repo, ...args);
   const home = join(folder, 'home');
   return { folder, repo, home, picture, own, complaints: [] };
+}
+
+// A PC where nobody has an AI yet, and winget is a fake one: nothing is looked for out of here
+export function newPc(place) {
+  const [user, bin] = ['user', 'bin'].map((name) => join(place.folder, name));
+  // Without its AppData the web view does not open
+  const [data, roaming] = ['Local', 'Roaming'].map((name) => join(user, 'AppData', name));
+  for (const folder of [data, roaming, bin]) mkdirSync(folder, { recursive: true });
+  copyFileSync(FAKE_CLAUDE, join(bin, 'winget.exe'));
+  const known = Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH');
+  const env = { LOCALAPPDATA: data, USERPROFILE: user, PATH: bin };
+  return { ...place, env: { ...Object.fromEntries(known), ...env } };
 }
 
 // Gives the repository a GitHub that is a folder, and tells the fake GitHub CLI how it is
@@ -108,7 +120,7 @@ const reachable = () => controls().filter((e) => !top || top.contains(e)).sort((
 const find = (name) => reachable().find((e) => nameOf(e) === name) ?? reachable().find((e) => nameOf(e).startsWith(name));
 `;
 
-export async function open({ home, complaints }, size) {
+export async function open({ home, complaints, env = process.env }, size) {
   for (const program of [PROGRAM, FAKE_CLAUDE]) {
     if (!existsSync(program)) throw new Error(`${program} is missing: run pnpm test:app`);
   }
@@ -118,7 +130,7 @@ export async function open({ home, complaints }, size) {
   const started = Date.now();
   const program = spawn(PROGRAM, {
     env: {
-      ...process.env,
+      ...env,
       LACRAX_HOME: home,
       ...(PORT ? {} : { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }),
     },

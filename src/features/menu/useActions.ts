@@ -25,11 +25,7 @@ export function useActions(menu: OpenMenu) {
   const pin = (isPinned: boolean): Line => ({
     icon: isPinned ? PinOff : Pin,
     text: isPinned ? t`Unpin` : t`Pin to the top`,
-    run: () =>
-      app.run(
-        () => api.pin(kind, id, !isPinned),
-        isPinned ? t`It is no longer pinned.` : t`Pinned to the top.`,
-      ),
+    run: () => app.run(() => api.pin(kind, id, !isPinned)),
   });
   return { rename, pin };
 }

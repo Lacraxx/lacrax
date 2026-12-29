@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, onTestFailed, test } from 'vitest';
-import { clean, onGithub, open, prepare, processesOf, workplace } from './lacrax.mjs';
+import { clean, newPc, onGithub, open, prepare, processesOf, workplace } from './lacrax.mjs';
 
 let place;
 let before;
@@ -361,7 +361,6 @@ describe.for([
     await app.press('More about this task');
     await app.press('Discard the work…');
     await app.press('Discard');
-    await app.see('Discarded.');
     // What was said is still there
     await app.see('You discarded the work of this task');
     await expect.poll(() => existsSync(folder), { timeout: 20000 }).toBe(false);
@@ -445,9 +444,7 @@ describe.for([
     await app.press('Search tasks or actions');
     await app.write('Search tasks or actions', 'Create an agent');
     await app.key('Enter');
-    // The first time it is explained, over the box where it is asked for
-    await app.see('An agent is your AI, working your way');
-    await app.press('Close the explanation');
+    await app.see('What takes up your time?');
     await app.write('What you want it for', 'Writes for the shop');
     await app.press('Build the agent');
     await app.see('Do we create Mara?');
@@ -481,7 +478,7 @@ describe.for([
     await app.press('Beard: the next one');
     await app.see('1 of 2');
     await app.press('Save');
-    await app.see('Saved.');
+    await app.see('What it does its tasks with');
     await app.press('Name', 3);
     await app.write('Name', 'Vera');
     await app.key('Enter');
@@ -640,7 +637,6 @@ describe.for([
     await app.press('Remove from Lacrax…');
     await app.see('Your folder and its branches stay as they are.');
     await app.press('Remove');
-    await app.see('Removed. Its folder is still on your PC.');
     await app.see('What can I help you with?');
     expect((await app.ask('load_state')).projects).toEqual([]);
     expect(place.picture()).toEqual(before);
@@ -663,6 +659,52 @@ describe.for([
   });
 
   walk('no page complained on its own', () => {
+    expect(place.complaints).toEqual([]);
+  });
+});
+
+describe('on a PC without any AI', () => {
+  beforeAll(async () => {
+    place = newPc(workplace());
+    app = await open(place, { width: 1360, height: 860 });
+    const { settings } = await app.ask('load_state');
+    // The Codex that this machine may have is not looked for
+    const change = { language: 'en', check_updates: false, codex: 'C:/nowhere/codex.exe' };
+    await app.ask('save_settings', { settings: { ...settings, ...change } });
+    await app.reload();
+  });
+  afterAll(async () => {
+    await app?.quit().catch(() => {});
+    await clean(place);
+  });
+
+  walk('what could not be installed says why, and stays there to try again', async () => {
+    const offline = join(place.env.LOCALAPPDATA, 'offline');
+    writeFileSync(offline, '');
+    await app.see('Which AI do you work with?');
+    await app.press('Install Claude Code');
+    await app.see('winget install Anthropic.ClaudeCode');
+    await app.see('It could not be installed. No connection');
+    rmSync(offline);
+  });
+
+  walk(
+    'one press installs it, opens its window to sign in, and it is ready to answer',
+    async () => {
+      await app.press('Install Claude Code');
+      await app.see('Installing Claude Code');
+      await app.see('Sign in, in its window');
+      // That window has closed, and nobody touched this one
+      await app.see('To begin');
+      expect(await app.shows('Sign in')).toBe(false);
+      await app.press('Ask something');
+      await app.insert('hello');
+      await app.press('Send');
+      await app.see('Got: Explain this error to me, and how it is fixed: hello');
+    },
+  );
+
+  walk('nothing of it complained on its own', () => {
     expect(place.complaints).toEqual([]);
   });
 });

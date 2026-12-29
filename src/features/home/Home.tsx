@@ -6,6 +6,7 @@ import { TaskList } from '@lacrax/components/page/TaskList';
 import { Button } from '@lacrax/components/ui/Button';
 import { api } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
+import { Ways } from './Ways';
 import styles from './Home.module.css';
 
 // Where Lacrax begins. What is written here is a chat or, with a project, a task in its copy.
@@ -23,6 +24,7 @@ export function Home() {
         start={start}
         title={t`What can I help you with?`}
         placeholder={t`Ask something, or ask for some work`}
+        ideas={app.tasks.length ? undefined : Ways}
       >
         {app.saved.length > 0 && (
           <div className={styles.saved} role="group" aria-label={t`Saved`}>
@@ -39,12 +41,7 @@ export function Home() {
               </Button>
             ))}
             {saved && (
-              <Button
-                variant="faint"
-                onClick={() =>
-                  void app.run(() => api.forgetSaved(saved.id), t`It is no longer saved.`)
-                }
-              >
+              <Button variant="faint" onClick={() => void app.run(() => api.forgetSaved(saved.id))}>
                 {t`Stop saving it`}
               </Button>
             )}

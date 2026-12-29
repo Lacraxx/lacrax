@@ -2,16 +2,34 @@
   /* In the same place: the next one arrives over the one that is leaving. */
   .toast {
     display: grid;
-    justify-items: start;
+    justify-items: end;
     align-items: end;
     pointer-events: none;
   }
-  .toast p {
+  .card {
     grid-area: 1 / 1;
-    padding: 8px 14px;
-    border-radius: var(--radius);
-    background: var(--button);
-    color: var(--on-button);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    min-width: 240px;
+    max-width: 360px;
+    padding: 10px 10px 10px 14px;
+    border-radius: var(--radius-l);
+    background: var(--panel);
+    box-shadow: var(--shadow-l);
+    pointer-events: auto;
+  }
+  .card b {
+    display: block;
     font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .card small {
+    display: block;
+    font-size: var(--text-s);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
 }

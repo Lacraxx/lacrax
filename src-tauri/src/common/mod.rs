@@ -13,6 +13,7 @@ mod testing;
 mod text;
 #[cfg(unix)]
 mod unix;
+pub(crate) mod winget;
 
 pub(crate) use files::{unreadable, write_whole};
 pub(crate) use json::{as_list, as_moment, as_text};

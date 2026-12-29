@@ -68,7 +68,7 @@ export function EditChecks({
         e.preventDefault();
         setSaving(true);
         void app
-          .run(() => api.saveChecks(project, written), t`Saved.`)
+          .run(() => api.saveChecks(project, written))
           .then((ok) => (ok ? onClose() : setSaving(false)));
       }}
     >

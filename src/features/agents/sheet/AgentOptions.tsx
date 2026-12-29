@@ -47,10 +47,10 @@ export function AgentOptions({ agent, pieces }: { agent: Agent; pieces: Piece[] 
   const name = agentName(t, agent);
   const whole = aiNames.claude;
   const leavesOut = leftOut(t, chosen.ai, pieces);
-  const save = async (x: Prompt, notice = '') => {
+  const save = async (x: Prompt) => {
     const { ai, model, effort, permissions } = x;
     const set = () => api.setAgentOptions(id, ai, model, effort, permissions);
-    if (!(await app.run(set, notice))) return;
+    if (!(await app.run(set))) return;
     await app.reload();
     setNext(undefined);
   };
@@ -67,10 +67,7 @@ export function AgentOptions({ agent, pieces }: { agent: Agent; pieces: Piece[] 
       {!agent.is_draft && (isOther || canOther) && (
         <div className={styles.save} role="status">
           <p>{t`From ${before} to ${after}. The tasks that already started stay the same.`}</p>
-          <Button
-            variant="primary"
-            onClick={() => void save(chosen, t`Saved. ${name} works like this from its next task.`)}
-          >
+          <Button variant="primary" onClick={() => void save(chosen)}>
             {t`Save in ${name}`}
           </Button>
           <Button variant="quiet" onClick={() => setNext(undefined)}>

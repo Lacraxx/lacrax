@@ -4,7 +4,7 @@ use super::{Reason, Res};
 use std::{
     env, io,
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 /// One of them: what the person is told when something is wrong with it.
@@ -40,8 +40,8 @@ impl Program {
         version.map(str::to_owned).ok_or(self.silent.into())
     }
 
-    /// In a window of its own, between the person and it: Lacrax neither sees it nor takes part.
-    pub(crate) fn sign_in(&self, c: &mut Command) -> Res<()> {
+    /// In a window of its own, between the person and it. Nothing: nobody can tell when it closes.
+    pub(crate) fn sign_in(&self, c: &mut Command) -> Res<Option<Child>> {
         open_console(c).map_err(|e| self.not_opened.with(e))
     }
 }
@@ -75,11 +75,11 @@ pub(crate) fn no_window(c: &mut Command) -> &mut Command {
 }
 
 /// Opens a program in a console of its own, where the person answers it.
-fn open_console(c: &mut Command) -> io::Result<()> {
+fn open_console(c: &mut Command) -> io::Result<Option<Child>> {
     #[cfg(windows)]
-    return std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0010).spawn().map(drop);
+    return std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0010).spawn().map(Some);
     #[cfg(unix)]
-    super::unix::open_terminal(c)
+    super::unix::open_terminal(c).map(|()| None)
 }
 
 #[cfg(test)]

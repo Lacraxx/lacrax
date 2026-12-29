@@ -40,7 +40,7 @@ export function useData(run: AppValue['run'], onProblem: (problem: Problem) => v
     const path = await open({ directory: true, title: t`Choose the folder of the repository` });
     if (!path) return undefined;
     let added: Project | undefined;
-    await run(async () => (added = await api.addProject(path)), t`Project added.`);
+    await run(async () => (added = await api.addProject(path)));
     if (added) await reload();
     return added;
   }, [t, run, reload]);

@@ -7,7 +7,6 @@ import { EmptyState } from '@lacrax/components/ui/EmptyState';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { ResizeHandle } from '@lacrax/components/ui/ResizeHandle';
 import { Tips } from '@lacrax/components/ui/Tips';
-import { Toast } from '@lacrax/components/ui/Toast';
 import { AgentView } from '@lacrax/features/agents/page/AgentView';
 import { NewAgent } from '@lacrax/features/agents/create/NewAgent';
 import { AiView } from '@lacrax/features/ais/AiView';
@@ -18,6 +17,7 @@ import { ProjectView } from '@lacrax/features/projects/ProjectView';
 import { DiagnosisDialog } from '@lacrax/features/settings/DiagnosisDialog';
 import { SettingsDialog } from '@lacrax/features/settings/SettingsDialog';
 import { CommandPalette } from '@lacrax/features/shell/CommandPalette';
+import { Corner } from '@lacrax/features/shell/Corner';
 import { LeaveDialog } from '@lacrax/features/shell/LeaveDialog';
 import { NewsCard } from '@lacrax/features/shell/NewsCard';
 import { Sidebar } from '@lacrax/features/shell/Sidebar';
@@ -33,7 +33,7 @@ import styles from './App.module.css';
 
 export function App() {
   const t = useT();
-  const { value, pageKey, dialog, setDialog, notice, error, setError } = useAppState();
+  const { value, pageKey, dialog, setDialog, told, error, setError } = useAppState();
   const isReady = !!value || !!error;
   useEffect(() => {
     if (isReady) void uncover();
@@ -74,7 +74,7 @@ export function App() {
             <Page pageKey={pageKey} />
           </div>
         </div>
-        <Toast className={styles.toast}>{notice}</Toast>
+        <Corner told={told} />
       </div>
       <Tips />
       <ItemMenu />

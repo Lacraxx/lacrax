@@ -3,10 +3,11 @@
 use super::Engine;
 use crate::{
     ai::{self, Account, Ai, Finish, Limit},
-    common::{Res, now},
+    common::{Reason, Res, lock, now, winget},
     db::Key,
 };
 use serde::{Deserialize, Serialize};
+use std::{cell::Cell, path::Path};
 
 /// As each AI last said it.
 #[derive(Serialize)]
@@ -53,17 +54,64 @@ impl Engine {
     }
 
     pub fn update_program(&self, ai: Ai) -> Res<()> {
-        ai.update(&self.program(ai)?, &self.home)
+        let program = self.program(ai)?;
+        if !winget::brought(&program) {
+            return ai.update(&program, &self.home);
+        }
+        // To the program itself, what winget brought is always up to date.
+        let winget = winget::locate().ok_or(Reason::InstallerMissing)?;
+        winget::run(&winget, "upgrade", ai.package(), drop)
     }
 
-    /// Its program does it, in a window of its own: Lacrax finds out when the person comes back.
-    pub fn sign_in(&self, ai: Ai) -> Res<()> {
-        ai.sign_in(&self.program(ai)?)?;
-        let db = self.db();
-        if db.data(Key::Session(ai)) == Some(Session::Ended) {
-            db.set_data(Key::Session(ai), &Session::Opening)?;
+    /// Brings its program, which takes a minute or so, and says if it already has a session.
+    pub fn install_program(&self, ai: Ai) -> Res<bool> {
+        self.install_with(&winget::locate().ok_or(Reason::InstallerMissing)?, ai)
+    }
+
+    pub fn install_with(&self, winget: &Path, ai: Ai) -> Res<bool> {
+        let has_opened = Cell::new(false);
+        let opened = |pid| {
+            lock(&self.installing).push((ai, pid, ai::since(pid)));
+            has_opened.set(true);
+        };
+        let brought = winget::run(winget, "install", ai.package(), opened);
+        let has_session = self.has_session(ai, brought);
+        let mut installing = lock(&self.installing);
+        // Whoever stops it takes it out of here, up to the last moment.
+        let was_stopped = has_opened.get() && !installing.iter().any(|(own, ..)| *own == ai);
+        installing.retain(|(own, ..)| *own != ai);
+        if was_stopped { Err(Reason::StoppedByPerson.into()) } else { has_session }
+    }
+
+    /// Of one that winget has just brought. That it is here counts more than what winget says.
+    fn has_session(&self, ai: Ai, brought: Res<()>) -> Res<bool> {
+        if let Err(e) = self.program(ai) {
+            return Err(brought.err().unwrap_or(e));
         }
-        Ok(())
+        let is_known = self.refresh_account(ai).is_ok();
+        let account: Option<Account> = self.db().data(Key::Account(ai));
+        Ok(is_known && account.is_some_and(|a| a.signed_in))
+    }
+
+    pub fn stop_installing(&self, ai: Ai) {
+        let mut installing = lock(&self.installing);
+        let own: Vec<_> = installing.extract_if(.., |(own, ..)| *own == ai).collect();
+        drop(installing);
+        for (_, pid, since) in own {
+            ai::stop(pid, since);
+        }
+    }
+
+    /// In a window of its own, and it waits until that closes. False: here nobody can tell.
+    pub fn sign_in(&self, ai: Ai) -> Res<bool> {
+        let window = ai.sign_in(&self.program(ai)?)?;
+        {
+            let db = self.db();
+            if db.data(Key::Session(ai)) == Some(Session::Ended) {
+                db.set_data(Key::Session(ai), &Session::Opening)?;
+            }
+        }
+        Ok(window.is_some_and(|mut window| window.wait().is_ok()))
     }
 
     /// Asked for its account, one without a session still says whose it is: here is where it shows.

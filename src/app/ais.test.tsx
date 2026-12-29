@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import type { Task } from '@lacrax/lib/api';
@@ -68,8 +68,14 @@ test('without Codex there is nothing to choose, and its card says how to add it'
   expect(card.getByText('Not connected')).toBeTruthy();
   // It is not a failure of anything.
   expect(card.queryByRole('alert')).toBeNull();
-  await person.click(card.getByRole('button', { name: 'How to install Codex' }));
-  expect(rust.asked('open_link')[0]!.url).toContain('codex');
+  // It is brought from here too, saying what runs and what is accepted before pressing
+  expect(card.getByText('winget install codex_missing')).toBeTruthy();
+  expect(card.getByText('By installing it you accept its terms.')).toBeTruthy();
+  // If it does not come, it says why
+  rust.answer('install_program', failure('not_installed', 'No connection'));
+  await person.click(card.getByRole('button', { name: 'Install' }));
+  expect((await card.findByRole('alert')).textContent).toContain('No connection');
+  expect(rust.asked('install_program')).toEqual([{ ai: 'codex' }]);
   // Once it is installed, it is there without opening Lacrax again.
   rust.answer('program_info', programs({ codex: program('0.180.0') }));
   await person.click(card.getByRole('button', { name: 'Look for it again' }));
@@ -84,6 +90,23 @@ test('a session of Codex is opened by Codex', async () => {
   expect(card.getByText(/on the page of OpenAI/)).toBeTruthy();
   await person.click(card.getByRole('button', { name: 'Sign in' }));
   expect(rust.asked('sign_in')).toEqual([{ ai: 'codex' }]);
+});
+
+test('where nobody knows when that window closes, the account waits for the person', async () => {
+  const accounts = [claude(), codex({ signed_in: false, email: '', plan: '' })];
+  const { person, rust } = await open([task('review')], { sign_in: false }, { accounts });
+  await person.click(sidebar().getByRole('button', { name: /Codex.*Sign in/ }));
+  const card = within(screen.getByRole('article', { name: 'Codex' }));
+  const asked = () => rust.asked('refresh_account').length;
+  const before = asked();
+  await person.click(card.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(rust.asked('sign_in')).toHaveLength(1));
+  await act(async () => {});
+  expect(asked()).toBe(before);
+  // Where it is known, it is asked as soon as it closes
+  rust.answer('sign_in', true);
+  await person.click(card.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(asked()).toBe(before + 1));
 });
 
 test('a session that expired is told in its task, and signing in is right there', async () => {

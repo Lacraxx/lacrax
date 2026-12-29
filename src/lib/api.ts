@@ -46,7 +46,11 @@ export const api = {
   program: (ai: Ai) => invoke<ProgramInfo>('program_info', { ai }),
   refreshAccount: (ai: Ai) => invoke<void>('refresh_account', { ai }),
   updateProgram: (ai: Ai) => invoke<void>('update_program', { ai }),
-  signIn: (ai: Ai) => invoke<void>('sign_in', { ai }),
+  // Whether it already has a session. It lasts as long as its installer.
+  installProgram: (ai: Ai) => invoke<boolean>('install_program', { ai }),
+  stopInstalling: (ai: Ai) => invoke<void>('stop_installing', { ai }),
+  // Whether the window where the person signs in has closed. If not, nobody can tell when it does.
+  signIn: (ai: Ai) => invoke<boolean>('sign_in', { ai }),
   modelRecords: () => invoke<ModelRecord[]>('model_records'),
   addProject: (path: string) => invoke<Project>('add_project', { path }),
   removeProject: (project: string) => invoke<void>('remove_project', { project }),

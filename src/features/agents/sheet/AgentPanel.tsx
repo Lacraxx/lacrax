@@ -113,7 +113,7 @@ function HowItIs({
   const dress = async (change: Partial<Look>) => {
     // What the person did not touch goes as it was: a name that is still of its AI is not chosen.
     const { name = agent.name, job = agent.job, face = agent.face } = change;
-    if (await app.run(() => api.setAgentLook(id, name, job, face), t`Saved.`)) await app.reload();
+    if (await app.run(() => api.setAgentLook(id, name, job, face))) await app.reload();
   };
   return (
     <AgentSheet

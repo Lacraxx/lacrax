@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { missing, permission, programs, project, state, task } from '@lacrax/test/backend';
+import { permission, project, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
 import { box, list, open, opened, projects, sidebar, start } from '@lacrax/test/window';
 
@@ -37,11 +37,6 @@ test('under the box of the start is what waits for the person, and it opens whol
   expect(waiting.getAllByRole('button', { name: /A task in/ })).toHaveLength(1);
   await person.click(waiting.getByRole('button', { name: /A task in permission/ }));
   expect(opened()).toBe('A task in permission');
-});
-
-test('without any AI, it says so before anything else', async () => {
-  await open({ program_info: programs({ claude: missing('claude_missing') }) }, false);
-  expect(await screen.findByText('An AI is missing')).toBeTruthy();
 });
 
 test('whoever cannot go on comes before what only ended, and the one that waits longest first', async () => {

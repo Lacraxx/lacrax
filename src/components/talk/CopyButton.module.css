@@ -1,0 +1,9 @@
+.words {
+  display: inline-grid;
+}
+.words > span {
+  grid-area: 1 / 1;
+}
+.words > [aria-hidden='true'] {
+  visibility: hidden;
+}

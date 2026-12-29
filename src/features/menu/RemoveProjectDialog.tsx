@@ -45,7 +45,7 @@ export function RemoveProjectDialog({
       </Dialog>
     );
   const remove = async () => {
-    await app.run(() => api.removeProject(id), t`Removed. Its folder is still on your PC.`);
+    await app.run(() => api.removeProject(id));
     await app.reload();
     onClose();
   };

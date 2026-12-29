@@ -68,6 +68,10 @@ export const needsYou = (t: Task) => isBlocked(t) || (isFinished(t) && !t.is_see
 // A chat with an answer that nobody has read.
 export const isUnread = (t: Task) => t.status === 'idle' && !t.is_seen;
 
+// Something to begin with, over another one of them but never over what the person wrote.
+export const beginWith = (written: string, given: string, all: string[]) =>
+  !written.trim() || all.includes(written) ? given : `${written.trimEnd()}\n${given}`;
+
 export const isActive = (t: Task) => ['queued', 'running', 'permission'].includes(t.status);
 
 // Its AI let nothing through: signing in again is what it takes.
@@ -84,7 +88,7 @@ export const hasAgent = (t: Task) => t.status === 'running' || t.status === 'per
 export const isClosed = (t: Task) => t.status === 'done' || t.status === 'cancelled';
 
 // By its files: an image adds no lines. The tasks of before only have those.
-export const hasChanges = (t: Task) => t.files + t.added + t.removed > 0;
+const hasChanges = (t: Task) => t.files + t.added + t.removed > 0;
 
 // Closed, with changes that are in its branch.
 export const hasWork = (t: Task) => isClosed(t) && !t.discarded && hasChanges(t);

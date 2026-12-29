@@ -1,15 +1,17 @@
 import { useT } from '@verbaly/react';
-import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { useCreate } from '@lacrax/state/useCreate';
 import { type NewTask, usePossible } from '@lacrax/state/useNewTask';
 import { ConnectAi } from '@lacrax/components/page/ConnectAi';
+import type { Write } from '@lacrax/components/page/Ideas';
 import { StartPage } from '@lacrax/components/page/StartPage';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { api } from '@lacrax/lib/api';
 import { canWork } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { explain } from '@lacrax/utils/problems';
+import { beginWith } from '@lacrax/utils/tasks';
 import { Composer } from './Composer';
 import { HowMenus } from './HowMenus';
 import { PlaceMenu } from './PlaceMenu';
@@ -37,6 +39,7 @@ export function StartBox({
   title,
   about,
   placeholder,
+  ideas: Ideas,
   children,
 }: {
   start: Start;
@@ -46,6 +49,8 @@ export function StartBox({
   title: string;
   about?: string;
   placeholder: string;
+  // What to begin with, while there is nothing else under the box. It can write in it.
+  ideas?: ComponentType<{ write: Write }>;
   children?: ReactNode;
 }) {
   const app = useApp();
@@ -53,19 +58,29 @@ export function StartBox({
   const box = useRef<HTMLDivElement>(null);
   const { prompt, project } = start.draft;
   const { busy, error, create } = useCreate(start.clear, app.openTask);
-  const canSend = !busy && app.ais.some(canWork) && !!prompt.text.trim();
+  const isReady = app.ais.some(canWork);
+  const canSend = !busy && isReady && !!prompt.text.trim();
   const send = () => {
     if (canSend) void create(async () => (await api.create(project, prompt)).id);
   };
   const known = app.project(project);
   const place = known?.name;
   const agent = app.agent(prompt.agent)?.name;
+  const toBox = () => box.current?.querySelector('textarea')?.focus();
   // Whoever comes here comes to write in it, unless it is to change a name in its header.
   const arrive = useEffectEvent(() => {
-    if (!app.naming) box.current?.querySelector('textarea')?.focus();
+    if (!app.naming) toBox();
   });
   useEffect(() => arrive(), []);
+  // What was missing is here, and what was pressed for it is gone.
+  useEffect(() => {
+    if (isReady && document.activeElement === document.body) arrive();
+  }, [isReady]);
   const change = (next: Partial<NewTask>) => start.write({ prompt, project, ...next });
+  const begin: Write = (given, all) => {
+    change({ prompt: { ...prompt, text: beginWith(prompt.text, given, all) } });
+    toBox();
+  };
   const chosen = { prompt, onChange: (next: NewTask['prompt']) => change({ prompt: next }) };
   return (
     <StartPage
@@ -109,8 +124,9 @@ export function StartBox({
           ? t`It works on a separate copy of ${place}: your last commit and your .env files. It will not see what you have not committed.`
           : agent
             ? t`With no project, ${agent} sees no folder of yours.`
-            : t`A conversation. It opens no folder of yours and reads no rules of a project.`}
+            : t`A conversation. It opens no folder of yours.`}
       </p>
+      {isReady && Ideas && <Ideas write={begin} />}
       {children}
     </StartPage>
   );

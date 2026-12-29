@@ -92,6 +92,10 @@ pub enum Reason {
     CodexSignedOut,
     /// It would not ask for every permission: nothing was started.
     CodexUnguarded,
+    /// winget, which comes with Windows, is not on this PC.
+    InstallerMissing,
+    /// It could not bring the program of an AI, nor a newer one.
+    NotInstalled,
     AgentMissing,
     AgentBusy,
     /// It is only a proposal: nobody has created it yet.

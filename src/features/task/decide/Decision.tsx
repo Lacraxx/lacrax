@@ -4,7 +4,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiNames, aiOf } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { explain, toProblem } from '@lacrax/utils/problems';
@@ -132,7 +132,14 @@ function Stopped({ task, answer }: Parts) {
       actions={
         <>
           {isOut && (
-            <Button variant="primary" onClick={() => void app.run(() => api.signIn(task.ai))}>
+            <Button
+              variant="primary"
+              onClick={() =>
+                void app.run(async () => {
+                  if (await api.signIn(task.ai)) await aiOf(app.ais, task.ai).refresh();
+                })
+              }
+            >
               {t`Sign in`}
             </Button>
           )}
@@ -181,11 +188,7 @@ function Limit({ task, answer }: Parts) {
       actions={
         <>
           {canWait && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => wait(t`The task goes on by itself when ${name} is back.`)}
-            >
+            <Button variant="primary" disabled={busy} onClick={wait}>
               {t`Wait until ${back}`}
             </Button>
           )}

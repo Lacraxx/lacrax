@@ -28,12 +28,15 @@ pub use todos::{Todo, TodoState};
 
 use crate::{
     claude, codex,
-    common::{Problem, Reason, Res, truncate_text},
+    common::{Problem, Reason, Res, truncate_text, winget},
 };
 use permissions::PermissionRequest;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    process::Child,
+};
 
 #[derive(Serialize, Clone, Copy, Default, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -90,13 +93,19 @@ impl Ai {
 
     /// How many days ago it brought its version, when that is up to it.
     pub fn age(self, program: &Path) -> Option<u32> {
+        // Its app brings it.
+        if self == Self::Codex && !winget::brought(program) {
+            return None;
+        }
+        let brought = program.metadata().and_then(|m| m.modified()).ok()?;
+        Some((brought.elapsed().ok()?.as_secs() / 86400) as u32)
+    }
+
+    /// How winget calls its program.
+    pub(crate) fn package(self) -> &'static str {
         match self {
-            Self::Claude => {
-                let brought = program.metadata().and_then(|m| m.modified()).ok()?;
-                Some((brought.elapsed().ok()?.as_secs() / 86400) as u32)
-            }
-            // Its app brings it.
-            Self::Codex => None,
+            Self::Claude => claude::PACKAGE,
+            Self::Codex => codex::PACKAGE,
         }
     }
 
@@ -116,7 +125,7 @@ impl Ai {
     }
 
     /// Its program signs in, in a window of its own: Lacrax neither sees it nor takes part.
-    pub fn sign_in(self, program: &Path) -> Res<()> {
+    pub fn sign_in(self, program: &Path) -> Res<Option<Child>> {
         match self {
             Self::Claude => claude::sign_in(program),
             Self::Codex => codex::sign_in(program),

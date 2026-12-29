@@ -107,13 +107,7 @@ export function Offer({
           <Button
             variant="decide"
             disabled={busy}
-            onClick={() =>
-              void settle(
-                () => api.saveChecks(project, list),
-                t`Applied. When a task ends, you can check it.`,
-                () => {},
-              )
-            }
+            onClick={() => void settle(() => api.saveChecks(project, list))}
           >
             {t`Apply`}
           </Button>
@@ -132,13 +126,7 @@ export function Offer({
         <Button
           variant="quiet"
           disabled={busy}
-          onClick={() =>
-            void settle(
-              () => api.discardChecks(project),
-              '',
-              () => {},
-            )
-          }
+          onClick={() => void settle(() => api.discardChecks(project))}
         >
           {t`Discard`}
         </Button>

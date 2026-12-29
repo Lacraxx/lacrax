@@ -109,6 +109,8 @@ pub fn run() {
             commands::program_info,
             commands::refresh_account,
             commands::update_program,
+            commands::install_program,
+            commands::stop_installing,
             commands::sign_in,
             commands::model_records,
             commands::add_project,

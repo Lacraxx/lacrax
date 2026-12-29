@@ -40,6 +40,70 @@ fn claude_code_brings_its_own_new_version_or_says_why_not() {
     assert_eq!(problem.detail, "Unable to fetch latest version");
 }
 
+/// A winget that only does this.
+fn winget(m: &Bench, does: &str) -> PathBuf {
+    let (name, first) =
+        if cfg!(windows) { ("winget.cmd", "@echo off\r") } else { ("winget", "#!/bin/sh") };
+    let file = m.dir.join(name);
+    write_hook(&file, &format!("{first}\n{does}\n"));
+    file
+}
+
+#[test]
+fn the_program_of_an_ai_is_brought_and_what_counts_is_that_it_is_there() {
+    let m = bench();
+    let install = |does: &str| m.engine.install_with(&winget(&m, does), Ai::Codex);
+    assert_eq!(install("exit 0"), Ok(true), "it had a session already");
+    assert_eq!(install("exit 1"), Ok(true), "it was here, whatever winget said");
+    let db = m.engine.db();
+    db.set_data(Key::Settings, &Settings { codex: "nowhere/codex".into(), ..Default::default() })
+        .unwrap();
+    drop(db);
+    assert_eq!(
+        install("echo No connection\nexit 1"),
+        Err(Reason::NotInstalled.with("No connection"))
+    );
+    assert_eq!(install("exit 0"), Err(Reason::CodexMoved.into()), "winget said yes, and it is not");
+    let gone = m.engine.install_with(&m.dir.join("gone.exe"), Ai::Codex).unwrap_err();
+    assert_eq!(gone.reason, Reason::NotInstalled, "nobody stopped it");
+}
+
+#[test]
+fn bringing_a_program_can_be_stopped_with_all_it_opened() {
+    let m = bench();
+    let slow = winget(&m, LONG);
+    let t0 = Instant::now();
+    let said = std::thread::scope(|s| {
+        let coming = s.spawn(|| m.engine.install_with(&slow, Ai::Codex));
+        while !coming.is_finished() {
+            // Only its own: the other one goes on.
+            m.engine.stop_installing(Ai::Claude);
+            sleep(Duration::from_millis(300));
+            assert!(t0.elapsed() < Duration::from_secs(20), "it did not stop");
+            m.engine.stop_installing(Ai::Codex);
+        }
+        coming.join().unwrap()
+    });
+    assert_eq!(said, Err(Reason::StoppedByPerson.into()));
+}
+
+#[test]
+fn a_stop_counts_also_when_winget_had_already_ended() {
+    let m = bench();
+    // It is pressed at the last moment: winget ends well all the same.
+    let ended = m.dir.join("ended");
+    let quick = winget(&m, &format!("echo yes > \"{}\"", ended.display()));
+    let said = std::thread::scope(|s| {
+        let coming = s.spawn(|| m.engine.install_with(&quick, Ai::Claude));
+        while !ended.exists() {
+            sleep(Duration::from_millis(1));
+        }
+        m.engine.stop_installing(Ai::Claude);
+        coming.join().unwrap()
+    });
+    assert_eq!(said, Err(Reason::StoppedByPerson.into()));
+}
+
 #[test]
 fn what_is_left_of_the_plan_is_learned_also_if_the_window_reads_it_first() {
     let m = bench();

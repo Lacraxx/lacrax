@@ -1,8 +1,9 @@
 import { useT } from '@verbaly/react';
-import { Copy, FileDiff } from 'lucide-react';
+import { FileDiff } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
+import { CopyButton } from '@lacrax/components/talk/CopyButton';
 import type { OpenFile } from '@lacrax/components/talk/Words';
 import { Button } from '@lacrax/components/ui/Button';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
@@ -97,15 +98,7 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
           ))}
           {answer && (
             <div className={classes(styles.foot, 'appears')}>
-              <Button
-                variant="faint"
-                onClick={() =>
-                  void app.run(() => navigator.clipboard.writeText(answer.text), t`Copied.`)
-                }
-              >
-                <Copy size={14} aria-hidden />
-                {t`Copy`}
-              </Button>
+              <CopyButton variant="faint" text={answer.text} />
               {changes.length > 0 && done.some(isChange) && (
                 <Button variant="faint" onClick={() => openChanges()}>
                   <FileDiff size={14} aria-hidden />

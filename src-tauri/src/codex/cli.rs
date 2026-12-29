@@ -1,9 +1,9 @@
 //! Finds the Codex installed on this machine, and says how an agent uses its skills with it.
 
-use crate::common::{Program, Reason, Res, drop_variables, find, no_window};
+use crate::common::{Program, Reason, Res, drop_variables, find, no_window, winget};
 use std::{
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command},
 };
 
 const PROGRAM: Program = Program {
@@ -13,7 +13,19 @@ const PROGRAM: Program = Program {
     silent: Reason::CodexSilent,
     version_at: 1,
 };
-const NAMES: &[&str] = if cfg!(windows) { &["codex.exe", "codex.cmd"] } else { &["codex"] };
+/// How winget calls it.
+pub(crate) const PACKAGE: &str = "OpenAI.Codex";
+/// The last two are how an old winget leaves it where it cannot make a link.
+const NAMES: &[&str] = if cfg!(windows) {
+    &[
+        "codex.exe",
+        "codex.cmd",
+        "codex-x86_64-pc-windows-msvc.exe",
+        "codex-aarch64-pc-windows-msvc.exe",
+    ]
+} else {
+    &["codex"]
+};
 
 pub fn locate(chosen: &str) -> Res<PathBuf> {
     PROGRAM.locate(chosen, || {
@@ -23,7 +35,7 @@ pub fn locate(chosen: &str) -> Res<PathBuf> {
         } else {
             std::env::home_dir().map(|h| h.join(".local/bin"))
         };
-        find(NAMES, own).or_else(of_its_app)
+        find(NAMES, own.into_iter().chain(winget::places(PACKAGE))).or_else(of_its_app)
     })
 }
 
@@ -73,7 +85,7 @@ pub fn version(codex: &Path) -> Res<String> {
     PROGRAM.version(&mut command(codex))
 }
 
-pub fn sign_in(codex: &Path) -> Res<()> {
+pub fn sign_in(codex: &Path) -> Res<Option<Child>> {
     PROGRAM.sign_in(command(codex).arg("login"))
 }
 

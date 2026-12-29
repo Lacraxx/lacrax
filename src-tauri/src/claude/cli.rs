@@ -3,7 +3,7 @@
 use super::plugin;
 use crate::{
     ai::{self, FEWEST, Launch, RULES, Run, leaving, permissions::FREE},
-    common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text},
+    common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text, winget},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
@@ -11,7 +11,7 @@ use std::{
     fs::{self, File},
     io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 const PROGRAM: Program = Program {
@@ -21,12 +21,14 @@ const PROGRAM: Program = Program {
     silent: Reason::ClaudeSilent,
     version_at: 0,
 };
+/// How winget calls it.
+pub(crate) const PACKAGE: &str = "Anthropic.ClaudeCode";
 const NAMES: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
 
 pub fn locate(chosen: &str) -> Res<PathBuf> {
     PROGRAM.locate(chosen, || {
         let own = std::env::home_dir().map(|h| h.join(".local/bin"));
-        find(NAMES, own)
+        find(NAMES, own.into_iter().chain(winget::places(PACKAGE)))
     })
 }
 
@@ -196,7 +198,7 @@ pub fn version(claude: &Path) -> Res<String> {
     PROGRAM.version(&mut command(claude))
 }
 
-pub fn sign_in(claude: &Path) -> Res<()> {
+pub fn sign_in(claude: &Path) -> Res<Option<Child>> {
     PROGRAM.sign_in(command(claude).args(["auth", "login"]))
 }
 

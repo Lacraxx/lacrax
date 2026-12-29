@@ -22,7 +22,7 @@ export function DiscardDialog({ task, onClose }: { task: Task; onClose: () => vo
         ? t`{${added} | one: Its branch and its copy are deleted, with # new line that is nowhere else. | other: Its branch and its copy are deleted, with # new lines that are nowhere else.}`
         : t`Its branch and its copy are deleted, with all that the agent did.`;
   const discard = async () => {
-    await app.run(() => api.discard(task.id), t`Discarded.`);
+    await app.run(() => api.discard(task.id));
     await app.reload();
     onClose();
   };

@@ -5,7 +5,7 @@ import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
 import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import type { Review } from '@lacrax/features/task/code/useReview';
-import { AUTO, emptyPrompt, hasChanges, isActive, isChat, joinPrompts } from '@lacrax/utils/tasks';
+import { AUTO, emptyPrompt, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
 const HOLD = 700;
@@ -16,7 +16,7 @@ export type Answer = ReturnType<typeof useAnswer>;
 export function useAnswer(task: Task, review: Review) {
   const app = useApp();
   const t = useT();
-  const { id, status, branch } = task;
+  const { id, status } = task;
   const request = task.decision?.id ?? '';
   const turn = `${task.since} ${request}`;
   // One box whatever happens: nobody loses what they were writing.
@@ -71,9 +71,9 @@ export function useAnswer(task: Task, review: Review) {
     else clear(left);
     void review.refresh();
   };
-  const decide = (action: () => Promise<unknown>, notice = '', onDone = () => {}) =>
-    void settle(action, notice, () => {
-      onDone();
+  const decide = (action: () => Promise<unknown>, onDone?: () => void) =>
+    void settle(action, () => {
+      onDone?.();
       setDecided(true);
     });
   const allow = () => decide(() => api.answer(id, request, true));
@@ -81,12 +81,11 @@ export function useAnswer(task: Task, review: Review) {
   const leaveAlone = () =>
     decide(
       () => api.answer(id, request, true, '', true),
-      isChat(task) ? t`This chat goes on in Auto.` : t`This task goes on in Auto.`,
       () => write({ ...latest.current, permissions: AUTO }),
     );
   const deny = () => decide(() => api.answer(id, request, false));
-  const resume = () => decide(() => api.resume(id, whole, goOn), t`Task resumed.`, sent);
-  const wait = (notice: string) => decide(() => api.waitForLimit(id, whole, goOn), notice, sent);
+  const resume = () => decide(() => api.resume(id, whole, goOn), sent);
+  const wait = () => decide(() => api.waitForLimit(id, whole, goOn), sent);
 
   const send = () => {
     if (!canSend || isSending) return;
@@ -103,11 +102,10 @@ export function useAnswer(task: Task, review: Review) {
       // A denial only takes words: what was attached waits for the next message.
       decide(
         () => api.answer(id, request, false, written),
-        '',
         () => write({ ...latest.current, text: textLeft() }),
       );
     else if (status === 'stopped' || status === 'limit') resume();
-    else decide(() => api.send(id, whole), '', sent);
+    else decide(() => api.send(id, whole), sent);
   };
 
   return {
@@ -134,15 +132,8 @@ export function useAnswer(task: Task, review: Review) {
         api.send(id, { ...emptyPrompt(latest.current), agent: task.agent, text: await text }),
       ),
     // What was written stays: it is what picks the task up again.
-    close: (isDone: boolean) =>
-      decide(
-        () => api.close(id, isDone),
-        isDone || !hasChanges(task)
-          ? ''
-          : t`Task cancelled. Its changes are in the branch ${branch}.`,
-      ),
-    // Of one that was only being compacted, its line already says it.
-    stop: () => void app.run(() => api.stop(id), isActive(task) ? t`Task stopped.` : ''),
+    close: (isDone: boolean) => decide(() => api.close(id, isDone)),
+    stop: () => void app.run(() => api.stop(id)),
     // If it cannot, whoever asked for it says why.
     rewind: async (turn: string) => {
       const back = await api.rewind(id, turn);
@@ -157,7 +148,6 @@ export function useAnswer(task: Task, review: Review) {
     recover: ({ id: aside, messages }: Aside) =>
       decide(
         () => api.recover(id, aside),
-        t`Recovered.`,
         () => {
           // It is in the conversation again, and nobody means to send it twice.
           const now = latest.current;

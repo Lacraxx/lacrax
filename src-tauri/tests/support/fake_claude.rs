@@ -4,6 +4,7 @@ mod fake_builder;
 mod fake_checks;
 mod fake_codex;
 mod fake_gh;
+mod fake_winget;
 mod fake_words;
 
 use serde_json::{Value, json};
@@ -206,9 +207,14 @@ fn tell_the_account(before: &[String], limit: Option<&str>) {
         } else if asked["request"]["subtype"] == "get_context_usage" {
             tell_what_fills_it(before, limit.map(str::to_owned));
         } else if asked["type"] == "control_request" {
+            let account = if no_session().exists() {
+                json!({"tokenSource": "none", "apiProvider": "firstParty"})
+            } else {
+                json!({"email": "someone@example.com", "subscriptionType": "Claude Max", "apiProvider": "firstParty"})
+            };
             say(
                 json!({"type": "control_response", "response": {"subtype": "success", "response": {
-                "account": {"email": "someone@example.com", "subscriptionType": "Claude Max", "apiProvider": "firstParty"},
+                "account": account,
                 "models": [{"value": "opus", "displayName": "Opus 5.5", "description": "Best", "supportedEffortLevels": ["low", "high"]},
                     {"value": "haiku", "displayName": "Haiku 4.5", "description": "Fastest"}]}}}),
             );
@@ -229,14 +235,28 @@ fn tell_the_account(before: &[String], limit: Option<&str>) {
     }
 }
 
+/// Next to it, whether it is without a session: only one that the fake winget brought.
+fn no_session() -> PathBuf {
+    env::current_exe().unwrap().with_file_name(fake_winget::SIGNED_OUT)
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if env::current_exe().unwrap().file_stem().is_some_and(|name| name == "winget") {
+        return fake_winget::run(&args);
+    }
     if args.get(1).is_some_and(|a| a == "app-server") {
         return fake_codex::run();
     }
     // One program for the three: Claude Code is never asked for these.
     if args.get(1).is_some_and(|a| a == "api") || args.iter().any(|a| a == "--hostname") {
         return fake_gh::run(&args);
+    }
+    if args.get(1).is_some_and(|a| a == "auth") {
+        // The person signs in, and its window closes by itself.
+        sleep(Duration::from_secs(2));
+        let _ = fs::remove_file(no_session());
+        return;
     }
     if args.iter().any(|a| a == "--version") {
         return println!("0.0.0 (fake Claude)");

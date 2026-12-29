@@ -13,20 +13,20 @@ const tooSoon = () => {
   return false;
 };
 
-type Run = (action: () => Promise<unknown>, notice?: string) => Promise<boolean>;
+type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
 // Settles what waits for the person, once. With another `turn`, it can be settled again.
 export function useSettled(turn: string, run: Run) {
   const [busy, setBusy] = useState('');
   const [settled, setSettled] = useState('');
-  const settle = async (action: () => Promise<unknown>, notice: string, onDone: () => void) => {
+  const settle = async (action: () => Promise<unknown>, onDone?: () => void) => {
     if (busy === turn || tooSoon()) return;
     setBusy(turn);
-    if (await run(action, notice)) {
+    if (await run(action)) {
       // The next one comes now, however long this took: from here it cannot be a click for it.
       holdClicks();
       setSettled(turn);
-      onDone();
+      onDone?.();
     } else setBusy('');
   };
   return { busy: busy === turn, settled: settled === turn, settle };

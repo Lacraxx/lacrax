@@ -27,6 +27,12 @@ export interface OpenMenu extends AskedMenu {
 export const isSame = (a: ItemAt | null, b: ItemAt) =>
   a?.kind === b.kind && a.id === b.id && a.spot === b.spot;
 
+// What the corner of the window says for a moment.
+export interface Told {
+  title: string;
+  about: string;
+}
+
 // The program of GitHub on this PC, asked only when something needs it.
 export interface GithubCheck {
   info: Github | null;
@@ -81,8 +87,8 @@ export interface AppValue extends AppState {
   // Also one that was deleted: its tasks still say who did them.
   agent: (id: string) => Agent | undefined;
   updateSettings: (change: Partial<Settings>) => void;
-  // Runs a backend action. If it fails, shows why and returns false.
-  run: (action: () => Promise<unknown>, notice?: string) => Promise<boolean>;
+  // If it fails, shows why and returns false. `told`: that it went well, if nothing else shows it.
+  run: (action: () => Promise<unknown>, told?: Told) => Promise<boolean>;
   // Nothing: the person changed their mind, or it could not be added.
   addProject: () => Promise<Project | undefined>;
   openDialog: (dialog: DialogName) => void;

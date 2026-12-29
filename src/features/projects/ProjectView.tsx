@@ -2,6 +2,7 @@ import { useT } from '@verbaly/react';
 import { Folder, PanelRight } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { useOwnTask } from '@lacrax/state/useNewTask';
+import { Ideas, Phrases, type Write } from '@lacrax/components/page/Ideas';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
 import { SheetHeader } from '@lacrax/components/page/SheetHeader';
 import { StartBox, useStart } from '@lacrax/components/write/StartBox';
@@ -26,6 +27,7 @@ export function ProjectView({ project }: { project: Project }) {
   const repo = repos?.find((r) => r.project === id)?.repo;
   const { isOpen, setOpen, button, close } = useAside(app.showsHow);
   const branch = page.data?.branch;
+  const tasks = listOf(app.tasks.filter((task) => task.project === id));
   const about = [
     branch && t`Branch ${branch}`,
     repo ? t`${repo} on GitHub` : repo === '' && t`only on this PC`,
@@ -53,11 +55,9 @@ export function ProjectView({ project }: { project: Project }) {
           start={start}
           title={t`What do we do in ${name}?`}
           placeholder={t`Ask something, or ask for some work`}
+          ideas={tasks.length ? undefined : SomethingSmall}
         >
-          <TaskList
-            title={t`Tasks`}
-            tasks={listOf(app.tasks.filter((task) => task.project === id))}
-          />
+          <TaskList title={t`Tasks`} tasks={tasks} />
         </StartBox>
         {isOpen && (
           <ProjectDetails
@@ -76,5 +76,20 @@ export function ProjectView({ project }: { project: Project }) {
         )}
       </div>
     </main>
+  );
+}
+
+// Easy to look at once it is done, for whoever does not know yet how it works.
+function SomethingSmall({ write }: { write: Write }) {
+  const t = useT();
+  const all = [
+    t`Explain to me how this project is made, and where to begin`,
+    t`Find a small mistake, fix it, and tell me how to check it`,
+    t`Write a README that says what it is and how it is used`,
+  ];
+  return (
+    <Ideas title={t`To begin with something small`}>
+      <Phrases all={all} write={write} />
+    </Ideas>
   );
 }

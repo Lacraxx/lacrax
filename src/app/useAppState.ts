@@ -20,7 +20,7 @@ import { useUpdate } from './useUpdate';
 // Everything the window knows, put together: each part is in its own hook, next to this one.
 export function useAppState() {
   const t = useT();
-  const { run, notice, error, setError } = useOutcome();
+  const { run, told, error, setError } = useOutcome();
   const { data, reload, updateSettings, addProject } = useData(run, setError);
   const { navigation, pageKey } = useNavigation(data);
   const menu = useMenu();
@@ -76,5 +76,5 @@ export function useAppState() {
     // Until the settings arrive there is nothing to fold.
     toggleSidebar: () => value?.toggleSidebar(),
   });
-  return { value, pageKey, dialog, setDialog, notice, error, setError };
+  return { value, pageKey, dialog, setDialog, told, error, setError };
 }

@@ -59,7 +59,9 @@ export function usePull(task: Task, onClose: () => void) {
       return setBusy(false);
     }
     clear();
-    await app.run(app.reload, isOpen ? t`The new work is in the PR.` : t`PR created.`);
+    // With its dialog closed the person may be anywhere: this is the only place that says it.
+    const told = { title: isOpen ? t`The new work is in the PR` : t`PR created`, about: title };
+    await app.run(app.reload, isGone.current ? told : undefined);
     if (!isGone.current) close();
   };
   return {

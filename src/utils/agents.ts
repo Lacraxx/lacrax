@@ -3,8 +3,7 @@ import type { T } from '@lacrax/lib/i18n';
 import { type AiInfo, aiNames, canWork } from './ais';
 import { firstChoice } from './models';
 
-// How the settings call what was explained once, and the invitation that was put away.
-export const EXPLAINED = 'agents';
+// How the settings call the invitation that was put away.
 export const INVITATION = 'agents-invitation';
 
 // A window with room for how an agent is next to its conversation.

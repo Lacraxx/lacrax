@@ -48,7 +48,8 @@ export function TaskLines({
           {
             icon: Repeat,
             text: t`Save it to repeat it`,
-            run: () => app.run(save, t`Saved. It is at the start.`),
+            run: () =>
+              app.run(save, { title: t`Saved to repeat it`, about: t`It is at the start` }),
           },
         ],
         [
@@ -60,7 +61,11 @@ export function TaskLines({
           !task.discarded && {
             icon: Copy,
             text: t`Copy the name of the branch`,
-            run: () => app.run(() => navigator.clipboard.writeText(branch), t`Copied: ${branch}`),
+            run: () =>
+              app.run(() => navigator.clipboard.writeText(branch), {
+                title: t`Branch copied`,
+                about: branch,
+              }),
           },
         ],
         [

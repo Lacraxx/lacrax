@@ -89,6 +89,8 @@ const texts = (t: T, detail: string): Record<Reason, string> => ({
   codex_error: detail || t`Codex ended with an error.`,
   codex_signed_out: t`Your Codex session expired. Sign in again from Your AIs.`,
   codex_unguarded: t`Nothing was started: Codex would not ask you before everything it does (${detail}). Update Lacrax or, if your company manages your Codex, ask for its rules.`,
+  installer_missing: t`Windows does not have its installer, winget, on this PC. Install it from its own page.`,
+  not_installed: t`It could not be installed. ${detail}`,
   agent_missing: t`That agent no longer exists.`,
   agent_busy: t`Its AI is still answering. Wait for it, or stop it.`,
   agent_draft: t`Create the agent before giving it tasks.`,

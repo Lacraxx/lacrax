@@ -66,7 +66,6 @@ test('a PR is published as the person read it, and only when they press', async 
   expect(rust.asked('publish_task')).toEqual([
     { task: 'done', seen: check_pull.target, title: 'Keep the prices', text: '' },
   ]);
-  expect(await screen.findByText('PR created.')).toBeTruthy();
   expect(await inMain().findByText('Its PR is ana/shop#12.')).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Create a PR' })).toBeNull();
   await person.click(inMain().getByRole('button', { name: 'See it on GitHub' }));
@@ -160,6 +159,21 @@ test('a failure after closing the dialog is said too', async () => {
   await person.click(pullDialog().getByRole('button', { name: 'Close' }));
   await act(async () => fail({ reason: 'push_failed', detail: 'GH013: it holds a secret' }));
   expect((await screen.findByRole('alert')).textContent).toContain('GH013');
+});
+
+test('one that ends with its dialog closed is told in the corner', async () => {
+  let end: (value: null) => void = () => {};
+  const { person } = await open({
+    load_state: state([done()]),
+    ...onGithub,
+    publish_task: () => new Promise((yes) => (end = yes)),
+  });
+  await person.click(await inMain().findByRole('button', { name: 'Create a PR' }));
+  await person.click(await pullDialog().findByRole('button', { name: 'Create PR' }));
+  await person.click(pullDialog().getByRole('button', { name: 'Close' }));
+  await person.click(screen.getByRole('button', { name: 'New chat' }));
+  await act(async () => end(null));
+  expect(await screen.findByText('PR created')).toBeTruthy();
 });
 
 test('without GitHub CLI or its session, it is connected from here', async () => {

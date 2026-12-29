@@ -51,6 +51,7 @@ export function usageOf(t: T, limit: Limit | undefined, now: number): Usage {
 
 // Whether an AI can work and, if it can, how much of its plan is used.
 export function standingOf(t: T, ai: AiInfo, now: number): Usage {
+  if (ai.installing) return { words: t`Installing`, tone: 'muted' };
   if (ai.program?.error) return { words: t`Missing`, tone: 'red' };
   const usage = usageOf(t, tightest(ai.limits, now), now);
   if (ai.account && !ai.account.signed_in) return { ...usage, words: t`Sign in`, tone: 'amber' };

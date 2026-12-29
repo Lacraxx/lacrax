@@ -169,6 +169,8 @@ pub struct Engine {
     publishing: Mutex<()>,
     /// Who writes something for the person right now. Taken after `step`.
     writing: words::Writing,
+    /// The programs that winget is bringing, each with its pid and when it began.
+    installing: Mutex<Vec<(Ai, u32, u64)>>,
     /// Lacrax is closing for good: nothing else starts, and nobody is told.
     leaving: AtomicBool,
     notify: Box<dyn Fn(Event) + Send + Sync>,
@@ -202,6 +204,7 @@ impl Engine {
             copies: Mutex::default(),
             publishing: Mutex::default(),
             writing: Mutex::default(),
+            installing: Mutex::default(),
             leaving: AtomicBool::default(),
             notify: Box::new(notify),
         })
