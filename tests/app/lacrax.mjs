@@ -297,6 +297,24 @@ export async function open({ home, complaints, env = process.env }, size) {
         const { tasks } = await app.ask('load_state');
         return tasks.find((x) => x.title === title && x.status === status);
       }),
+    // Nobody at work, and what is open, seen: what ends later is news, and moves the next page
+    settled: () =>
+      until('the end of what was going on', async () => {
+        const { tasks } = await app.ask('load_state');
+        const { waiting } = await app.ask('tray_words');
+        const { open, isInFront } = await page.run(`return {
+          open: document.querySelector('main h1')?.innerText,
+          isInFront: document.hasFocus(),
+        }`);
+        const is = (x, ...all) => all.includes(x.status);
+        const isNews = (x) => !x.is_seen && is(x, 'idle', 'stopped', 'limit');
+        // An answer in a chat is news that holds nobody up
+        const needsYou = (x) =>
+          is(x, 'permission', 'question') || (isNews(x) && (!!x.project || !is(x, 'idle')));
+        const goesOn = (x) =>
+          is(x, 'queued', 'running') || (isInFront && x.title === open && isNews(x));
+        return !tasks.some(goesOn) && tasks.filter(needsYou).length === (parseInt(waiting) || 0);
+      }),
     // The list of a select is of Windows: from here only its value can change
     choose: async (field, value) => {
       await point(field);

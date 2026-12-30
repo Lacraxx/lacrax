@@ -22,6 +22,7 @@ const walk = (name, steps) =>
     place.own('reset', '-q', '--hard');
     place.own('clean', '-qfd');
     await steps();
+    await app.settled();
   });
 
 // The first word tells the fake Claude what to do: src-tauri/tests/support/fake_claude.rs
@@ -122,7 +123,8 @@ describe.for([
 
   walk('after a decision nobody is taken away, and the next one is one press away', async () => {
     await create('permission one');
-    await app.task('permission one', 'permission');
+    // In the window too: what waits for the person goes under the box of the start, and moves it
+    await app.see('wants to run a command');
     await app.press('New chat');
     await app.press('Where: ');
     await app.press('No project');
@@ -179,14 +181,9 @@ describe.for([
     const long = `permission ${'echo one more && '.repeat(90)}echo done`;
     await create(long);
     await app.see('wants to run a command');
-    const all = async () => (await app.ask('load_state')).tasks;
-    const { id } = (await all()).find((x) => x.status === 'permission');
     await app.decide('Allow');
-    // Left before it ends, it would be news for the ones that come next
-    await expect
-      .poll(async () => (await all()).find((x) => x.id === id).status, { timeout: 20000 })
-      .toBe('idle');
-    expect(ran({ folder: place.repo })).toBe(long.replace('permission ', ''));
+    const wanted = long.replace('permission ', '');
+    await expect.poll(() => ran({ folder: place.repo }), { timeout: 20000 }).toBe(wanted);
   });
 
   walk('a long answer scrolls inside, with its end and its buttons in sight', async () => {
