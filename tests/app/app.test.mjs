@@ -179,9 +179,14 @@ describe.for([
     const long = `permission ${'echo one more && '.repeat(90)}echo done`;
     await create(long);
     await app.see('wants to run a command');
+    const all = async () => (await app.ask('load_state')).tasks;
+    const { id } = (await all()).find((x) => x.status === 'permission');
     await app.decide('Allow');
-    const wanted = long.replace('permission ', '');
-    await expect.poll(() => ran({ folder: place.repo }), { timeout: 20000 }).toBe(wanted);
+    // Left before it ends, it would be news for the ones that come next
+    await expect
+      .poll(async () => (await all()).find((x) => x.id === id).status, { timeout: 20000 })
+      .toBe('idle');
+    expect(ran({ folder: place.repo })).toBe(long.replace('permission ', ''));
   });
 
   walk('a long answer scrolls inside, with its end and its buttons in sight', async () => {

@@ -145,6 +145,21 @@ test('what is written while it works is there to send when it finishes', async (
   expect(rust.asked('send_message')[0]).toMatchObject({ prompt: { text: 'And the tests' } });
 });
 
+test('what is sent just as it finishes goes at once: it is one more message', async () => {
+  const clock = stopClock();
+  const at = (status: 'running' | 'idle', since: number) =>
+    state([task(status, { id: 'just-now', since })]);
+  const { rust, person } = await open({ load_state: at('running', 1) });
+  await person.type(box(), 'And the tests');
+  rust.answer('load_state', at('idle', 2));
+  await rust.tell('tasks');
+  await waitFor(() => expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull());
+  clock.pass(100);
+  await person.click(inMain().getByRole('button', { name: 'Send' }));
+  expect(rust.asked('send_message')).toMatchObject([{ prompt: { text: 'And the tests' } }]);
+  await waitFor(() => expect(box().value).toBe(''));
+});
+
 test('what is written while a message is on its way stays in the box', async () => {
   const { rust, person } = await open({
     load_state: state([task('running', { id: 'on-its-way' })]),

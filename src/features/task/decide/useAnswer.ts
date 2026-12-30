@@ -89,7 +89,9 @@ export function useAnswer(task: Task, review: Review) {
 
   const send = () => {
     if (!canSend || isSending) return;
-    if (Date.now() - last.current.at < HOLD && !isWorking) return;
+    // At work or done, it is one more message: it means the same as when they wrote it.
+    const isAnother = isWorking || status === 'idle';
+    if (!isAnother && Date.now() - last.current.at < HOLD) return;
     if (isWorking) {
       setSending(true);
       void app
