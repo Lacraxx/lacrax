@@ -12,7 +12,6 @@ import { isActive, isBlocked, isChat } from '@lacrax/utils/tasks';
 import { turnsOf } from '@lacrax/utils/turns';
 import { Compacted } from './Compacted';
 import { ConversationTurn } from './ConversationTurn';
-import { Ending } from './Ending';
 import { WaitingMessage } from './WaitingMessage';
 import styles from './Conversation.module.css';
 
@@ -60,13 +59,13 @@ export function Conversation({
   const around = { task, status: task.status, changes, openChanges, openFile: toFile };
   // Inside of what was put aside nothing can be done: first it comes back.
   const told = (of: Message[], isAside = false) =>
-    turnsOf(of, isAside ? 'review' : task.status).map((turn, i) =>
+    turnsOf(of, isAside ? 'idle' : task.status).map((turn, i) =>
       turn.aside ? (
         <PutAside
           key={turn.aside.id}
           aside={turn.aside}
           isAtWork={isActive(task)}
-          recover={isAside || task.discarded ? undefined : () => recover(turn.aside!)}
+          recover={isAside ? undefined : () => recover(turn.aside!)}
         >
           {told(turn.aside.messages, true)}
         </PutAside>
@@ -77,7 +76,7 @@ export function Conversation({
           key={i}
           turn={turn}
           {...around}
-          {...(isAside ? { status: 'review', changes: [], openFile: undefined } : { goBack })}
+          {...(isAside ? { status: 'idle', changes: [], openFile: undefined } : { goBack })}
         />
       ),
     );
@@ -115,7 +114,6 @@ export function Conversation({
           onTakeBack={() => takeBack(m.waiting!)}
         />
       ))}
-      {messages && <Ending task={task} />}
     </Thread>
   );
 }

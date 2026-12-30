@@ -67,8 +67,8 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             stays_hidden = update::is_back_hidden(&engine);
             app.manage(engine.clone());
             // What was in use, or half done, when Lacrax closed.
-            let copies = engine.clone();
-            thread::spawn(move || copies.release_copies());
+            let left = engine.clone();
+            thread::spawn(move || left.settle());
             let checks = engine.clone();
             thread::spawn(move || {
                 loop {
@@ -129,8 +129,8 @@ pub fn run() {
             commands::check_task,
             commands::stop_checks,
             commands::check_output,
-            commands::propose_words,
-            commands::stop_words,
+            commands::propose_to_avoid,
+            commands::stop_to_avoid,
             commands::build_agent,
             commands::bring_agent,
             commands::agent_page,
@@ -163,18 +163,9 @@ pub fn run() {
             commands::stop_task,
             commands::resume_task,
             commands::wait_for_limit,
-            commands::close_task,
-            commands::check_merge,
-            commands::merge_task,
             commands::github_info,
             commands::sign_in_github,
             commands::project_repos,
-            commands::pull_offer,
-            commands::check_pull,
-            commands::pull_state,
-            commands::publish_task,
-            commands::discard_loss,
-            commands::discard_task,
             commands::conversation,
             commands::context,
             commands::compact_task,

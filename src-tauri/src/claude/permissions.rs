@@ -28,10 +28,11 @@ pub fn hook(run: Option<&String>, seconds: Option<&String>) {
 fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
-    let input: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())?;
     Ok(match ask(run, deadline, text.as_bytes(), || false)? {
         Answer::Allowed { always } => {
-            let mut yes = json!({"behavior": "allow", "updatedInput": input["tool_input"]});
+            // Never with "updatedInput": Claude would look at its rules again, and ask nobody.
+            let mut yes = json!({"behavior": "allow"});
             if always {
                 // Now, and not with the next message: this turn was opened to ask for everything.
                 let mode = json!({"type": "setMode", "mode": AUTO, "destination": "session"});
@@ -44,10 +45,10 @@ fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
 }
 
 /// What it asks for, from what Claude Code gave to the hook.
-pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
+pub fn describe(id: String, asked: &Value, folder: &Path) -> PermissionRequest {
     let (tool, e) = (asked["tool_name"].as_str().unwrap_or("tool"), &asked["tool_input"]);
     let t = |k: &str| as_text(&e[k]).to_owned();
-    let path = || relative_path(&worktree.to_string_lossy(), &t("file_path"));
+    let path = || relative_path(&folder.to_string_lossy(), &t("file_path"));
     let (kind, code, detail) = match tool {
         "Bash" | "PowerShell" => (RequestKind::Command, t("command"), t("description")),
         "Edit" => (RequestKind::Edit, diff_lines(&t("old_string"), &t("new_string")), path()),

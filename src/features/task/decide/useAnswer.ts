@@ -131,8 +131,6 @@ export function useAnswer(task: Task, review: Review) {
         // As the box says, which may not be how its agent worked until now.
         api.send(id, { ...emptyPrompt(latest.current), agent: task.agent, text: await text }),
       ),
-    // What was written stays: it is what picks the task up again.
-    close: (isDone: boolean) => decide(() => api.close(id, isDone)),
     stop: () => void app.run(() => api.stop(id)),
     // If it cannot, whoever asked for it says why.
     rewind: async (turn: string) => {

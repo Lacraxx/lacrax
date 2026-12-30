@@ -159,6 +159,14 @@ impl Bench {
             sleep(Duration::from_millis(50));
         }
     }
+    /// Another project of the person, apart from the first one.
+    pub(crate) fn other_project(&self) -> String {
+        let repo = self.dir.join("other");
+        fs::create_dir_all(&repo).unwrap();
+        git_in(&repo, &["init", "-q"]);
+        git_in(&repo, &["commit", "-q", "--allow-empty", "-m", "start"]);
+        self.engine.add_project(&repo).unwrap().id
+    }
     /// Its conversation is open: what it says to the end, the window reads before the watcher.
     pub(crate) fn read_to_the_end(&self, id: &str) {
         let turn = self.engine.db().turns(id).unwrap().pop().unwrap();

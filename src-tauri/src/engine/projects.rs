@@ -33,17 +33,17 @@ impl Engine {
         db.projects()?.into_iter().find(|p| p.path == path).ok_or(Reason::ProjectNotSaved.into())
     }
 
-    /// Out of Lacrax, and only that: its folder, its branches and what was said stay.
+    /// Out of Lacrax, and only that: its folder and what was said stay.
     pub fn remove_project(&self, id: &str) -> Res<()> {
         self.stop_proposing(id)?;
         // With all of them taken no task of it begins, goes on or closes meanwhile.
         let _creating = lock(&self.creating);
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let _step = self.lock_step();
         {
             let db = self.db();
             db.project(id)?;
-            if db.has_unfinished(id)? {
+            if db.has_open(id)? {
                 return Err(Reason::ProjectInUse.into());
             }
             db.remove_project(id)?;
@@ -71,10 +71,10 @@ impl Engine {
         Ok(ProjectPage { pieces: claude::of_project(&folder), branch })
     }
 
-    /// The files that a new task of it would find in its copy, for the person to name one.
+    /// The files that a new task of it would find, for the person to name one.
     pub fn project_files(&self, project: &str) -> Res<Vec<String>> {
-        let repo = PathBuf::from(self.db().project(project)?.path);
-        git::Work::last_commit(&repo).files()
+        let folder = PathBuf::from(self.db().project(project)?.path);
+        git::Work(&folder).files()
     }
 
     pub fn pin(&self, what: Pinnable, id: &str, is_pinned: bool) -> Res<()> {

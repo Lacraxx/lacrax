@@ -221,6 +221,16 @@ impl Codex {
                 let allowed = self.edit(rest);
                 self.text(&format!("Edited: {allowed}"));
             }
+            // A file goes to another name, as one change and with no command.
+            "move" => {
+                let (from, to) = rest.split_once(' ').unwrap();
+                fs::rename(from, to).unwrap();
+                let [from, to] = [from, to].map(|name| env::current_dir().unwrap().join(name));
+                let kind = json!({"type": "update", "move_path": to});
+                let change = json!([{"path": from, "kind": kind, "diff": ""}]);
+                self.item("item/completed", json!({"type": "fileChange", "id": "move", "status": "completed", "changes": change}));
+                self.text("Moved");
+            }
             // Something it was let run left a link there.
             "linked" => {
                 let rest = rest.replace('/', r"\");
@@ -291,7 +301,7 @@ impl Codex {
             }
             // It takes what the person says, unless it is told not to, and then ends.
             "steps" => {
-                while !fs::exists("go").unwrap() {
+                loop {
                     let m = self.next();
                     if m["method"] != "turn/steer" {
                         continue;
@@ -375,6 +385,10 @@ impl Codex {
             }
             _ => {
                 fs::write("new.txt", "one\ntwo\n").unwrap();
+                let path = env::current_dir().unwrap().join("new.txt");
+                let made = json!([{"path": path, "kind": {"type": "add"}, "diff": "one\ntwo\n"}]);
+                let made = json!({"type": "fileChange", "id": "new", "status": "completed", "changes": made});
+                self.item("item/completed", made);
                 let images = input.as_array().unwrap().len() - 1;
                 self.text(&format!("Got: {prompt}, with {images} images"));
             }

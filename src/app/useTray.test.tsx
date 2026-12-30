@@ -67,7 +67,7 @@ test('what the icon says last is what happened last, however slow Windows is', a
     load_state: state([permission()]),
     update_tray: () => new Promise<void>((done) => shown.push(done)),
   });
-  for (const status of ['review', 'question', 'running'] as const) {
+  for (const status of ['idle', 'question', 'running'] as const) {
     rust.answer('load_state', state([task(status)]));
     await rust.tell('tasks');
     await screen.findAllByText(`A task in ${status}`);
@@ -120,7 +120,7 @@ test('the first time the window closes, a notice says that Lacrax is still there
 });
 
 test('quitting with agents at work says that they stop, and only then stops them', async () => {
-  const tasks = [permission(), task('running'), task('queued'), task('review')];
+  const tasks = [permission(), task('running'), task('queued'), task('idle')];
   const { rust, person } = await open({
     load_state: state(tasks),
     quit: () => new Promise(() => {}),

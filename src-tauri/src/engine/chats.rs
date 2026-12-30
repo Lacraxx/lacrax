@@ -1,9 +1,8 @@
 //! Conversations with no project, what each one is called and how one goes away for good.
 
-use super::{Engine, copies::throw};
+use super::Engine;
 use crate::{
     common::{Reason, Res, truncate_text},
-    db::Task,
     git,
 };
 use std::{
@@ -62,39 +61,34 @@ impl Engine {
         Ok(())
     }
 
-    /// All that Lacrax keeps of a conversation. A branch with work in it is of the person.
+    /// All that Lacrax keeps of a conversation. What was done in a project stays in its folder.
     pub fn delete(&self, id: &str) -> Res<()> {
         let gone = self.gone().map_err(|e| Reason::TaskNotDeleted.with(e))?;
-        let is_ready = |t: &Task| t.status.is_closed() || (t.is_chat() && !t.status.is_open());
-        // Of a task that is not closed, part of the work may be only in its copy.
-        if !is_ready(&self.db().task(id)?) {
-            return Err(Reason::TaskOpen.into());
-        }
-        self.release(id, &gone).map_err(|e| Reason::TaskNotDeleted.with(e))?;
         {
-            let _copies = self.lock_copies();
+            let _folders = self.lock_folders();
             let _step = self.lock_step();
-            // Read with the locks taken: somebody may have picked it up again.
+            // Read with the locks taken: somebody may have gone on with it.
             let t = self.db().task(id)?;
-            if !is_ready(&t) {
+            if t.status.is_open() {
                 return Err(Reason::TaskOpen.into());
             }
             self.stop_compacting(id)?;
+            self.drop_checks(id)?;
             let turns = self.db().every_turn(id)?;
             let summed = self.db().compactions(id)?;
             // First what is on disk: if Lacrax closes right here, it can be deleted again.
             if t.is_chat() {
-                throw(Path::new(&t.folder), &gone)?;
+                self.throw(&self.chat_folder(id), &gone)?;
             }
             let checked = self.db().check_runs(id)?;
             let runs = turns.iter().map(|x| &x.id).chain(summed.iter().map(|c| &c.id));
             for run in runs.chain(checked.iter().map(|r| &r.id)) {
-                throw(self.run(run).folder(), &gone)?;
+                self.throw(self.run(run).folder(), &gone)?;
             }
             let _ = fs::remove_dir_all(self.crew_folder(id));
             if !t.is_chat() {
                 // Of a project that is not there any more, there is nothing to take away.
-                let _ = self.repo_of(&t).and_then(|repo| git::forget_all(&repo, id));
+                let _ = git::forget_all(Path::new(&t.folder), id);
             }
             self.db().delete_task(id)?;
             self.readers().tasks.remove(id);

@@ -1,5 +1,5 @@
 import type { Task } from '@lacrax/lib/api';
-import { isActive, isBlocked, isChat, isClosed, needsYou } from './tasks';
+import { isActive, isBlocked, isChat, needsYou } from './tasks';
 
 // "home" is where Lacrax begins, and "task", one of them, or a chat, with the whole sheet for it.
 export type ViewName = 'home' | 'task' | 'chats' | 'ais' | 'agent' | 'new-agent' | 'project';
@@ -26,16 +26,15 @@ export function lastChats(chats: Task[], most: number) {
 export const waitingOf = (tasks: Task[]) =>
   tasks.filter(needsYou).sort((a, b) => +isBlocked(b) - +isBlocked(a) || oldest(a, b));
 
-// Those of an agent or of a project: what waits, what works, what is open, and the rest.
+// Those of an agent or of a project: what waits, what works, and the rest.
 export function listOf(tasks: Task[]) {
   const rest = tasks.filter((x) => !needsYou(x)).sort(newest);
-  const rank = (x: Task) => (isActive(x) ? 0 : isClosed(x) ? 2 : 1);
-  return [...waitingOf(tasks), ...rest.sort((a, b) => rank(a) - rank(b))];
+  return [...waitingOf(tasks), ...rest.sort((a, b) => +isActive(b) - +isActive(a))];
 }
 
-// Those that are seen under their project: all that is alive, the open one, and the last closed.
+// Those that are seen under their project: what waits or works, the open one, and the last ones.
 export function leavesOf(tasks: Task[], open: string | undefined, most: number) {
-  const stays = (x: Task) => !isClosed(x) || x.id === open;
+  const stays = (x: Task) => needsYou(x) || isActive(x) || x.is_pinned || x.id === open;
   const room = Math.max(0, most - tasks.filter(stays).length);
   const last = tasks
     .filter((x) => !stays(x))

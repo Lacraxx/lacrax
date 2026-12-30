@@ -74,7 +74,7 @@ fn ask(m: &Bench, id: &str, text: &str) -> Task {
 
 /// What the agent of a task says that it was told to be.
 fn who(m: &Bench, t: &Task) -> Value {
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let said = m.engine.conversation(&t.id).unwrap().pop().unwrap();
     serde_json::from_str(&said.text).unwrap()
 }
@@ -235,18 +235,16 @@ fn a_task_keeps_its_agent_as_it_was_when_it_was_asked() {
     assert_eq!(who(&m, &t), told);
     let next = who(&m, &ask(&m, &id, "who is next"));
     assert!(next["rules"].as_str().unwrap().contains("Something new."));
-    // Closed, nothing of it is left on disk, and picked up again it is the same.
     let crew = m.dir.join("home/crew").join(&t.id);
     assert!(crew.exists());
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
-    assert!(!crew.exists());
     // Gone, its tasks still have it, and nobody can ask it for another one.
     m.engine.delete_agent(&id).unwrap();
     let gone = agent(&m, &id);
     assert!(gone.is_gone && gone.name == "Mara" && !folder(&m, &id).exists());
     m.engine.send(&t.id, prompt(Ai::Claude, "who are you now")).unwrap();
     assert_eq!(who(&m, &t), told);
+    m.engine.delete(&t.id).unwrap();
+    assert!(!crew.exists(), "nothing of it is left");
     let p = Prompt { agent: id, ..prompt(Ai::Claude, "who") };
     assert_eq!(m.engine.create(&m.project, p).unwrap_err().reason, Reason::AgentMissing);
 }
@@ -264,8 +262,7 @@ fn what_acts_alone_is_approved_again_when_somebody_changes_it() {
     };
     let tasks = m.engine.db().tasks().unwrap().len();
     assert_eq!(asks().unwrap_err(), Reason::AgentChanged);
-    let copies = m.dir.join("home/worktrees");
-    assert!(m.engine.db().tasks().unwrap().len() == tasks && !copies.exists());
+    assert_eq!(m.engine.db().tasks().unwrap().len(), tasks);
     let page = m.engine.agent_page(&id).unwrap();
     assert!(page.is_changed && page.to_approve[0].text == "curl example.com");
     // It changed again behind who was reading it.
@@ -572,6 +569,7 @@ fn an_agent_works_with_the_ai_and_in_the_mode_it_was_told() {
     for ai in Ai::ALL {
         let t = m.wait_for(&ask_with(&m, ai, &id, "permission rm all").id, Status::Permission);
         assert_eq!((t.agent.as_str(), t.ai), (id.as_str(), ai));
+        m.engine.stop(&t.id).unwrap();
     }
 }
 
@@ -638,7 +636,7 @@ fn with_codex_only_the_skills_of_its_own_agent_are_read_without_asking() {
     let agents = m.dir.join("home/crew");
     let begin = |text: &str| {
         let t = ask_with(&m, Ai::Codex, &id, text);
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         t
     };
     let (t, other) = (begin("who"), begin("who"));
@@ -650,13 +648,13 @@ fn with_codex_only_the_skills_of_its_own_agent_are_read_without_asking() {
         send(text, how);
         let asks = m.wait_for(&t.id, Status::Permission);
         m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
     };
     let own = agents.join(&t.id);
     let read = |file: &Path| format!("permission Get-Content '{}'", file.display());
     for how in ["default", "auto", "plan"] {
         send(&read(&own.join("skills/post/SKILL.md")), how);
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
     }
     // It is told as what it is.
     let told = m.engine.conversation(&t.id).unwrap();
@@ -686,7 +684,7 @@ fn what_a_link_inside_of_its_skills_leads_to_is_asked_for() {
     let m = bench();
     let id = mara(&m);
     let t = ask_with(&m, Ai::Codex, &id, "who");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     fs::write(m.dir.join("secret.txt"), "x").unwrap();
     let link = m.dir.join("home/crew").join(&t.id).join("skills/out");
     let text = format!("linked {} {}", link.display(), m.dir.display());

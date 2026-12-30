@@ -4,11 +4,10 @@ import type { T } from '@lacrax/lib/i18n';
 // The color of its square, which always has its word next to it.
 export type MarkState = 'good' | 'bad' | 'wait' | 'none' | 'busy';
 
-export const markOf = (state: StepState | null, isOnce = false): MarkState => {
+export const markOf = (state: StepState | null): MarkState => {
   if (state === 'passed') return 'good';
   if (state === 'running') return 'busy';
-  // A copy that could not be got ready says nothing against the work.
-  if (state === 'failed') return isOnce ? 'wait' : 'bad';
+  if (state === 'failed') return 'bad';
   return state === 'unfinished' ? 'wait' : 'none';
 };
 
@@ -17,7 +16,6 @@ export const listOfPaths = (paths: string[]) => paths.join(', ');
 export function whenWord(t: T, when: When, paths: string[]) {
   const places = listOfPaths(paths);
   return {
-    once: t`Once per copy`,
     always: t`Always`,
     paths: t`If ${places} changes`,
     asked: t`Only if I ask`,
@@ -51,23 +49,15 @@ export function changesOf(before: Check[], after: Check[]) {
   };
 }
 
-const isOver = ({ state }: CheckRow) => state === 'failed' || state === 'unfinished';
-export const isOnce = ({ check }: CheckRow) => check.when === 'once';
-
-// What the card of a finished task says of its checks, in one word for all of them.
+// What the checks say of the work of a task, all of them together.
 export function standingOf(rows: CheckRow[]) {
-  const own = rows.filter((r) => !isOnce(r));
-  const due = own.filter((r) => r.is_due && !r.gone);
-  const unready = rows.find((r) => isOnce(r) && isOver(r));
+  const due = rows.filter((r) => r.is_due && !r.gone);
   return {
-    own,
+    rows,
     due,
-    // The copy could not be got ready, and the rest did not begin.
-    unready,
-    readying: rows.find((r) => isOnce(r) && r.state === 'running'),
     isRunning: rows.some((r) => r.state === 'running' || r.state === 'waiting'),
-    failed: unready ? [] : own.filter((r) => r.state === 'failed'),
-    isUntouched: !due.length && own.every((r) => !r.state) && own.some(isByPlace),
+    failed: rows.filter((r) => r.state === 'failed'),
+    isUntouched: !due.length && rows.every((r) => !r.state) && rows.some(isByPlace),
   };
 }
 const isByPlace = ({ check, gone }: CheckRow) => check.when === 'paths' && !gone;

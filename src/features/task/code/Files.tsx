@@ -7,7 +7,6 @@ import { IconButton } from '@lacrax/components/ui/IconButton';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { explain } from '@lacrax/utils/problems';
-import { isClosed } from '@lacrax/utils/tasks';
 import { useFiles } from '@lacrax/features/task/useFiles';
 import { ComingNames, Explorer } from './Explorer';
 import { FilePath } from './FilePath';
@@ -111,11 +110,7 @@ export function Files({
         ? (isWide || isReading) && <OpenFile lines={file.data} error={file.error} path={selected} />
         : isWide && (
             <EmptyState title={t`Choose a file`}>
-              <p>
-                {isClosed(task)
-                  ? t`It is shown as the agent left it.`
-                  : t`It is shown as the agent has it in its working copy.`}
-              </p>
+              <p>{t`It is shown as it is now in the folder.`}</p>
             </EmptyState>
           )}
     </Explorer>

@@ -32,6 +32,9 @@ pub(super) struct Job {
     pub(super) plugin: Option<PathBuf>,
     /// What the person gave with their messages.
     pub(super) reads: Vec<PathBuf>,
+    /// The files with their keys, by their path in the folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) keys: Vec<String>,
     pub(super) only_answers: bool,
     /// Near this many tokens Codex sums up the conversation by itself. With 0, where it does it.
     #[serde(default, skip_serializing_if = "is_none")]
@@ -59,6 +62,7 @@ impl Job {
             rules: l.rules.into(),
             plugin: l.plugin.map(Path::to_owned),
             reads: l.reads.into(),
+            keys: l.keys.into(),
             only_answers: l.only_answers,
             compact_at: l.compact_at,
             compacts: l.compacts,
@@ -112,6 +116,7 @@ mod tests {
             rules: "Rules",
             plugin: Some(Path::new("crew")),
             reads: &reads,
+            keys: &[],
             only_answers: false,
             compact_at: 0,
             compacts: false,

@@ -17,8 +17,6 @@ import type {
   Project,
   ProjectChecks,
   Prompt,
-  PullCheck,
-  PullTarget,
   Settings,
   Status,
   Task,
@@ -66,10 +64,9 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   title: `A task in ${status}`,
   is_named: true,
   status,
-  decision: null,
-  branch: `lacrax/${status}`,
-  folder: 'C:/copies/shop',
-  base: 'a1b2c3d',
+  // What it answered. Without it, nothing has been asked in it yet
+  decision: status === 'idle' ? { summary: 'It is done.' } : null,
+  folder: 'C:/repos/shop',
   session: 'a-session',
   session_started: true,
   ai: 'claude',
@@ -87,10 +84,6 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   is_seen: false,
   is_pinned: false,
   starts_at: 0,
-  started_from: 'develop',
-  merged_into: '',
-  discarded: false,
-  pull_request: '',
   compact_at: 0,
   compacts_next: false,
   is_compacting: false,
@@ -281,23 +274,6 @@ export const agentPage = (change: Partial<AgentPage> = {}): AgentPage => ({
   ...change,
 });
 
-export const pullCheck = (
-  change: Partial<PullCheck> = {},
-  target: Partial<PullTarget> = {},
-): PullCheck => ({
-  target: {
-    login: 'ana',
-    repo: 'ana/shop',
-    is_public: false,
-    base: 'develop',
-    url: '',
-    ...target,
-  },
-  own_commits: 0,
-  skips_hook: false,
-  ...change,
-});
-
 export const message = (change: Partial<Message> = {}): Message => ({
   kind: 'text',
   text: '',
@@ -414,11 +390,6 @@ export function backend(answers: Record<string, unknown> = {}) {
     list_changes: [],
     file_diff: [],
     task_review: { seen: [], comments: [] },
-    discard_loss: { files: 1, added: 12, kept_in: '', aside: 0 },
-    check_merge: { fit: 'ready', into: 'develop', files: [] },
-    pull_offer: { repo: '', is_behind: false },
-    check_pull: pullCheck(),
-    pull_state: 'open',
     github_info: { state: 'ready', login: 'ana' },
     project_repos: [],
     agent_page: agentPage(),

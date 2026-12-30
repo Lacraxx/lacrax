@@ -14,7 +14,7 @@ request by itself, and once they allow it, it runs and it writes, although your 
 for a permission in words or with QUESTION, and never say that you cannot change something before you tried. To edit a file use \
 apply_patch and not a command: it shows the person each line that changes. When they deny something, do not try it in another \
 way; but if they tell you what to do instead, do it, asking again like for anything else. Only the simplest commands that read \
-your worktree do not wait. To read, use one of these on its own, with plain paths and no variables, scripts or redirections: \
+the project do not wait. To read, use one of these on its own, with plain paths and no variables, scripts or redirections: \
 Get-Content, Get-ChildItem, Select-String, rg, git status, git diff, git log and git show.";
 
 const ONLY_PLAN: &str = " This time only plan: change nothing, and end with the steps you propose for the person to approve.";

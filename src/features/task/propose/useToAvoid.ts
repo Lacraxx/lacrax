@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { useProposer } from '@lacrax/state/useProposer';
-import { api, type Words, type WordsFor } from '@lacrax/lib/api';
+import { api, type ToAvoid } from '@lacrax/lib/api';
 import { type Problem, toProblem } from '@lacrax/utils/problems';
 
 interface Asked {
   since: number;
-  words?: Words;
+  all?: ToAvoid[];
   problem?: Problem;
 }
 
-// By its box and its task: it goes on while the person looks at something else, and waits there.
+// By what was put aside: it goes on while the person looks at something else, and waits there.
 const asked = new Map<string, Asked>();
 const listeners = new Set<() => void>();
 const listen = (listener: () => void) => {
@@ -23,28 +23,26 @@ const put = (key: string, one?: Asked) => {
   listeners.forEach((listener) => listener());
 };
 
-export type Writing = ReturnType<typeof useWords>;
+export type Writing = ReturnType<typeof useToAvoid>;
 
-// What an AI writes in a box when its button is pressed. The box takes it once, in `onWords`.
-export function useWords(
+// What an AI proposes to avoid when its button is pressed. It is given once, in `onAll`.
+export function useToAvoid(
   task: string,
-  what: WordsFor,
-  onWords: (words: Words) => void,
-  // When a task has several of those boxes, which one: what is said of one is not of another.
-  of = '',
+  // What is said of one attempt is not of another.
+  aside: string,
+  onAll: (all: ToAvoid[]) => void,
 ) {
   const app = useApp();
   const by = useProposer();
-  const key = `${what} ${task} ${of}`;
-  const one = useSyncExternalStore(listen, () => asked.get(key));
-  const words = one?.words;
-  const take = useEffectEvent(onWords);
+  const one = useSyncExternalStore(listen, () => asked.get(aside));
+  const all = one?.all;
+  const take = useEffectEvent(onAll);
   useEffect(() => {
-    if (!words) return;
-    put(key);
-    take(words);
-  }, [key, words]);
-  const isWriting = !!one && !words && !one.problem;
+    if (!all) return;
+    put(aside);
+    take(all);
+  }, [aside, all]);
+  const isWriting = !!one && !all && !one.problem;
   return {
     by,
     isWriting,
@@ -54,18 +52,18 @@ export function useWords(
       const mine: Asked = { since: Date.now() };
       // Stopped and asked for again: what comes then is of the next one.
       const settle = (next?: Asked) => {
-        if (asked.get(key) === mine) put(key, next);
+        if (asked.get(aside) === mine) put(aside, next);
       };
-      put(key, mine);
-      void by.proposeWords(task, what).then(
-        (words) => settle(words ? { ...mine, words } : undefined),
+      put(aside, mine);
+      void by.proposeToAvoid(task).then(
+        (all) => settle(all ? { ...mine, all } : undefined),
         (e) => settle({ ...mine, problem: toProblem(e) }),
       );
     },
     stop: () => {
       if (!isWriting) return;
-      put(key);
-      void app.run(() => api.stopWords(task, what));
+      put(aside);
+      void app.run(() => api.stopToAvoid(task));
     },
   };
 }

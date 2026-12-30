@@ -18,7 +18,7 @@ pub enum Reason {
     HistoryMigration,
     ProjectMissing,
     ProjectNotSaved,
-    /// It has tasks that are not closed.
+    /// An agent is at work in it.
     ProjectInUse,
     TaskMissing,
     TaskEmpty,
@@ -46,21 +46,11 @@ pub enum Reason {
     GitFailed,
     NotARepo,
     RepoWithoutCommits,
-    WorktreeFailed,
-    WorkNotSaved,
-    BranchMissing,
-    BranchInUse,
-    GitTooOld,
-    NoBranchOpen,
-    OtherBranchOpen,
-    MergeClash,
-    FolderChanged,
-    FilesInTheWay,
-    MergeFailed,
-    WorkDiscarded,
+    /// Another agent is at work in the same folder.
+    FolderBusy,
     /// How the files were before that message was not kept.
     PointMissing,
-    /// Its branch has brought since then what others did: going back would undo that too.
+    /// Since then what others did came to the same files: going back would undo that too.
     BranchMovedOn,
     /// Another program has it open.
     FileInUse,
@@ -69,14 +59,6 @@ pub enum Reason {
     GithubSignedOut,
     GithubSilent,
     GithubFailed,
-    NotOnGithub,
-    RepoHidden,
-    RepoReadOnly,
-    KeysInBranch,
-    PullChanged,
-    BranchTaken,
-    PushFailed,
-    PullFailed,
     ClaudeMissing,
     ClaudeMoved,
     ClaudeNotOpened,

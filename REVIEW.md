@@ -8,7 +8,7 @@ A finding is Important when someone using Lacrax would lose work, control or tru
 
 - Something runs without the permission that its mode asks for, a mode does more than it says, a permission grants itself, or a failure ends in "allowed".
 - A task is lost, starts without its instruction or shows a status that is not the real one.
-- The original checkout, another branch or another task's worktree is touched.
+- A file of the person that no agent changed is written, put back or deleted, a branch moves, or something is committed or uploaded that nobody asked for.
 - Lacrax reads or stores a credential, or sends something off the machine.
 - A text, path or command that comes from an agent is interpreted instead of shown.
 - The person approves something other than what they saw.
@@ -32,7 +32,7 @@ What CI already checks (types, lint, format, clippy, comments), `Cargo.lock`, `p
 
 ## Known and accepted
 
-- The copy of a closed task stays in `~/.lacrax/worktrees`, with its `.env` files, while something has it open or there is another repository inside. It is tried again on the next close and the next start.
+- What a person saves while an agent runs a command is told as its work: nobody can tell them apart. Going back says which files it moves, and what it puts aside comes back.
 - If Lacrax is killed in the instant between opening an agent and writing down its process, it does not know of that agent when it opens again.
 - Clicking a Windows notification opens its task only while it is on screen, not later from the notification center.
 - Every turn of a very long conversation is in the page, although only what is in sight is laid out.

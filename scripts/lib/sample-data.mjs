@@ -27,13 +27,12 @@ const agent = (id, name, job, about, look) => ({
   builder: null,
 });
 
-const task = (id, project, title, status, branch, model, minutes, counts, decision = null) => ({
+const task = (id, project, title, status, model, minutes, counts, decision = null) => ({
   id,
   project,
   title,
   is_named: true,
   status,
-  branch: branch && `lacrax/${branch}`,
   ai: model.startsWith('gpt') ? 'codex' : 'claude',
   agent: CREW[id] ?? '',
   model: model.startsWith('gpt') ? model : model.split('-')[1],
@@ -45,17 +44,13 @@ const task = (id, project, title, status, branch, model, minutes, counts, decisi
   decision,
   effort: '',
   permissions: 'default',
-  folder: '',
+  folder: `C:/repos/${project || id}`,
   created_at: now - (minutes + 75) * MINUTE,
   since: now - minutes * MINUTE,
   // Of those that ended, only the one of today is news
   is_seen: minutes > 90,
   is_pinned: false,
   starts_at: 0,
-  started_from: 'develop',
-  merged_into: '',
-  discarded: false,
-  pull_request: '',
   compact_at: 0,
   compacts_next: false,
   is_compacting: false,
@@ -80,18 +75,16 @@ const question = {
 };
 const review = {
   summary: 'The filter now remembers the dates when you change pages. I added a test.',
-  changed: 'The dates of the filter stay when you change pages.',
 };
 const check = (name, command, when, paths, why) => ({ name, command, when, paths, why });
 const CHECKS = [
-  check('Get the copy ready', 'npm ci', 'once', [], 'A new copy does not bring node_modules.'),
   check('Types and style', 'npm run lint', 'always', [], 'It is the first thing your CI runs.'),
   check('Tests', 'npm test', 'paths', ['src/'], 'Your tests are next to each file.'),
   check('From start to end', 'npm run e2e', 'asked', [], 'It opens a browser, and it is slow.'),
 ];
 const checked = (i, state, seconds, more = {}) => ({
   check: CHECKS[i],
-  is_due: i === 1 || i === 2,
+  is_due: i < 2,
   state,
   started_at: now - seconds * 1000,
   seconds,
@@ -165,7 +158,6 @@ export const sampleAnswers = {
         't',
         'Save the shipping status of each order',
         'permission',
-        'shipping-status',
         OPUS,
         22,
         [9, 0, 0],
@@ -176,7 +168,6 @@ export const sampleAnswers = {
         'l',
         'Rework the pricing section',
         'question',
-        'new-pricing',
         SONNET,
         9,
         [41, 27, 96000],
@@ -186,17 +177,16 @@ export const sampleAnswers = {
         'c',
         'p',
         'The date filter clears when changing pages',
-        'review',
-        'date-filter',
+        'idle',
         SONNET,
         4,
         [89, 12, 121000],
         review,
       ),
-      task('d', 'l', 'Compress the cover photos', 'running', 'cover-photos', LUNA, 12, [0, 0, 0]),
-      task('e', 'p', 'Export customers to Excel', 'running', 'export-to-excel', OPUS, 3, [0, 0, 0]),
-      task('f', '', 'What an index does in SQL', 'idle', '', HAIKU, 95, [0, 0, 0]),
-      task('g', '', 'A note to ask for an invoice', 'idle', '', LUNA, 1500, [0, 0, 0]),
+      task('d', 'l', 'Compress the cover photos', 'running', LUNA, 12, [0, 0, 0]),
+      task('e', 'p', 'Export customers to Excel', 'running', OPUS, 3, [0, 0, 0]),
+      task('f', '', 'What an index does in SQL', 'idle', HAIKU, 95, [0, 0, 0], review),
+      task('g', '', 'A note to ask for an invoice', 'idle', LUNA, 1500, [0, 0, 0], review),
     ],
     agents: [
       agent(
@@ -282,29 +272,11 @@ export const sampleAnswers = {
     { model: HAIKU, tasks: 9, first_try: 6 },
     { model: LUNA, tasks: 4, first_try: 3 },
   ],
-  discard_loss: { files: 2, added: 89, kept_in: '', aside: 0 },
-  check_merge: { fit: 'ready', into: 'develop', files: [] },
-  pull_offer: { repo: 'acme/customer-panel', is_behind: false },
-  check_pull: {
-    target: {
-      login: 'someone',
-      repo: 'acme/customer-panel',
-      is_public: false,
-      base: 'develop',
-      url: '',
-    },
-    own_commits: 0,
-    skips_hook: false,
-  },
-  propose_words: {
-    title: 'Remember the dates of the order filter',
-    text: 'The dates were lost when the page changed.\n\n- They stay in the address of the page.\n\nTypes and style, and tests: passed.',
-    avoid: [
-      { did: 'instale idb-keyval', without: 'sin instalar idb-keyval' },
-      { did: 'haga esperar a la tabla', without: 'sin hacer esperar a la tabla' },
-      { did: 'ejecute la migración', without: 'sin ejecutar la migración' },
-    ],
-  },
+  propose_to_avoid: [
+    { did: 'instale idb-keyval', without: 'sin instalar idb-keyval' },
+    { did: 'haga esperar a la tabla', without: 'sin hacer esperar a la tabla' },
+    { did: 'ejecute la migración', without: 'sin ejecutar la migración' },
+  ],
   agent_page: {
     name: 'Bruno',
     job: 'Database',
@@ -333,10 +305,9 @@ export const sampleAnswers = {
   project_files: [],
   project_checks: {
     list: [
-      { check: CHECKS[0], last: 'passed', seconds: 9, gone: '' },
-      { check: CHECKS[1], last: 'passed', seconds: 12, gone: '' },
-      { check: CHECKS[2], last: 'passed', seconds: 41, gone: '' },
-      { check: CHECKS[3], last: null, seconds: 0, gone: '' },
+      { check: CHECKS[0], last: 'passed', seconds: 12, gone: '' },
+      { check: CHECKS[1], last: 'passed', seconds: 41, gone: '' },
+      { check: CHECKS[2], last: null, seconds: 0, gone: '' },
     ],
     is_alone: false,
     proposal: null,
@@ -345,15 +316,9 @@ export const sampleAnswers = {
   },
   task_checks: {
     is_set: true,
-    rows: [
-      checked(0, 'passed', 9),
-      checked(1, 'passed', 12),
-      checked(2, 'passed', 41),
-      checked(3, null, 0),
-    ],
+    rows: [checked(0, 'passed', 12), checked(1, 'passed', 41), checked(2, null, 0)],
     moved: [],
   },
-  pull_state: 'open',
   github_info: { state: 'ready', login: 'someone' },
   project_repos: [
     { project: 'l', repo: '' },

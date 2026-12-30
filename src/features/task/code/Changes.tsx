@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { EmptyState } from '@lacrax/components/ui/EmptyState';
 import { Option } from '@lacrax/components/ui/Option';
+import { TaskChecks } from '@lacrax/features/task/check/TaskChecks';
+import type { Checks } from '@lacrax/features/task/check/useTaskChecks';
 import type { FileChange, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { fileName } from '@lacrax/utils/format';
@@ -21,6 +23,7 @@ export function Changes({
   changes,
   error,
   review,
+  checks,
   start,
   isWide,
 }: {
@@ -28,6 +31,7 @@ export function Changes({
   changes?: FileChange[];
   error?: Problem;
   review: Review;
+  checks: Checks;
   // Where it begins, or goes when there is another one: that file, or the top with no path.
   start: { path: string };
   // With room for the list of its files, and for two columns.
@@ -158,6 +162,9 @@ export function Changes({
           <p className={styles.seen}>
             <b>{t`${seen} of ${many}`}</b> {t`seen`}
           </p>
+        )}
+        {many > 0 && task.status === 'idle' && (
+          <TaskChecks task={task} who={whoDoes(app, task)} checks={checks} changes={changes} />
         )}
         {review.error && (
           <p className="red" role="alert">

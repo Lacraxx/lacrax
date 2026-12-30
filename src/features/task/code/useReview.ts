@@ -13,7 +13,7 @@ export function useReview(task: Task) {
   const { run } = useApp();
   const { id, since } = task;
   const { last, error, refresh } = useLoad(`${id} ${since}`, async () =>
-    isChat(task) || task.discarded ? NOTHING : api.review(id),
+    isChat(task) ? NOTHING : api.review(id),
   );
   // What was just ticked, until Rust says it too: a box answers at once.
   const [ticked, setTicked] = useState<ReadonlyMap<string, string | null>>(new Map());

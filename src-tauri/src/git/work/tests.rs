@@ -1,5 +1,8 @@
 use super::*;
-use crate::common::TestFolder;
+use crate::{
+    common::TestFolder,
+    git::{Now, own_between},
+};
 
 fn run(folder: &Path, args: &[&str]) -> String {
     let own = ["-c", "user.name=p", "-c", "user.email=p@example.invalid"];
@@ -18,6 +21,12 @@ fn place(files: &[(&str, &str)]) -> TestFolder {
     folder
 }
 
+/// All that changed since that moment, as if it were of an agent.
+fn since(folder: &Path, then: &str) -> Own {
+    let now = Now::of(folder).unwrap();
+    Own::of(folder, &own_between(folder, then, &now.tree, None).unwrap()).unwrap()
+}
+
 fn commit(folder: &Path) {
     run(folder, &["add", "--all"]);
     run(folder, &["commit", "-qm", "of the agent"]);
@@ -31,10 +40,11 @@ fn a_change_says_what_happened_to_its_file_and_which_version_it_is() {
     fs::write(folder.join("new.txt"), "new\n").unwrap();
     fs::write(folder.join("photo.png"), [0, 159, 146, 150]).unwrap();
     fs::remove_file(folder.join("old.txt")).unwrap();
-    let copy = Work::Copy(&folder).named_changes(&base).unwrap();
-    let told: Vec<_> = copy.iter().map(|c| (c.path.as_str(), c.state, c.is_binary)).collect();
+    let own = since(&folder, &base);
+    let told = Work(&folder).named_changes(&own).unwrap();
+    let all: Vec<_> = told.iter().map(|c| (c.path.as_str(), c.state, c.is_binary)).collect();
     assert_eq!(
-        told,
+        all,
         [
             ("a.txt", FileState::Changed, false),
             ("new.txt", FileState::New, false),
@@ -42,11 +52,11 @@ fn a_change_says_what_happened_to_its_file_and_which_version_it_is() {
             ("photo.png", FileState::New, true),
         ]
     );
-    let has_version: Vec<_> = copy.iter().map(|c| !c.version.is_empty()).collect();
+    let has_version: Vec<_> = told.iter().map(|c| !c.version.is_empty()).collect();
     assert_eq!(has_version, [true, true, false, true]);
-    // What the person has seen is still seen once it is in its branch.
+    // What the person has seen is still seen once it is in a commit.
     commit(&folder);
-    assert_eq!(Work::branch(&folder, "work").named_changes(&base).unwrap(), copy);
+    assert_eq!(Work(&folder).named_changes(&own).unwrap(), told);
 }
 
 #[test]
@@ -63,7 +73,7 @@ fn a_diff_brings_the_whole_file_with_both_numbers() {
     let folder = place(&[("a.txt", &before)]);
     let after = before.replace("line 2\n", "").replace("line 20\n", "line 20\nand more\n");
     fs::write(folder.join("a.txt"), after).unwrap();
-    let lines = Work::Copy(&folder).diff("HEAD", "a.txt").unwrap();
+    let lines = Work(&folder).diff("HEAD", "a.txt").unwrap();
     assert_eq!(lines.iter().filter(|l| l.sign == '@').count(), 1, "nothing is left out");
     assert_eq!(lines.len(), 1 + 31);
     let of = |text: &str| {
@@ -83,9 +93,9 @@ fn of_a_file_that_is_too_big_only_what_is_near_its_changes_comes() {
     let before: String = (0..1100).map(|_| format!("{long}\n")).collect();
     let folder = place(&[("big.txt", &before)]);
     fs::write(folder.join("big.txt"), before + "end\n").unwrap();
-    assert_eq!(Work::Copy(&folder).diff("HEAD", "big.txt").unwrap().len(), 1 + 3 + 1);
+    assert_eq!(Work(&folder).diff("HEAD", "big.txt").unwrap().len(), 1 + 3 + 1);
     commit(&folder);
-    let lines = Work::branch(&folder, "work").diff("HEAD~1", "big.txt").unwrap();
+    let lines = Work(&folder).diff("HEAD~1", "big.txt").unwrap();
     assert_eq!(lines.len(), 1 + 3 + 1);
 }
 
@@ -93,7 +103,7 @@ fn of_a_file_that_is_too_big_only_what_is_near_its_changes_comes() {
 fn a_line_is_followed_wherever_it_goes() {
     let before = "import kv\n\nconst key\n\nread {\n  get\n}\n\nsave\n";
     let folder = place(&[("a.ts", before)]);
-    let copy = Work::Copy(&folder);
+    let copy = Work(&folder);
     let then = copy.version("a.ts").unwrap();
     assert_eq!(copy.lines_of(&then).unwrap()[2], "const key");
     let after = "const key\n\n// new\nread {\n  get\n}\n\nsave {\n  if (dates) set\n}\n";
@@ -115,11 +125,9 @@ fn a_line_is_followed_wherever_it_goes() {
     ];
     assert_eq!(all(&copy), expected);
     commit(&folder);
-    assert_eq!(all(&Work::branch(&folder, "work")), expected);
+    assert_eq!(all(&copy), expected);
     fs::remove_file(folder.join("a.ts")).unwrap();
     assert!(copy.moves("a.ts", &then).unwrap().is_none());
-    commit(&folder);
-    assert!(Work::branch(&folder, "work").moves("a.ts", &then).unwrap().is_none());
 }
 
 #[test]

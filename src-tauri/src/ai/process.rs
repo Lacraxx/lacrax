@@ -29,6 +29,8 @@ pub struct Launch<'a> {
     pub plugin: Option<&'a Path>,
     /// What the person gave it: it reads there without asking, and only that.
     pub reads: &'a [PathBuf],
+    /// The files with their keys, by their path in the folder. It asks before it touches them.
+    pub keys: &'a [String],
     /// It has no tools, and whatever it asked for would be denied.
     pub only_answers: bool,
     /// Near this many tokens it sums up the conversation by itself. With 0, where its AI does it.

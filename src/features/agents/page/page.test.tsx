@@ -11,8 +11,8 @@ test('an agent opens in the box to ask it, with its model, what it can do and wh
   const mara = agent({ model: 'haiku', permissions: 'plan' });
   const own = { agent: 'mara', project: 'shop' };
   const tasks = [
-    task('done', { ...own, created_at: 1, title: 'The first news' }),
-    task('review', { ...own, created_at: 2, title: 'The last news' }),
+    task('idle', { ...own, id: 'first', since: 1, is_seen: true, title: 'The first news' }),
+    task('idle', { ...own, created_at: 2, title: 'The last news' }),
     task('running'),
   ];
   const { rust, person } = await open({ agents: [mara], tasks }, { create_task: task('queued') });

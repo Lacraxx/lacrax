@@ -7,11 +7,10 @@ import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
 import { Button } from '@lacrax/components/ui/Button';
 import { ContextGauge } from '@lacrax/features/task/context/ContextGauge';
-import { MergeOffer } from '@lacrax/features/task/finish/MergeOffer';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
-import { hasWork, isActive, isBlocked, isChat, isClosed, titleOf } from '@lacrax/utils/tasks';
+import { isActive, isBlocked, isChat, isEmpty, titleOf } from '@lacrax/utils/tasks';
 import { Comments } from './Comments';
 import type { Answer } from './useAnswer';
 import styles from './Dock.module.css';
@@ -48,33 +47,19 @@ export function Dock({
     );
     return () => cancelAnimationFrame(i);
   }, [hasReturned]);
-  if (task.discarded)
-    return (
-      <p className={styles.gone}>
-        {t`You discarded the work of this task. To try again, ask for it in a new one.`}
-      </p>
-    );
   const asks = {
     queued: t`Write to it while it works`,
     running: t`Write to it while it works`,
     permission: t`Or tell it what to do instead`,
     question: t`Or answer in your own words`,
-    review: t`Ask for an adjustment, or go on with something else`,
     stopped: t`Tell it how to go on, if it needs it`,
     limit: t`Tell it how to go on, if it needs it`,
-    idle: isChat(task) ? t`Reply, or ask for something else` : t`Write what you need`,
-    done: t`Write to pick this task up again`,
-    cancelled: t`Write to pick this task up again`,
+    idle: isEmpty(task) ? t`Write what you need` : t`Reply, or ask for something else`,
   }[status];
   const isAsking = status === 'permission';
   const many = unsent.length;
   return (
     <div ref={dock} className={styles.dock}>
-      {hasWork(task) && (
-        <div className={styles.offer}>
-          <MergeOffer task={task} />
-        </div>
-      )}
       <Next task={task} isOffered={answer.hasDecided} />
       <section className="panel" aria-label={t`Write to the agent`} aria-busy={busy}>
         <Composer
@@ -159,7 +144,7 @@ function Next({ task, isOffered }: { task: Task; isOffered: boolean }) {
     <button type="button" className={styles.next} onClick={() => app.openTask(next.id)}>
       <i className="piece" aria-hidden />
       <span className="truncate">
-        {isClosed(task) ? t`Next:` : t`Also waiting for you:`} <b>{title}</b>
+        {t`Also waiting for you:`} <b>{title}</b>
       </span>
       <ChevronRight size={16} aria-hidden />
     </button>

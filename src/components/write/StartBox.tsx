@@ -121,7 +121,7 @@ export function StartBox({
       )}
       <p className={classes(styles.note, 'muted')}>
         {place
-          ? t`It works on a separate copy of ${place}: your last commit and your .env files. It will not see what you have not committed.`
+          ? t`It works in your folder of ${place}, with everything as you have it now.`
           : agent
             ? t`With no project, ${agent} sees no folder of yours.`
             : t`A conversation. It opens no folder of yours.`}

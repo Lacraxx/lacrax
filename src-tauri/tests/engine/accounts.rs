@@ -16,17 +16,14 @@ fn the_account_is_known_before_any_task_and_each_answer_brings_it_up_to_date() {
         limits.into_iter().map(|l| (l.kind, l.used.round() as i64)).collect()
     };
     assert_eq!(used(&m), [("session".into(), 20), ("weekly_scoped".into(), 5)]);
-    let t = m.wait_for(&m.create("fix it").id, Status::Review);
+    let t = m.wait_for(&m.create("fix it").id, Status::Idle);
     let known = [("session".into(), 55), ("weekly_all".into(), 29), ("weekly_scoped".into(), 5)];
     assert_eq!(used(&m), known);
-    // It needed one instruction, and only counts once the person says it is done.
-    assert!(m.engine.db().model_records().unwrap().is_empty());
-    m.engine.close(&t.id, true).unwrap();
+    // It needed one instruction.
     let record = ModelRecord { model: "fake-claude-1".into(), tasks: 1, first_try: 1 };
     assert_eq!(m.engine.db().model_records().unwrap(), [record]);
     m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Review);
-    m.engine.close(&t.id, true).unwrap();
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(m.engine.db().model_records().unwrap()[0].first_try, 0);
 }
 
@@ -109,9 +106,14 @@ fn what_is_left_of_the_plan_is_learned_also_if_the_window_reads_it_first() {
     let m = bench();
     let t = m.create("fix it");
     m.read_to_the_end(&t.id);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let limits = m.engine.load_state().unwrap().accounts.remove(0).limits;
     assert_eq!(limits.iter().map(|l| l.used.round()).collect::<Vec<_>>(), [55.0, 29.0]);
+}
+
+/// What was said in a task, without what its agent did.
+fn said(m: &Bench, id: &str) -> Vec<(MessageKind, String)> {
+    told(m, id).into_iter().filter(|(kind, _)| *kind != MessageKind::Action).collect()
 }
 
 fn signed_in(m: &Bench) -> bool {
@@ -135,10 +137,10 @@ fn without_a_session_it_says_so_and_nothing_of_that_stays_in_the_conversation() 
     m.engine
         .resume(&t.id, Prompt { text: "and be brief".into(), ..Default::default() }, "Go on")
         .unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     let asked = "expired one\n\nand be brief".to_owned();
     let answer = (MessageKind::Text, format!("Got: {asked}"));
-    assert_eq!(told(&m, &t.id), [(MessageKind::User, asked), answer]);
+    assert_eq!(said(&m, &t.id), [(MessageKind::User, asked), answer]);
     assert_ne!(t.session, session, "a conversation with nothing before it");
     assert!(signed_in(&m), "it worked: there is a session");
 }
@@ -146,19 +148,19 @@ fn without_a_session_it_says_so_and_nothing_of_that_stays_in_the_conversation() 
 #[test]
 fn a_message_that_failed_after_others_goes_again_as_it_was() {
     let m = bench();
-    let t = m.wait_for(&m.create("fix it").id, Status::Review);
-    let first = told(&m, &t.id);
+    let t = m.wait_for(&m.create("fix it").id, Status::Idle);
+    let first = said(&m, &t.id);
     m.engine.send(&t.id, Prompt { text: "expired and more".into(), ..Default::default() }).unwrap();
     m.wait_for(&t.id, Status::Stopped);
     fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
     m.engine.resume(&t.id, Prompt::default(), "Go on").unwrap();
-    let after = m.wait_for(&t.id, Status::Review);
+    let after = m.wait_for(&t.id, Status::Idle);
     assert_eq!(after.session, t.session, "what was said before is still there");
     let new = [
         (MessageKind::User, "expired and more".into()),
         (MessageKind::Text, "Got: expired and more".into()),
     ];
-    assert_eq!(told(&m, &t.id), [first, new.into()].concat());
+    assert_eq!(said(&m, &t.id), [first, new.into()].concat());
 }
 
 #[test]
@@ -178,12 +180,12 @@ fn signing_in_sends_again_what_was_left_waiting_and_only_that() {
     fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
     m.engine.refresh_account(Ai::Claude).unwrap();
     assert!(signed_in(&m));
-    m.wait_for(&waits.id, Status::Review);
-    assert_eq!(told(&m, &waits.id).len(), 2);
+    m.wait_for(&waits.id, Status::Idle);
+    assert_eq!(said(&m, &waits.id).len(), 2);
     assert_eq!(m.engine.db().task(&other.id).unwrap().status, Status::Stopped);
     // Once: what is opened later finds nothing left to send.
     m.engine.refresh_account(Ai::Claude).unwrap();
-    assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Review);
+    assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Idle);
 }
 
 #[test]
@@ -196,7 +198,7 @@ fn what_is_sent_again_goes_as_the_person_chose_for_it() {
     m.engine.send_at_work(&t.id, plan).unwrap();
     fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
     m.engine.refresh_account(Ai::Claude).unwrap();
-    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "plan");
+    assert_eq!(m.wait_for(&t.id, Status::Idle).permissions, "plan");
 }
 
 #[test]
@@ -223,7 +225,7 @@ fn one_that_was_halfway_does_not_keep_the_others_from_being_sent_again() {
     let [half, waits, _] = all.map(|t| m.wait_for(&t.id, Status::Stopped));
     fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
     m.engine.refresh_account(Ai::Claude).unwrap();
-    m.wait_for(&waits.id, Status::Review);
+    m.wait_for(&waits.id, Status::Idle);
     // What to do with it is up to the person: its AI did read it.
     assert_eq!(m.engine.db().task(&half.id).unwrap().status, Status::Stopped);
     assert_eq!(told(&m, &half.id).len(), 2);

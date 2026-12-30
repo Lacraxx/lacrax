@@ -6,7 +6,7 @@ import { isActive } from '@lacrax/utils/tasks';
 import { Lines } from './Lines';
 import { useActions } from './useActions';
 
-// A chat has no copy and no branch: only a folder of its own, and what was said.
+// A chat has only a folder of its own, and what was said.
 export function ChatLines({
   chat,
   menu,

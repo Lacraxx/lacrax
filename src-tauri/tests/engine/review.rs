@@ -6,7 +6,7 @@ use lacrax_lib::engine::{Delivery, PlacedComment};
 const NEW: &str = "new.txt";
 
 fn finished(m: &Bench) -> Task {
-    m.wait_for(&m.create("fix it").id, Status::Review)
+    m.wait_for(&m.create("fix it").id, Status::Idle)
 }
 
 fn comments(m: &Bench, t: &Task) -> Vec<PlacedComment> {
@@ -33,7 +33,7 @@ fn write(t: &Task, path: &str, text: &str) {
 }
 
 fn version(m: &Bench, t: &Task, path: &str) -> String {
-    let all = m.engine.work(&t.id, |work, base| work.named_changes(base)).unwrap();
+    let all = m.engine.work(&t.id, |work, own| work.named_changes(own)).unwrap();
     all.into_iter().find(|c| c.path == path).unwrap().version
 }
 
@@ -49,9 +49,9 @@ fn a_file_is_seen_only_as_the_person_saw_it() {
     assert!(all[0].version == seen && version(&m, &t, NEW) != seen);
     write(&t, NEW, "one\ntwo\n");
     assert_eq!(version(&m, &t, NEW), seen, "it is again as they saw it");
-    // Once it is closed and its copy is gone, it is still the same file.
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
+    // Once the person has it in a commit, it is still the same file.
+    git_in(&m.dir.join("shop"), &["add", "--all"]);
+    git_in(&m.dir.join("shop"), &["commit", "-qm", "mine"]);
     assert_eq!(version(&m, &t, NEW), seen);
     m.engine.see_file(&t.id, NEW, &seen, false).unwrap();
     assert!(m.engine.review(&t.id).unwrap().seen.is_empty());
@@ -74,12 +74,12 @@ fn comments_go_alone_as_a_message_and_then_say_what_became_of_their_lines() {
     // Something above moves them, and its agent is told where they are now.
     write(&t, NEW, "zero\none\ntwo\n");
     m.engine.send(&t.id, with_comments(&m, &t, "")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     let all = m.engine.conversation(&t.id).unwrap();
-    let asked = &all[2];
+    let asked = &all[4];
     assert_eq!((asked.kind, asked.text.as_str(), asked.comments.len()), (MessageKind::User, "", 2));
-    assert!(all[3].text.contains("- new.txt, line 2: `one`\n  Say it in capitals"), "{all:?}");
-    assert!(all[3].text.contains("- new.txt, line 3: `two`\n  And this one goes"), "{all:?}");
+    assert!(all[7].text.contains("- new.txt, line 2: `one`\n  Say it in capitals"), "{all:?}");
+    assert!(all[7].text.contains("- new.txt, line 3: `two`\n  And this one goes"), "{all:?}");
     assert!(unsent(&m, &t).is_empty());
 
     write(&t, NEW, "ONE\n");
@@ -90,11 +90,11 @@ fn comments_go_alone_as_a_message_and_then_say_what_became_of_their_lines() {
     assert!(placed(&m, &t).iter().all(|c| c.2.is_none()));
     // With another message in between they are still the last ones, and new ones take their place.
     m.engine.send(&t.id, Prompt { text: "fix it".into(), ..Default::default() }).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(comments(&m, &t).len(), 2);
     m.engine.comment(&t.id, "README.md", 1, "# Changed", "Not this").unwrap();
     m.engine.send(&t.id, with_comments(&m, &t, "fix it again")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(placed(&m, &t), [("Not this".to_owned(), Delivery::Sent, Some(1), false)]);
 }
 
@@ -129,26 +129,11 @@ fn the_keys_of_the_person_are_not_kept_with_a_comment() {
     let repo = m.dir.join("shop");
     fill(&repo, &[(".gitignore", ".env\n")], &[(".env", "KEY=1\n")]);
     let t = finished(&m);
-    // Its agent stops ignoring them, and there they are among the changes.
     write(&t, ".gitignore", "");
-    assert!(!version(&m, &t, ".env").is_empty());
     let refused = m.engine.comment(&t.id, ".env", 1, "KEY=1", "Why?").unwrap_err();
     assert_eq!(refused.reason, Reason::KeysNotKept);
     let kept = git_says(&repo, &["for-each-ref", "--format=%(objecttype)", "refs/lacrax"]);
     assert!(!kept.contains("blob") && comments(&m, &t).is_empty());
-}
-
-#[test]
-fn a_closed_task_is_picked_up_again_with_a_comment() {
-    let m = bench();
-    let t = finished(&m);
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
-    m.engine.comment(&t.id, NEW, 2, "two", "Better three").unwrap();
-    assert_eq!(placed(&m, &t), [("Better three".to_owned(), Delivery::Unsent, Some(2), false)]);
-    m.engine.send(&t.id, with_comments(&m, &t, "")).unwrap();
-    m.wait_for(&t.id, Status::Review);
-    assert!(told(&m, &t.id).last().unwrap().1.contains("line 2: `two`"));
 }
 
 #[test]
@@ -157,7 +142,7 @@ fn going_back_leaves_its_comments_to_be_sent_again() {
     let t = finished(&m);
     m.engine.comment(&t.id, NEW, 1, "one", "In capitals").unwrap();
     m.engine.send(&t.id, with_comments(&m, &t, "")).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let back = |n: usize| {
         let turn = m.engine.db().turns(&t.id).unwrap()[n].id.clone();
         m.engine.rewind(&t.id, &turn).unwrap();
@@ -192,7 +177,6 @@ fn a_task_takes_its_comments_away_with_it() {
     m.engine.see_file(&t.id, NEW, "a", true).unwrap();
     let kept = || git_says(&repo, &["for-each-ref", "--format=%(objecttype)", "refs/lacrax"]);
     assert!(kept().contains("blob"), "git would clean up the file that it is about");
-    m.engine.close(&t.id, true).unwrap();
     m.engine.delete(&t.id).unwrap();
     assert_eq!(kept(), "");
     let db = m.engine.db();

@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import type { Aside, Message, RewindCheck, Status, Task } from '@lacrax/lib/api';
 import { moveClock } from '@lacrax/test/clock';
 import { agent, failure, message, state, task } from '@lacrax/test/backend';
-import { box, decision, dialog, inMain, open as openAt, opened } from '@lacrax/test/window';
+import { box, dialog, inMain, open as openAt, opened } from '@lacrax/test/window';
 
 moveClock();
 
@@ -40,7 +40,7 @@ let many = 0;
 async function open(
   conversation: Message[],
   {
-    status = 'review',
+    status = 'idle',
     change = {},
     ...answers
   }: Record<string, unknown> & { status?: Status; change?: Partial<Task> } = {},
@@ -88,27 +88,11 @@ test('it says what goes back and what does not, and the message is in the box ag
   await waitFor(() => expect(document.activeElement).toBe(box()));
 });
 
-test('from the card it goes back to before the last message', async () => {
-  const { person } = await open([...FIRST, ...SECOND]);
-  await person.click(decision().getByRole('button', { name: 'Go back to how it was' }));
-  const asks = within(await screen.findByRole('dialog', { name: ASKS }));
-  expect(asks.getByText('Another day too')).toBeTruthy();
-  await press(person, 'Cancel');
-  expect(screen.queryByRole('dialog', { name: ASKS })).toBeNull();
-});
-
 test('what changes the answer is told before going back', async () => {
   const own = check({ own: ['src/filter.ts'] });
-  const pull_request = 'https://github.com/ana/shop/pull/48';
-  const merged: Partial<Task> = { merged_into: 'develop', pull_request, added: 3 };
   const cases: [Parameters<typeof open>[1], string[], string][] = [
     [{ check_rewind: own }, ['What you changed is put aside too', 'filter.ts'], 'Go back'],
     [{ status: 'running' }, ['Claude is at work, and stops'], 'Stop and go back'],
-    [
-      { status: 'done', change: merged },
-      ['What you already merged into develop stays', 'ana/shop#48', 'The task opens again'],
-      'Go back',
-    ],
     [
       { check_rewind: check({ gone: [], back: [] }) },
       ['The files stay as they are', 'None has changed since this message.'],
@@ -168,21 +152,14 @@ test('what was put aside is folded where it happened, and comes back when asked'
 test('what was put aside says what nobody read, and that it goes away with the task', async () => {
   const unread = message({ kind: 'said', text: 'And hurry', waiting: '1' });
   const { person } = await open([...FIRST, aside({ messages: [...SECOND, unread] })], {
-    status: 'done',
     change: { added: 3 },
-    discard_loss: { files: 1, added: 0, kept_in: 'develop', aside: 1 },
   });
   await person.click(inMain().getByText(/^You went back\./));
   expect(await inMain().findByText('It did not read this message')).toBeTruthy();
-  for (const [line, name] of [
-    ['Discard the work…', /^Discard/],
-    ['Delete…', /^Delete/],
-  ] as const) {
-    await person.click(inMain().getByRole('button', { name: /^More about this/ }));
-    await person.click(screen.getByRole('menuitem', { name: line }));
-    expect(await dialog(name).findByText(/^What you put aside .* is lost too/)).toBeTruthy();
-    await person.click(dialog(name).getByRole('button', { name: 'Keep it' }));
-  }
+  await person.click(inMain().getByRole('button', { name: /^More about this/ }));
+  await person.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+  const lost = /^What you put aside .* is lost too/;
+  expect(await dialog(/^Delete/).findByText(lost)).toBeTruthy();
 });
 
 test('recovering takes out of the box the message that is in the conversation again', async () => {
@@ -205,19 +182,14 @@ test('recovering takes out of the box the message that is in the conversation ag
   expect(box().value).toBe('Another day too, please');
 });
 
-test('nothing is recovered while it works, nor from what was thrown away', async () => {
+test('nothing is recovered while it works', async () => {
   await open([...FIRST, aside(), you('Go on')], { status: 'running' });
   const recover = inMain().getByRole<HTMLButtonElement>('button', { name: 'Recover' });
   expect([recover.disabled, recover.dataset.tip]).toEqual([true, 'Stop it first']);
-  cleanup();
-  const gone = { status: 'cancelled' as const, change: { discarded: true } };
-  await open([you('Keep the dates', null), aside()], gone);
-  expect(inMain().queryByRole('button', { name: 'Recover' })).toBeNull();
-  expect(inMain().queryByRole('button', { name: ARROW })).toBeNull();
 });
 
 test('before the first message there is a task that has not started', async () => {
-  const { rust, person } = await open([aside()], { status: 'idle' });
+  const { rust, person } = await open([aside()], { change: { decision: null } });
   expect(opened()).toBe('A task in idle');
   expect(box().placeholder).toBe('Write what you need');
   expect(screen.queryByRole('region', { name: 'Pending decision' })).toBeNull();

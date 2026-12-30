@@ -136,25 +136,25 @@ test('whoever goes to look at something else is told in the corner, and can come
   const coming = later<boolean>();
   const { rust, person } = await open(
     {
-      load_state: state([task('done')], { accounts: [] }),
+      load_state: state([task('idle')], { accounts: [] }),
       program_info: none,
       install_program: coming.answer,
     },
     false,
   );
   await person.click(await start().findByRole('button', { name: 'Install Claude Code' }));
-  await person.click(side().getByText('A task in done'));
+  await person.click(side().getByText('A task in idle'));
   expect(corner()).toMatch(/^Installing Claude Code/);
   await person.click(screen.getByRole('button', { name: 'See it' }));
   expect(panel('Installing Claude Code')).toBeTruthy();
   expect(corner()).toBe('');
-  await person.click(side().getByText('A task in done'));
+  await person.click(side().getByText('A task in idle'));
   coming.end(failure('not_installed', 'No connection') as () => never);
   // What failed stays there until it is looked at, and only until then
   await waitFor(() => expect(corner()).toMatch(/^Claude Code was not installed.*No connection/));
   await person.click(screen.getByRole('button', { name: 'See it' }));
   expect(panel(NEEDS).getByRole('alert')).toBeTruthy();
-  await person.click(side().getByText('A task in done'));
+  await person.click(side().getByText('A task in idle'));
   expect(corner()).toBe('');
   expect(rust.asked('install_program')).toHaveLength(1);
 });

@@ -30,7 +30,9 @@ export async function openKeeping(
 }
 
 export const projects = ['shop', 'blog'].map((id) => project({ id, name: id, path: `C:/${id}` }));
-export const done = (change: Partial<Task> = {}) => task('done', { added: 3, ...change });
+// One that ended a while ago, and was already opened
+export const done = (change: Partial<Task> = {}) =>
+  task('idle', { id: 'done', title: 'A task that is done', added: 3, is_seen: true, ...change });
 
 export const start = () => within(screen.getByRole('main', { name: 'Start' }));
 export const sidebar = () => within(screen.getByRole('complementary'));

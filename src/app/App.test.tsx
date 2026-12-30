@@ -76,8 +76,8 @@ test('many changes in a row ask once more, and the last answer is the one that s
   expect(waiting).toHaveLength(1);
   await act(async () => waiting[0]!(state([task('running')])));
   await waitFor(() => expect(waiting).toHaveLength(2));
-  await act(async () => waiting[1]!(state([task('review')])));
-  expect(await sidebar().findByText('A task in review')).toBeTruthy();
+  await act(async () => waiting[1]!(state([task('idle')])));
+  expect(await sidebar().findByText('A task in idle')).toBeTruthy();
   expect(waiting).toHaveLength(2);
 });
 
@@ -117,7 +117,7 @@ test('what fails behind the window is said too', async () => {
 });
 
 test('the news of a version are shown until they are read, on the task that was open', async () => {
-  const tasks = [permission(), task('review', { id: 'left', title: 'Left open' })];
+  const tasks = [permission(), task('idle', { id: 'left', title: 'Left open' })];
   const news = { version: '0.1.0', notes: '- Something new' };
   const { rust, person } = await open(
     { load_state: state(tasks, { news, reopen: 'left' }) },
@@ -171,7 +171,7 @@ test('a click on a notice opens its task', async () => {
 });
 
 test('an old task opens from a notice too', async () => {
-  const old = task('done', { id: 'old', title: 'Old one', since: 1 });
+  const old = task('idle', { id: 'old', title: 'Old one', since: 1 });
   const { rust } = await open({ load_state: state([permission(), old]) }, false);
   await rust.tell('open-task', 'old');
   expect(opened()).toBe('Old one');

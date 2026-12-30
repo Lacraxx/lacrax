@@ -188,11 +188,11 @@ impl Ai {
     }
 
     /// The permission that waits in a turn, if there is one.
-    pub fn pending(self, run: &Run, worktree: &Path) -> Option<PermissionRequest> {
+    pub fn pending(self, run: &Run, folder: &Path) -> Option<PermissionRequest> {
         let (id, asked) = permissions::pending(run)?;
         Some(match self {
-            Self::Claude => claude::permissions::describe(id, &asked, worktree),
-            Self::Codex => codex::describe(id, &asked, worktree),
+            Self::Claude => claude::permissions::describe(id, &asked, folder),
+            Self::Codex => codex::describe(id, &asked, folder),
         })
     }
 

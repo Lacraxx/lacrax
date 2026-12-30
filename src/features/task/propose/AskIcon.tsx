@@ -3,7 +3,7 @@ import { Undo2 } from 'lucide-react';
 import { useRef } from 'react';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { IconButton } from '@lacrax/components/ui/IconButton';
-import type { Writing } from './useWords';
+import type { Writing } from './useToAvoid';
 import styles from './AskIcon.module.css';
 
 // At the end of the box that an AI can fill in: its sphere, and the way back to what there was.

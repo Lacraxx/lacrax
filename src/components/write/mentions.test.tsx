@@ -9,7 +9,7 @@ moveClock();
 
 const list_files = ['README.md', 'src/lib/list.ts', 'src/orders/list.ts', 'src/list all.ts'];
 // Each one in its own task: what is written in a box stays there for the next test
-const own = (id: string) => state([task('review', { id })]);
+const own = (id: string) => state([task('idle', { id })]);
 const found = () => screen.queryByRole('listbox', { name: 'Project files' });
 const names = () =>
   within(found()!)
@@ -151,7 +151,7 @@ test('where something new begins, they are those of its project, and a chat has 
 test('a chat that has begun has no files to name, and neither has what cannot be read', async () => {
   const talk = task('idle', { id: 'talk', project: '', title: 'Only a chat' });
   const { rust, person } = await open({
-    load_state: state([task('review'), talk]),
+    load_state: state([task('idle'), talk]),
     list_files: failure('work_discarded'),
   });
   await person.type(box(), '@l');

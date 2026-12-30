@@ -4,7 +4,7 @@ import type { AiInfo } from '@lacrax/utils/ais';
 import type { Problem } from '@lacrax/utils/problems';
 import type { ViewName } from '@lacrax/utils/lists';
 
-// What is open next to the chat of a task: what it changed, or the files of its copy.
+// What is open next to the chat of a task: what it changed, or the files of its folder.
 export type BesideName = 'changes' | 'files';
 // The parts of the sidebar that fold on their own, and each project in it.
 export type SectionName = 'agents' | 'projects' | 'chats' | `project ${string}`;

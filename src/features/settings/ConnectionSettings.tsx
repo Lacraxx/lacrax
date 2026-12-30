@@ -50,7 +50,7 @@ export function ConnectionSettings() {
         </Button>
       </SettingRow>
       <p className={classes(styles.tip, 'muted')}>
-        {t`It is only needed to create a PR. Keeping a task in its branch and merging it work without GitHub.`}
+        {t`It is only needed for pull requests: your AI opens them with it when you ask for one.`}
       </p>
       {app.projects.length > 0 && <h4 className={styles.projects}>{t`Projects`}</h4>}
       {app.projects.map(({ id, name }) => {

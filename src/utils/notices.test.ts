@@ -38,13 +38,11 @@ test('a command that nobody could read at a glance is not shown', () => {
 test('a finished task tells what the agent said, without its marks', () => {
   const summary =
     '## Done\n\nI added the `status` column, **with** [its migration](db/14.sql).\n\nMore.';
-  expect(words('review', { summary }).body).toBe(
+  expect(words('idle', { summary }).body).toBe(
     'Finished. I added the status column, with its migration.',
   );
-  expect(words('review', { summary: '```\ncode\n```' }).body).toBe(
-    'Finished and waits for your review',
-  );
-  expect(words('review', {}).body).toBe('Finished and waits for your review');
+  expect(words('idle', { summary: '```\ncode\n```' }).body).toBe('Finished');
+  expect(words('idle', {}).body).toBe('Finished');
 });
 
 test('a long text is cut between two words', () => {

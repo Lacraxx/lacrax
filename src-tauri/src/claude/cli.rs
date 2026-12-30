@@ -85,6 +85,17 @@ fn with_images(run: &Run) -> io::Result<Option<File>> {
     File::open(file).map(Some)
 }
 
+/// One file, and not what is in it: "Edit(//c/shop/.env)".
+fn rule_of_file(tool: &str, file: &Path) -> String {
+    rule(tool, file).replace("/**)", ")")
+}
+
+/// Any command that names a file. "process.env" does not name ".env".
+fn naming_file(path: &str) -> impl Iterator<Item = String> {
+    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+    [" ", "/", "\\", "\"", "'", ">", "="].into_iter().map(move |before| format!("*{before}{name}*"))
+}
+
 /// Any command that names it: a rule for its files does not see what a "sed" does.
 fn naming(folder: &Path) -> [String; 2] {
     let path = folder.to_string_lossy().replace('\\', "/");
@@ -105,8 +116,11 @@ fn asks(l: &Launch) -> Vec<String> {
     let mut commands: Vec<_> = folders.flat_map(|p| naming(&p)).collect();
     commands.dedup();
     let of_a_shell = |c: String| ["Bash", "PowerShell"].map(|shell| format!("{shell}({c})"));
-    let commands = commands.into_iter().chain(leaving::patterns()).flat_map(of_a_shell);
-    rules("Edit", l.reads).into_iter().chain(commands).collect()
+    // There is no other copy of the keys: going back would not bring them.
+    let of_keys = l.keys.iter().flat_map(|path| naming_file(path));
+    let commands = commands.into_iter().chain(of_keys).chain(leaving::patterns());
+    let keys = l.keys.iter().map(|path| rule_of_file("Edit", &l.folder.join(path)));
+    rules("Edit", l.reads).into_iter().chain(keys).chain(commands.flat_map(of_a_shell)).collect()
 }
 
 /// Its hooks, which are this same program, what it reads without asking and what it always asks.
@@ -134,6 +148,8 @@ fn settings(program: &Path, l: &Launch) -> Value {
             "PostToolBatch": [{"hooks": [{"type": "command", "command": told, "timeout": 10}]}],
         },
         "permissions": {"allow": rules("Read", l.reads), "ask": asks(l)},
+        // A commit is of the person who asks for it: it is signed only if the project does that.
+        "attribution": {"commit": "", "pr": ""},
     })
 }
 
@@ -234,6 +250,15 @@ mod tests {
         ] {
             assert_eq!(naming(Path::new(folder)), expected);
         }
+    }
+
+    #[test]
+    fn the_keys_are_asked_for_by_their_file_and_by_any_command_that_names_it() {
+        let rule = rule_of_file("Edit", Path::new(r"C:\shop\api\.env.local"));
+        assert_eq!(rule, "Edit(//c/shop/api/.env.local)");
+        let all: Vec<_> = naming_file("api/.env.local").collect();
+        assert!(all.contains(&"* .env.local*".to_owned()) && all.contains(&"*/.env.local*".into()));
+        assert!(!all.contains(&"*.env.local*".to_owned()), "it would ask for process.env");
     }
 
     #[test]

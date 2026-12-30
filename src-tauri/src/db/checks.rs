@@ -116,12 +116,12 @@ impl Db {
         )
     }
 
-    /// Finished tasks of a project that says how it is checked, whose last turn nobody looked at.
+    /// Those that ended in a project that says how it is checked, whose last turn nobody looked at.
     pub fn unchecked_tasks(&self) -> Res<Vec<String>> {
         let ask = "select tasks.id as id from tasks join checks on checks.project = tasks.project and checks.list <> '[]'
-             where tasks.status = 'review' and tasks.discarded = 0 and not exists (
-               select 1 from check_runs where check_runs.task = tasks.id and check_runs.turn =
-                 (select id from turns where task = tasks.id and aside = '' order by n desc limit 1))";
+             join turns on turns.n = (select max(n) from turns where task = tasks.id and aside = '')
+             where tasks.status = 'idle' and not exists (
+               select 1 from check_runs where check_runs.task = tasks.id and check_runs.turn = turns.id)";
         self.all(ask, [], |r| r.get("id"))
     }
 }
@@ -151,15 +151,15 @@ mod tests {
     fn each_ended_turn_is_looked_at_once_and_only_where_there_is_something_to_run() {
         let db = with_a_task();
         let left = || db.unchecked_tasks().unwrap();
-        db.set_status("t", Status::Review, None).unwrap();
+        db.set_status("t", Status::Idle, None).unwrap();
         assert!(left().is_empty(), "nobody has said how the project is checked");
         db.set_checks(&with_list(0)).unwrap();
         assert_eq!(left(), ["t"]);
-        for status in [Status::Running, Status::Question, Status::Done] {
+        for status in [Status::Running, Status::Question, Status::Stopped] {
             db.set_status("t", status, None).unwrap();
             assert!(left().is_empty(), "{status:?}");
         }
-        db.set_status("t", Status::Review, None).unwrap();
+        db.set_status("t", Status::Idle, None).unwrap();
         let run = |id: &str, turn: &str| CheckRun {
             id: id.into(),
             task: "t".into(),

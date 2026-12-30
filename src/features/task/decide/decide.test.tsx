@@ -6,6 +6,7 @@ import { moveClock, stopClock } from '@lacrax/test/clock';
 import {
   beside,
   box,
+  chat,
   choose,
   decision,
   inMain,
@@ -119,7 +120,7 @@ test('"Always allow" leaves the task alone, also with what is sent to it next', 
   await choose(person, 'A task in permission');
   await person.click(decision().getByRole('button', { name: 'Always allow' }));
   expect(rust.asked('answer_permission')[0]).toMatchObject({ allow: true, always: true });
-  rust.answer('load_state', state([task('review', { id: 'permission', permissions: 'auto' })]));
+  rust.answer('load_state', state([task('idle', { id: 'permission', permissions: 'auto' })]));
   await rust.tell('tasks');
   expect(await screen.findByRole('button', { name: 'Permissions: Auto' })).toBeTruthy();
   await person.type(box(), 'And now the tests{Enter}');
@@ -143,9 +144,9 @@ test('what leaves the computer says so, and is only for this time', async () => 
 });
 
 test('the mode that asks for nothing is never the first, and says what it does', async () => {
-  const free = task('review', { permissions: 'bypassPermissions' });
+  const free = task('idle', { permissions: 'bypassPermissions' });
   const { person } = await open({ load_state: state([free]) });
-  await choose(person, 'A task in review');
+  await choose(person, 'A task in idle');
   const menu = within(screen.getAllByRole('menu', { name: 'Permissions' })[0]!);
   const all = menu.getAllByRole('menuitemradio');
   expect(all[0]!.textContent).toMatch(/^Auto/);
@@ -247,45 +248,33 @@ test('after deciding nobody is taken away, and the next one that waits is offere
   expect(opened()).toBe('Of the blog');
 });
 
-test('what changed has its place in the card before it is read', async () => {
-  let answer: (changes: unknown) => void = () => {};
-  await open({
-    load_state: state([task('review', { id: 'room', files: 9, added: 9 })]),
-    list_changes: () => new Promise((done) => (answer = done)),
+test('what ended asks for nothing, and its changes are one press away', async () => {
+  const list_changes = [fileChange('src/cart.ts', { added: 2 })];
+  const edited = message({ kind: 'action', verb: 'edit', text: 'src/cart.ts' });
+  const { person } = await open({
+    load_state: state([task('idle', { title: 'With code', files: 1, added: 2 })]),
+    list_changes,
+    conversation: [edited, message({ text: 'The dates stay.' })],
   });
-  const rows = () => decision().getAllByRole('listitem').length;
-  const before = rows();
-  expect(before).toBe(7);
-  const all = Array.from({ length: 9 }, (_, i) => ({ path: `${i}.ts`, added: 1, removed: 0 }));
-  await act(async () => answer(all));
-  expect(await decision().findByRole('button', { name: '0.ts' })).toBeTruthy();
-  expect(rows()).toBe(before);
-});
-
-test('changes that cannot be read still have their way in', async () => {
-  await open({
-    load_state: state([task('review', { id: 'unread', files: 2, added: 2 })]),
-    list_changes: () => Promise.reject({ reason: 'git_failed', detail: 'it is locked' }),
-  });
-  await waitFor(() => expect(decision().queryAllByRole('listitem')).toEqual([]));
-  expect(decision().getByRole('button', { name: 'See the changes' })).toBeTruthy();
-});
-
-test('what ended says what changed, and from there it is read and closed', async () => {
-  const review = task('review', { title: 'With code', files: 8, added: 3 });
-  const list_changes = Array.from({ length: 8 }, (_, i) =>
-    fileChange(`src/${i}.ts`, { added: i + 1 }),
-  );
-  const { person } = await open({ load_state: state([review]), list_changes });
-  const card = decision();
-  expect(await card.findByText('2 files more')).toBeTruthy();
-  await person.click(card.getByRole('button', { name: 'src/2.ts' }));
-  expect(beside().getByRole('region', { name: 'src/2.ts' })).toBeTruthy();
-  // Next to it, what is decided is still there. With only the code, the way back to it is in sight
-  expect(card.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  expect(await chat().findByText('The dates stay.')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Pending decision' })).toBeNull();
+  await person.click(await chat().findByRole('button', { name: 'See the changes' }));
+  expect(beside().getByRole('region', { name: 'src/cart.ts' })).toBeTruthy();
+  // With only the code there is nothing in the chat that somebody has to go back to
   await person.click(beside().getByRole('button', { name: 'Make it bigger' }));
-  await person.click(screen.getByRole('button', { name: 'It finished. Say if it is good' }));
-  expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'An answer waits for you' })).toBeNull();
+});
+
+test('one that waits for another in the same folder says for which', async () => {
+  const waits = task('queued', { title: 'The header', created_at: 9 });
+  const load_state = state([task('running', { title: 'The cart', created_at: 1 }), waits]);
+  const { rust, person } = await open({ load_state, conversation: [message({ kind: 'user' })] });
+  await choose(person, 'The header');
+  const line = 'It starts when “The cart” ends';
+  expect(await chat().findByText(line)).toBeTruthy();
+  rust.answer('load_state', state([waits]));
+  await rust.tell('tasks');
+  await waitFor(() => expect(chat().queryByText(line)).toBeNull());
 });
 
 test('an action that was cut short is not told as done', async () => {

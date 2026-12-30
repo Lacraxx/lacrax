@@ -4,21 +4,27 @@ import { useApp } from '@lacrax/state/context';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { useOnFocus } from '@lacrax/hooks/useOnFocus';
-import { api, type CheckRow, type Task } from '@lacrax/lib/api';
+import { api, type CheckRow, type Task, type TaskChecks } from '@lacrax/lib/api';
 import { endOf, standingOf } from '@lacrax/utils/checks';
+import { isChat } from '@lacrax/utils/tasks';
 
 export type Checks = ReturnType<typeof useTaskChecks>;
 
-// How the work of a finished task is checked, read again as it runs and as its files change.
-export function useTaskChecks({ id, project, since }: Task) {
+const NONE: TaskChecks = { is_set: false, rows: [], moved: [] };
+
+// How the work of a task is checked, read again as it runs and as its files change.
+export function useTaskChecks(task: Task) {
+  const { id, project, since } = task;
   const app = useApp();
   const t = useT();
-  const { data, error, refresh } = useLoad(`${id} ${since}`, () => api.taskChecks(id));
+  const { data, error, refresh } = useLoad(`${id} ${since}`, async () =>
+    isChat(task) ? NONE : api.taskChecks(id),
+  );
   useBackendEvent<string>('checks', (of) => (of === id || of === project) && void refresh());
   // An editor may have changed a file, and then what was checked is not what there is.
   useOnFocus(refresh);
   const standing = standingOf(data?.rows ?? []);
-  // Before the first one begins, every file of the copy is looked at: that takes a moment.
+  // Before the first one begins, every file of the folder is looked at: that takes a moment.
   const [isStarting, setStarting] = useState(false);
   const run = (rows: CheckRow[]) => {
     const commands = rows.map((r) => r.check.command);

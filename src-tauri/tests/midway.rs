@@ -45,7 +45,7 @@ fn what_the_person_writes_while_it_works_is_read_between_two_steps() {
     let start = [(User, "steps", false), (Action, "README.md", false)];
     assert_eq!(told(&m, &t.id), told_as(&[start[0], start[1], (Said, "In blue", true)]));
     let_go(&t);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     // In its place: after the step in which it came, and before what it answered.
     let whole = [start[0], start[1], (Said, "In blue", false), (Text, "Heard: In blue", false)];
     assert_eq!(told(&m, &t.id), told_as(&whole));
@@ -71,7 +71,7 @@ fn another_model_is_for_the_message_it_was_chosen_for() {
     assert_eq!(later, [false, true]);
     assert_eq!(options(&m.engine.db().task(&t.id).unwrap()), before);
     let_go(&t);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(options(&t), ["opus", "high", "default"]);
     assert_eq!(m.engine.db().turns(&t.id).unwrap().len(), 2);
     // One that makes no sense is refused at once, and not when nobody looks.
@@ -94,7 +94,7 @@ fn the_last_mode_that_was_chosen_is_the_one_that_counts() {
         m.engine.send_at_work(&t.id, in_mode(mode)).unwrap();
     }
     let_go(&t);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!((t.permissions.as_str(), m.engine.db().turns(&t.id).unwrap().len()), ("default", 2));
     // What the person says to a permission came later than what waits.
     for mode in ["bypassPermissions", "plan"] {
@@ -103,7 +103,7 @@ fn the_last_mode_that_was_chosen_is_the_one_that_counts() {
         let_go(&t);
         let asks = m.wait_for(&t.id, Status::Permission);
         m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
-        let t = m.wait_for(&t.id, Status::Review);
+        let t = m.wait_for(&t.id, Status::Idle);
         assert_eq!((t.permissions.as_str(), t.model.as_str()), ("auto", "opus"), "{mode}");
     }
 }
@@ -123,13 +123,13 @@ fn what_it_did_not_get_to_read_goes_next_by_itself() {
     fs::remove_file(&notes).unwrap();
     m.events.lock().unwrap().clear();
     let_go(&t);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     let all = told(&m, &t.id);
     let asked = "In blue\n\nand look at this";
     let start = [(User, "waits", false), (Text, "All set", false), (User, asked, false)];
     assert_eq!(all[..3], told_as(&start));
-    assert_eq!(all.len(), 4);
-    assert!(all[3].1.starts_with(&format!("Got: {asked}")) && all[3].1.contains("notes.txt"));
+    let last = &all.last().unwrap().1;
+    assert!(last.starts_with(&format!("Got: {asked}")) && last.contains("notes.txt"));
     let kept = m.engine.conversation(&t.id).unwrap().remove(2).attached;
     assert_eq!((kept.len(), kept[0].name.as_str()), (1, "notes.txt"));
     // One notice, when all of it was done.
@@ -160,7 +160,7 @@ fn a_comment_waits_until_nothing_moves_any_more() {
     // Its agent goes on writing, and only at the end it is told which line it is.
     write("zero\none\ntwo\n");
     let_go(&t);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     let all = m.engine.conversation(&t.id).unwrap();
     assert!(all.last().unwrap().text.contains("- new.txt, line 3: `two`\n  Better three"));
     assert_eq!((delivery(), all[2].comments.len()), (Delivery::Sent, 1));
@@ -175,11 +175,11 @@ fn what_could_not_go_by_itself_goes_with_the_next_one_and_only_once() {
     let turns = || m.engine.db().turns(&t.id).unwrap();
     let history = cut_before(&m, "update of status on tasks when new.status = 'queued'");
     let_go(&t);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(turns().len(), 1, "a message that nobody would send");
     history.execute_batch("drop trigger cut").unwrap();
     m.engine.send(&t.id, says("and bigger")).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!((turns().len(), turns()[1].instruction.as_str()), (2, "In blue\n\nand bigger"));
 }
 
@@ -193,7 +193,7 @@ fn what_waits_goes_with_the_answer_if_it_stopped_to_ask() {
     m.wait_for(&t.id, Status::Question);
     assert_eq!(told(&m, &t.id).pop(), told_as(&[(MessageKind::Said, "In blue", true)]).pop());
     m.engine.send(&t.id, says("A")).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let all = told(&m, &t.id);
     assert_eq!(all.last().unwrap().1, "Got: In blue\n\nA");
     assert!(!all.iter().any(|x| x.0 == MessageKind::Said), "it is told once: {all:?}");
@@ -217,19 +217,19 @@ fn the_person_takes_back_what_nobody_read() {
         "nothing to say"
     );
     let_go(&t);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(told(&m, &t.id).last().unwrap().1, "Got: In green");
 }
 
 #[test]
 fn codex_hears_it_too_and_what_it_does_not_take_goes_next() {
-    use MessageKind::{Said, Text, User};
+    use MessageKind::{Action, Said, Text, User};
     let m = bench();
     let say = |text: &str| {
         let t = m.engine.create(&m.project, Prompt { ai: Ai::Codex, ..says(text) }).unwrap();
         m.wait_for(&t.id, Status::Running);
         m.engine.send_at_work(&t.id, says("In blue")).unwrap();
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         told(&m, &t.id)
     };
     let heard = [
@@ -239,8 +239,13 @@ fn codex_hears_it_too_and_what_it_does_not_take_goes_next() {
         (Text, "All set", false),
     ];
     assert_eq!(say("steps"), told_as(&heard));
-    let next = [(User, "In blue", false), (Text, "Got: In blue, with 0 images", false)];
-    let refused = [(User, "steps deaf", false), (Text, "All set", false), next[0], next[1]];
+    let refused = [
+        (User, "steps deaf", false),
+        (Text, "All set", false),
+        (User, "In blue", false),
+        (Action, "new.txt", false),
+        (Text, "Got: In blue, with 0 images", false),
+    ];
     assert_eq!(say("steps deaf"), told_as(&refused));
 }
 
@@ -265,11 +270,11 @@ fn what_was_written_to_an_agent_at_work_never_answers_what_nobody_saw() {
     assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Question);
     assert_eq!(told(&m, &t.id).pop(), told_as(&[(MessageKind::Said, "And the docs", true)]).pop());
     m.engine.send(&t.id, says("Green")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(told(&m, &t.id).last().unwrap().1, "Got: And the docs\n\nGreen");
     // One that only ended asks for nothing: it goes on.
     m.engine.send_at_work(&t.id, says("And more")).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(told(&m, &t.id).last().unwrap().1, "Got: And more");
 }
 
@@ -282,7 +287,7 @@ fn a_message_that_was_not_written_to_an_agent_at_work_is_never_a_second_one() {
     assert_eq!(again.reason, Reason::TaskBusy);
     assert_eq!(told(&m, &t.id), told_as(&[(MessageKind::User, "waits", false)]));
     let_go(&t);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(m.engine.db().turns(&t.id).unwrap().len(), 1);
 }
 

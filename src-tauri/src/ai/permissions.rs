@@ -61,7 +61,7 @@ pub struct PermissionRequest {
     pub subject: String,
     /// An edit that changes every match in the file, and not only the one it shows.
     pub everywhere: bool,
-    /// The folder where a command would run, when it is not the copy of the task.
+    /// The folder where a command would run, when it is not the one of the task.
     pub outside: String,
     /// Only for commands: this exact one, which the person may have let through for good.
     pub command: Option<String>,

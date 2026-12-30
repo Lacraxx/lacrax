@@ -2,16 +2,17 @@ import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { useNow } from '@lacrax/hooks/useNow';
-import { api, type FileChange, type Task } from '@lacrax/lib/api';
+import { api, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { aiNames, aiOf } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { explain, toProblem } from '@lacrax/utils/problems';
-import { isChat, isEdit, isSignedOut, requestTitle, waitsForLimit } from '@lacrax/utils/tasks';
+import { isEdit, isSignedOut, requestTitle, waitsForLimit } from '@lacrax/utils/tasks';
 import { limitTitle } from '@lacrax/utils/usage';
+import { CheckNews } from '@lacrax/features/task/check/CheckNews';
+import type { Checks } from '@lacrax/features/task/check/useTaskChecks';
 import { Card, type Parts } from './Card';
-import { Finished } from './Finished';
 import type { Answer } from './useAnswer';
 import styles from './Decision.module.css';
 
@@ -19,26 +20,22 @@ import styles from './Decision.module.css';
 export function Decision({
   task,
   answer,
-  changes,
+  checks,
   openChanges,
-  goBack,
 }: {
   task: Task;
   answer: Answer;
-  // Nothing: they are still being read.
-  changes?: FileChange[];
-  openChanges: (path?: string) => void;
-  // To before the last message. Nothing: there is none to go back to.
-  goBack?: () => void;
+  checks: Checks;
+  openChanges: () => void;
 }) {
   const parts = { task, answer };
   if (waitsForLimit(task) || task.status === 'limit') return <Limit {...parts} />;
   if (task.status === 'permission') return <Permission {...parts} />;
   if (task.status === 'question') return <Question {...parts} />;
   if (task.status === 'stopped') return <Stopped {...parts} />;
-  if (task.status === 'review')
-    return <Finished {...parts} changes={changes} openChanges={openChanges} goBack={goBack} />;
-  return null;
+  return task.status === 'idle' ? (
+    <CheckNews answer={answer} task={task.id} checks={checks} openChanges={openChanges} />
+  ) : null;
 }
 
 // All that is asked for. Allowing is not in orange: it should not be what calls the most.
@@ -146,7 +143,6 @@ function Stopped({ task, answer }: Parts) {
           <Button variant={isOut ? undefined : 'primary'} disabled={busy} onClick={resume}>
             {t`Resume`}
           </Button>
-          <CancelTask task={task} answer={answer} />
         </>
       }
     >
@@ -195,7 +191,6 @@ function Limit({ task, answer }: Parts) {
           <Button variant={canWait ? undefined : 'primary'} disabled={busy} onClick={resume}>
             {canWait ? t`Try now` : t`Resume`}
           </Button>
-          <CancelTask task={task} answer={answer} />
         </>
       }
     >
@@ -205,16 +200,5 @@ function Limit({ task, answer }: Parts) {
           : t`What it did is saved. You can go on now, or try with another model.`}
       </p>
     </Card>
-  );
-}
-
-// A chat has nothing to close: it is left there.
-function CancelTask({ task, answer: { busy, close } }: Parts) {
-  const t = useT();
-  if (isChat(task)) return null;
-  return (
-    <Button variant="quiet" disabled={busy} onClick={() => close(false)}>
-      {t`Cancel task`}
-    </Button>
   );
 }

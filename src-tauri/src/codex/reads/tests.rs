@@ -18,11 +18,11 @@ fn copy() -> (TestFolder, PathBuf) {
 }
 
 fn reads(script: &str, from: &Path, copy: &Path) -> bool {
-    is_plain_read(script, &Reach { copy, given: &[], from }, true)
+    is_plain_read(script, &Reach { folder: copy, given: &[], from }, true)
 }
 
 fn alone(line: &str, copy: &Path) -> bool {
-    only_reads(line, &Reach { copy, given: &[], from: copy }, true)
+    only_reads(line, &Reach { folder: copy, given: &[], from: copy }, true)
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn with_an_agent_its_skills_are_read_too_and_nothing_next_to_them() {
     let of = |path: &str| crew.join(path).display().to_string();
     let reads_from = |from: &Path, skills: Option<PathBuf>, script: &str| {
         let given: Vec<_> = skills.iter().filter_map(|s| s.canonicalize().ok()).collect();
-        is_plain_read(script, &Reach { copy: &copy, given: &given, from }, true)
+        is_plain_read(script, &Reach { folder: &copy, given: &given, from }, true)
     };
     let reads = |script: &str| reads_from(&copy, Some(skills.clone()), script);
     let (post, all) = (of("skills/post/SKILL.md"), of("skills"));
@@ -246,7 +246,7 @@ fn skills_that_became_a_link_are_no_longer_those_it_was_given() {
     let skills = place.join("crew/skills");
     fs::create_dir_all(&skills).unwrap();
     let given = [skills.canonicalize().unwrap()];
-    let reach = Reach { copy: &copy, given: &given, from: &copy };
+    let reach = Reach { folder: &copy, given: &given, from: &copy };
     let secret = format!("Get-Content '{}'", skills.join("secret.txt").display());
     assert!(is_plain_read(&secret, &reach, true), "a file that is not there yet");
     fs::remove_dir(&skills).unwrap();

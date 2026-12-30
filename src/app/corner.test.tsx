@@ -34,13 +34,11 @@ test('what is already seen where the person is, the corner does not say again', 
 });
 
 test('what a menu does and nowhere shows is said in the corner', async () => {
-  const { rust, person } = await open({ load_state: state([task('review')]) });
+  const { rust, person } = await open({ load_state: state([task('idle')]) });
   const press = async (line: string) => {
     await person.click(screen.getByRole('button', { name: 'More about this task' }));
     await person.click(screen.getByRole('menuitem', { name: line }));
   };
-  await press('Copy the name of the branch');
-  await waitFor(() => expect(corner()).toBe('Branch copiedlacrax/review'));
   await press('Save it to repeat it');
   await waitFor(() => expect(corner()).toBe('Saved to repeat itIt is at the start'));
   expect(rust.asked('save_task')).toHaveLength(1);
@@ -49,7 +47,7 @@ test('what a menu does and nowhere shows is said in the corner', async () => {
 test('a button that copies says so itself, and only if it could', async () => {
   const says = { kind: 'text', text: 'Like this', turn: null };
   const { person } = await open({
-    load_state: state([task('review')]),
+    load_state: state([task('idle')]),
     conversation: [{ ...says, kind: 'user', text: 'How?' }, says],
   });
   const answer = within(screen.getByRole('region', { name: 'Conversation' }));

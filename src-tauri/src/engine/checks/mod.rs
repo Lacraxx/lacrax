@@ -102,9 +102,9 @@ pub(super) fn is_itself(folder: &Path, path: &str) -> bool {
     fs::symlink_metadata(folder.join(path)).is_ok_and(|about| about.is_file())
 }
 
-/// Of a folder of the person, or of a copy: never through a link that leads out of it.
+/// Never through a link that leads out of the folder.
 pub(super) fn read_in(folder: &Path) -> impl Fn(&str) -> Option<String> {
-    move |path| Work::Copy(folder).read(path).ok()
+    move |path| Work(folder).read(path).ok()
 }
 
 impl Engine {

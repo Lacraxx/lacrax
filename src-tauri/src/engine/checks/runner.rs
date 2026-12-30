@@ -65,10 +65,6 @@ fn run_all(run: &Run, folder: &Path, steps: &mut [Step]) {
         steps[i].state = state.unwrap_or(StepState::Unfinished);
         steps[i].seconds = since.elapsed().as_secs() as u32;
         let _ = tell(steps);
-        if steps[i].is_once && steps[i].state != StepState::Passed {
-            // Without the copy ready, the rest would fail for a reason that is not the work.
-            return;
-        }
     }
 }
 
@@ -123,8 +119,8 @@ mod tests {
     use super::*;
     use crate::common::TestFolder;
 
-    fn step(command: &str, is_once: bool) -> Step {
-        Step { command: command.into(), is_once, ..Default::default() }
+    fn step(command: &str) -> Step {
+        Step { command: command.into(), ..Default::default() }
     }
 
     fn after(folder: &TestFolder, mut steps: Vec<Step>) -> (Run, Vec<StepState>) {
@@ -136,26 +132,15 @@ mod tests {
     }
 
     #[test]
-    fn each_one_runs_in_the_copy_as_it_is_written_and_says_how_it_went() {
+    fn each_one_runs_in_the_folder_as_it_is_written_and_says_how_it_went() {
         let folder = TestFolder::new();
         let both = "echo \"a & b\" one> here.txt && echo and && echo two";
-        let (run, states) = after(
-            &folder,
-            vec![step(both, false), step("exit 3", false), step("nobody-has-this", false)],
-        );
+        let (run, states) =
+            after(&folder, vec![step(both), step("exit 3"), step("nobody-has-this")]);
         assert_eq!(states, [StepState::Passed, StepState::Failed, StepState::Failed]);
         assert!(fs::read_to_string(folder.join("here.txt")).unwrap().contains("a & b"));
         let said = fs::read_to_string(run.output(0)).unwrap();
         assert_eq!(said.split_whitespace().collect::<Vec<_>>(), ["and", "two"]);
         assert!(fs::read_to_string(run.output(2)).unwrap().contains("nobody-has-this"));
-    }
-
-    #[test]
-    fn with_the_copy_not_ready_the_rest_do_not_begin() {
-        let folder = TestFolder::new();
-        let (_, states) = after(&folder, vec![step("exit 1", true), step("exit 0", false)]);
-        assert_eq!(states, [StepState::Failed, StepState::Waiting]);
-        let (_, states) = after(&folder, vec![step("exit 0", true), step("exit 0", false)]);
-        assert_eq!(states, [StepState::Passed; 2]);
     }
 }

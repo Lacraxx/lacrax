@@ -47,7 +47,6 @@ export function EditChecks({
       ),
     );
   const whens: [When, string][] = [
-    ['once', t`Once per copy`],
     ['always', t`Always`],
     ['paths', t`If something changes in…`],
     ['asked', t`Only if I ask`],

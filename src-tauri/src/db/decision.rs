@@ -24,14 +24,11 @@ pub struct SpentLimit {
     pub limit: Limit,
 }
 
-/// What a finished task shows until the person closes it.
+/// What it answered, for a notice.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Review {
     pub summary: String,
-    /// What its agent changed, in a sentence of its own. Empty: it did not say it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub changed: String,
 }
 
 #[cfg(test)]
@@ -55,8 +52,8 @@ mod tests {
         Decision::Permission(PermissionRequest::new(id, kind, code, detail))
     }
 
-    fn review(summary: &str, changed: &str) -> Decision {
-        Decision::Review(Review { summary: summary.into(), changed: changed.into() })
+    fn review(summary: &str) -> Decision {
+        Decision::Review(Review { summary: summary.into() })
     }
 
     #[test]
@@ -81,11 +78,7 @@ mod tests {
                 Some(Decision::Limit(SpentLimit { limit })),
                 r#"{"limit":{"days":0,"kind":"session","resets_at":1766000000000,"scope":"","used":100.0}}"#,
             ),
-            (Some(review("It is done.", "")), r#"{"summary":"It is done."}"#),
-            (
-                Some(review("It is done.", "The dates stay.")),
-                r#"{"changed":"The dates stay.","summary":"It is done."}"#,
-            ),
+            (Some(review("It is done.")), r#"{"summary":"It is done."}"#),
             (
                 Some(Decision::Problem(Reason::ClaudeError.with("Overloaded"))),
                 r#"{"detail":"Overloaded","reason":"claude_error"}"#,
@@ -113,6 +106,8 @@ mod tests {
         };
         let question = Question { question: "Which?".into(), options: Vec::new() };
         assert_eq!(read(r#"{"question":"Which?"}"#), Some(Decision::Question(question)));
+        let before = r#"{"changed":"The dates stay.","summary":"It is done."}"#;
+        assert_eq!(read(before), Some(review("It is done.")));
         // From before a window of the plan said how many days it lasts.
         let limit = Limit::new("session", 100.0, 1);
         let before = r#"{"limit":{"kind":"session","resets_at":1,"scope":"","used":100.0}}"#;

@@ -9,7 +9,6 @@ import { api, type FileChange, type PlacedComment, type Task } from '@lacrax/lib
 import { whoDoes } from '@lacrax/utils/agents';
 import { openInEditor } from '@lacrax/utils/editors';
 import { explain } from '@lacrax/utils/problems';
-import { isClosed } from '@lacrax/utils/tasks';
 import { ChangeCount } from './ChangeCount';
 import { ComingLines } from './ComingLines';
 import { DiffLines } from './DiffLines';
@@ -164,7 +163,7 @@ function Body({
       IMAGES.test(path)
         ? t`It is an image: it has no lines to compare.`
         : t`It is not text: it has no lines to compare.`,
-      state !== 'gone' && !isClosed(task) && (
+      state !== 'gone' && (
         <Button variant="faint" onClick={() => void app.run(() => api.openEditor(task.id))}>
           {openInEditor(t, app.settings)}
         </Button>

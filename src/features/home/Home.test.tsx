@@ -41,7 +41,7 @@ test('under the box of the start is what waits for the person, and it opens whol
 
 test('whoever cannot go on comes before what only ended, and the one that waits longest first', async () => {
   const old = permission({ id: 'old', title: 'Old', since: Date.now() - 9e6 });
-  const ended = task('review', { title: 'Ended', since: Date.now() - 9e7 });
+  const ended = task('idle', { title: 'Ended', since: Date.now() - 9e7 });
   const tasks = [ended, task('question', { title: 'New' }), old, task('running')];
   await open({ load_state: state(tasks) }, false);
   const rows = within(screen.getByRole('region', { name: 'Need you' })).getAllByRole('button');
@@ -58,7 +58,7 @@ test('a project is added from the box, and the work goes to it', async () => {
   });
   await person.click(start().getByRole('menuitem', { name: 'Add a project…' }));
   expect(await start().findByRole('button', { name: 'Where: blog' })).toBeTruthy();
-  expect(start().getByText(/^It works on a separate copy of blog/)).toBeTruthy();
+  expect(start().getByText(/^It works in your folder of blog/)).toBeTruthy();
   expect(start().getByRole('button', { name: 'Create task' })).toBeTruthy();
 });
 
@@ -87,18 +87,18 @@ test('a new task keeps what was written until it is created', async () => {
 
 test('the page of a project has only its tasks, and first what waits', async () => {
   const tasks = [
-    task('done', { title: 'Closed' }),
+    task('idle', { id: 'old', title: 'Ended before', is_seen: true, since: 1 }),
     task('running', { title: 'Working' }),
     permission({ title: 'Waiting' }),
-    task('review', { id: 'seen', title: 'To close', is_seen: true }),
-    task('review', { project: 'blog' }),
+    task('idle', { id: 'seen', title: 'Ended', is_seen: true }),
+    task('idle', { project: 'blog' }),
   ];
   const { person } = await open({ load_state: state(tasks, { projects }) }, false);
   await person.click(sidebar().getByRole('button', { name: /^shop/ }));
   const rows = list().getAllByRole('button');
   const names = rows.map((row) => row.querySelector('b')!.textContent);
-  expect(names).toEqual(['Waiting', 'Working', 'To close', 'Closed']);
+  expect(names).toEqual(['Waiting', 'Working', 'Ended', 'Ended before']);
   await person.click(sidebar().getByRole('button', { name: /^blog/ }));
   expect(list().getAllByRole('button')).toHaveLength(1);
-  expect(list().getByText('A task in review')).toBeTruthy();
+  expect(list().getByText('A task in idle')).toBeTruthy();
 });

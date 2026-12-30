@@ -22,9 +22,15 @@ use std::{
 /// What it keeps of each session, by its name: as the real one, out of the folder where it works.
 fn history(session: &str) -> PathBuf {
     let here = env::current_dir().unwrap();
-    let home = here.ancestors().find(|p| p.join("lacrax.db").exists()).unwrap_or(&here);
-    fs::create_dir_all(home.join("sessions")).unwrap();
-    home.join("sessions").join(session)
+    // A chat works inside of the folder of Lacrax, and a task next to it.
+    let near = |p: &Path| {
+        let mut both = [p.to_path_buf(), p.join("home")].into_iter();
+        both.find(|p| p.join("lacrax.db").exists())
+    };
+    let home = env::var_os("LACRAX_HOME").map(PathBuf::from);
+    let sessions = home.or_else(|| here.ancestors().find_map(near)).unwrap().join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    sessions.join(session)
 }
 
 static SESSION: OnceLock<String> = OnceLock::new();
@@ -71,11 +77,28 @@ fn text(t: &str) {
         "content": [{"type": "text", "text": t}], "usage": usage}}));
 }
 
+/// Writes a file, or takes it away, and says it as Claude does.
+fn change(file: &str, now: Option<&str>) {
+    let id = format!("f-{}", uuid::Uuid::new_v4());
+    let (name, input) = match now {
+        Some(text) => ("Write", json!({"file_path": file, "content": text})),
+        None => ("Bash", json!({"command": format!("rm {file}")})),
+    };
+    say(json!({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": id, "name": name, "input": input}]}}));
+    match now {
+        Some(text) => fs::write(file, text).unwrap(),
+        None => fs::remove_file(file).unwrap(),
+    }
+    say(json!({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": id, "content": "Done"}]}}));
+}
+
 /// As the real one, that says how it went and not only that it ended.
 fn sum_up() {
     say(json!({"type": "system", "subtype": "status", "status": "compacting"}));
-    if Path::new("hold").exists() {
-        wait_for_the_test();
+    while Path::new("hold").exists() && !Path::new("go").exists() {
+        sleep(Duration::from_millis(20));
     }
     if Path::new("too-short").exists() {
         let why = "Not enough messages to compact.";
@@ -124,15 +147,27 @@ fn run_hook(settings: &str, name: &str, event: Value) -> Value {
     s["hookSpecificOutput"].clone()
 }
 
-/// Alone it only asks for what its rules say, and in the last mode those are the only ones too.
-fn is_asked(settings: &str, mode: &str, command: &str) -> bool {
+/// Whether a command is what a rule says, with any text in the place of each *.
+fn is_like(rule: &str, command: &str) -> bool {
+    let Some((start, rest)) = rule.split_once('*') else { return rule == command };
+    let Some(left) = command.strip_prefix(start) else { return false };
+    let mut ends = left.char_indices().map(|(at, _)| at).chain([left.len()]);
+    ends.any(|at| is_like(rest, &left[at..]))
+}
+
+/// Whether its rules say that this one is always asked for.
+fn is_ruled(settings: &str, command: &str) -> bool {
     let settings: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
     let rules = settings["permissions"]["ask"].as_array().unwrap();
-    let is_ruled = |rule: &Value| {
+    let names_it = |rule: &Value| {
         let rule = rule.as_str().unwrap().strip_prefix("Bash(").unwrap_or_default();
-        rule.strip_suffix(" *)").is_some_and(|start| command.starts_with(start))
+        let rule = rule.strip_suffix(")").unwrap_or_default();
+        match rule.strip_suffix(" *") {
+            Some(start) => command.starts_with(start),
+            None => is_like(rule, command),
+        }
     };
-    !matches!(mode, "auto" | "bypassPermissions") || rules.iter().any(is_ruled)
+    rules.iter().any(names_it)
 }
 
 /// Asks for a command if it has to, and does it. `mode` is how it goes on from there.
@@ -142,14 +177,18 @@ fn run_command(settings: &str, mode: &mut String, id: &str, command: &str) -> bo
     );
     let e = json!({"tool_name": "Bash", "permission_mode": mode,
         "tool_input": {"command": command, "description": "Test"}});
-    let d = if is_asked(settings, mode, command) {
+    // Alone it only asks for what its rules say, and in the last mode those are the only ones too.
+    let is_ruled = is_ruled(settings, command);
+    let d = if is_ruled || !matches!(mode.as_str(), "auto" | "bypassPermissions") {
         run_hook(settings, "PermissionRequest", e)["decision"].clone()
     } else {
-        json!({"behavior": "allow", "updatedInput": {"command": command}})
+        json!({"behavior": "allow"})
     };
-    let allowed = d["behavior"] == "allow";
+    // Given back what it is about to do, the real one looks at its rules again: nobody said yes.
+    let is_again = is_ruled && !d["updatedInput"].is_null();
+    let allowed = d["behavior"] == "allow" && !is_again;
     if allowed {
-        fs::write("executed.txt", d["updatedInput"]["command"].as_str().unwrap()).unwrap();
+        fs::write("executed.txt", command).unwrap();
     }
     for change in d["updatedPermissions"].as_array().into_iter().flatten() {
         assert_eq!(
@@ -163,15 +202,17 @@ fn run_command(settings: &str, mode: &mut String, id: &str, command: &str) -> bo
         let ended = json!({"tool_name": "Bash", "tool_use_id": id, "duration_ms": 61500});
         assert!(run_hook(settings, "PostToolUse", ended).is_null(), "it has nothing to say");
     }
-    let r = if allowed { "done" } else { d["message"].as_str().unwrap() };
+    let again = "Claude requested permissions to use Bash, but you haven't granted it yet.";
+    let r = if allowed { "done" } else { d["message"].as_str().unwrap_or(again) };
     say(
         json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id, "is_error": !allowed, "content": r}]}}),
     );
     allowed
 }
 
+/// It is only for this turn: the next one in the same folder waits for its own.
 fn wait_for_the_test() {
-    while !Path::new("go").exists() {
+    while fs::remove_file("go").is_err() {
         sleep(Duration::from_millis(20));
     }
 }
@@ -338,7 +379,7 @@ fn main() {
     match word {
         "permission" | "draft" | "later" => {
             if word == "draft" {
-                fs::write("new.txt", "one\ntwo\n").unwrap();
+                change("new.txt", Some("one\ntwo\n"));
             }
             // Works until the test says so, and only then asks
             if word == "later" {
@@ -499,10 +540,7 @@ fn main() {
         "write" => {
             let mut words = prompt.trim().splitn(3, ' ').skip(1);
             let file = words.next().unwrap();
-            match words.next() {
-                Some(text) => fs::write(file, text).unwrap(),
-                None => fs::remove_file(file).unwrap(),
-            }
+            change(file, words.next());
             text("Written");
             finish("Written", false);
         }
@@ -572,8 +610,8 @@ fn main() {
             sleep(Duration::from_secs(60));
         }
         _ => {
-            fs::write("new.txt", "one\ntwo\n").unwrap();
-            fs::write("README.md", "# Changed\n").unwrap();
+            change("new.txt", Some("one\ntwo\n"));
+            change("README.md", Some("# Changed\n"));
             text(&format!("Got: {}", prompt.trim()));
             finish("All set", false);
         }

@@ -51,7 +51,6 @@ function WhenMenu({ check, onChange }: { check: Check; onChange: (when: When) =>
   const { name, when, paths } = check;
   const word = whenWord(t, when, paths);
   const notes: [When, string][] = [
-    ['once', t`Gets a new copy ready for the others.`],
     ['always', t`In every task that changes something.`],
     ['paths', t`Only when it has to do with it.`],
     ['asked', t`You run it with its button.`],

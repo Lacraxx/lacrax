@@ -28,8 +28,8 @@ struct Whole {
 }
 
 fn asked_in(t: &Task, turn: &Turn) -> Message {
-    // A chat has no copy, and of what was thrown away there is nothing to go back to.
-    let has_way_back = !t.is_chat() && !t.discarded && turn.aside.is_empty();
+    // A chat has no files to go back to.
+    let has_way_back = !t.is_chat() && turn.aside.is_empty();
     Message {
         kind: MessageKind::User,
         text: turn.instruction.clone(),
@@ -43,12 +43,12 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
     }
 }
 
-/// As the window has it. What goes in the card of a task is not told here: nothing may be left.
+/// As the window has it. What it asks goes in its card and not here: nothing may be left.
 fn for_window(mut m: Message, is_chat: bool, is_over: bool) -> Option<Message> {
     if m.kind == MessageKind::Text {
         m.text = ai::split_question(&m.text).0;
         if !is_chat {
-            m.text = ai::split_changed(&m.text).0;
+            m.text = ai::unmarked(&m.text);
         }
         if m.text.is_empty() {
             return None;
@@ -65,7 +65,7 @@ fn half_written(partial: &str, is_chat: bool, is_over: bool) -> Option<Message> 
     if partial.is_empty() {
         return None;
     }
-    let text = if is_chat { partial } else { ai::without_marks(partial) }.to_owned();
+    let text = if is_chat { partial.to_owned() } else { ai::without_marks(partial) };
     Some(Message { text, live: !is_over, at: u64::MAX, ..Default::default() })
 }
 

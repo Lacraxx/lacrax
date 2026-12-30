@@ -10,7 +10,7 @@ pub(crate) fn answer(prompt: &str) -> String {
     assert!(!prompt.contains("SECRET") && !prompt.contains(".env"), "{prompt}");
     let test = json!({"name": "Tests", "command": "echo tested", "when": "paths", "paths": ["src/**"], "why": "They are next to each file."});
     let mut checks = vec![
-        json!({"name": "Get the copy ready", "command": "echo ready", "when": "once", "why": "A new copy is empty."}),
+        json!({"name": "Types", "command": "echo typed", "when": "always", "why": "It has types."}),
         test,
     ];
     match asked {

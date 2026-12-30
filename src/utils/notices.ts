@@ -55,7 +55,7 @@ function request(t: T, d: Decision) {
   }
 }
 
-function sentence(t: T, { ai, status, decision }: Notice) {
+function sentence(t: T, { ai, status, decision, project }: Notice) {
   const d = decision ?? {};
   const [question, reason, summary] = [d.question, explain(t, toProblem(d)), d.summary ?? ''];
   if (status === 'permission') return request(t, d);
@@ -66,8 +66,8 @@ function sentence(t: T, { ai, status, decision }: Notice) {
   }
   if (status === 'stopped') return t`Stopped. ${reason}`;
   const said = firstParagraph(summary);
-  if (status === 'idle') return said || t`It has an answer for you`;
-  return said ? t`Finished. ${said}` : t`Finished and waits for your review`;
+  if (!project) return said || t`It has an answer for you`;
+  return said ? t`Finished. ${said}` : t`Finished`;
 }
 
 // A Windows notice: which task, and what it needs in one sentence.

@@ -27,7 +27,7 @@ impl Db {
         project.ok_or(Reason::ProjectMissing.into())
     }
 
-    /// Where a project is, also one that was taken out: a copy of its tasks may still be there.
+    /// Where a project is, also one that was taken out: an AI may still be looking at it.
     pub fn repo(&self, project: &str) -> Res<String> {
         let ask = "select path from projects where id = ?1 and id <> ''";
         self.one(ask, [project], |r| r.get("path"))?.ok_or(Reason::ProjectMissing.into())

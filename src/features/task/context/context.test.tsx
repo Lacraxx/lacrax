@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { Context, Message, Status, Task } from '@lacrax/lib/api';
 import { failure, message, settings, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
-import { chat, decision, dialog, inMain, open } from '@lacrax/test/window';
+import { box, chat, dialog, inMain, open } from '@lacrax/test/window';
 
 moveClock();
 
@@ -39,7 +39,7 @@ const line = (change: Partial<Message> = {}) =>
   message({ kind: 'compacted', between_turns: true, asked_at: Date.now(), ...change });
 
 test('the ring says how full it is, and turns amber when it is about to be compacted', async () => {
-  const { rust } = await openIn('review');
+  const { rust } = await openIn('idle');
   const button = await ring();
   expect(button.getAttribute('aria-label')).toBe('Context: 58k of 400k');
   const look = () => button.querySelector('i')!;
@@ -55,19 +55,14 @@ test('the ring says how full it is, and turns amber when it is about to be compa
   await waitFor(() => expect(look().style.getPropertyValue('--used')).toBe('100%'));
 });
 
-test('there is no ring where nobody can go on, or its AI has not said anything', async () => {
-  const { rust } = await openIn('review', {}, { context: null });
+test('there is no ring until its AI has said something', async () => {
+  await openIn('idle', {}, { context: null });
   await chat().findByText('All set');
-  expect(inMain().queryByRole('button', { name: /^Context/ })).toBeNull();
-  rust.answer('context', context());
-  rust.answer('load_state', one('done'));
-  await rust.tell('tasks');
-  await waitFor(() => expect(rust.asked('context').length).toBeGreaterThan(1));
   expect(inMain().queryByRole('button', { name: /^Context/ })).toBeNull();
 });
 
 test('opened, it says what fills it, and only then is its AI asked', async () => {
-  const { rust, person } = await openIn('review');
+  const { rust, person } = await openIn('idle');
   const button = await ring();
   expect(rust.asked('context').some(({ whole }) => whole)).toBe(false);
   await person.click(button);
@@ -83,7 +78,7 @@ test('opened, it says what fills it, and only then is its AI asked', async () =>
 
 test('Codex does not say what fills it, and nobody waits for that', async () => {
   const codex = context({ limit: 258_400, most: 258_400 });
-  const { person } = await openIn('review', { ai: 'codex' }, { context: codex });
+  const { person } = await openIn('idle', { ai: 'codex' }, { context: codex });
   await person.click(await ring());
   expect(panel().queryByRole('status')).toBeNull();
   expect(panel().queryByRole('list')).toBeNull();
@@ -114,7 +109,7 @@ test('where it is compacted is chosen for that conversation, or for all of them'
 });
 
 test('compacting it is asked first, right there, and not by a second click', async () => {
-  const { rust, person } = await openIn('review');
+  const { rust, person } = await openIn('idle');
   await person.click(await ring());
   const clock = stopClock();
   await person.click(panel().getByRole('button', { name: 'Compact now' }));
@@ -131,7 +126,7 @@ test('compacting it is asked first, right there, and not by a second click', asy
 });
 
 test('with the keyboard, the focus goes on in what came in its place', async () => {
-  const { person } = await openIn('review');
+  const { person } = await openIn('idle');
   await person.click(await ring());
   panel().getByRole('button', { name: 'Compact now' }).focus();
   await person.keyboard('{Enter}');
@@ -155,9 +150,8 @@ test('at work it waits for its end, and that can be taken back', async () => {
 
 test('while it is compacted the task is as it was, and what is sent waits for it', async () => {
   const live = [...said, line({ live: true, asked_at: 0 })];
-  const { rust, person } = await openIn('review', { is_compacting: true }, { conversation: live });
+  const { rust, person } = await openIn('idle', { is_compacting: true }, { conversation: live });
   expect(await chat().findByText('Claude is compacting the conversation…')).toBeTruthy();
-  expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
   // Its answer is one, and it is not at work in it
   expect(chat().getByRole('button', { name: 'Copy' })).toBeTruthy();
   expect(chat().queryByText('Thinking…')).toBeNull();
@@ -174,7 +168,7 @@ test('while it is compacted the task is as it was, and what is sent waits for it
 
 test('its line stays where it happened, and says why when it could not', async () => {
   const { rust } = await openIn(
-    'review',
+    'idle',
     {},
     { conversation: [...said, line(), message({ kind: 'user', text: 'Go on' })] },
   );
@@ -211,7 +205,7 @@ test('by itself, it is one more step of its work, which is said when the box is 
     message({ kind: 'compacted', asked_at: 5 }),
     message({ text: 'All set' }),
   ]);
-  rust.answer('load_state', one('review'));
+  rust.answer('load_state', one('idle'));
   await rust.tell('tasks');
   await rust.tell('conversation', 'one');
   const inside = await chat().findByText('Claude compacted the conversation');
@@ -223,12 +217,12 @@ test('by itself, it is one more step of its work, which is said when the box is 
 });
 
 test('one that cannot be compacted now is said, and nothing else changes', async () => {
-  const { person } = await openIn('review', {}, { compact_task: failure('claude_missing') });
+  const { person } = await openIn('idle', {}, { compact_task: failure('claude_missing') });
   await person.click(await ring());
   await person.click(panel().getByRole('button', { name: 'Compact now' }));
   await person.click(panel().getByRole('button', { name: 'Not now' }));
   await person.click(panel().getByRole('button', { name: 'Compact now' }));
   await person.click(panel().getByRole('button', { name: 'Compact' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  expect(box()).toBeTruthy();
 });

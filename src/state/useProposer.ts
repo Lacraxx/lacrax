@@ -1,6 +1,6 @@
 import { useT } from '@verbaly/react';
 import { useNow } from '@lacrax/hooks/useNow';
-import { api, type WordsFor } from '@lacrax/lib/api';
+import { api } from '@lacrax/lib/api';
 import { currentLocale } from '@lacrax/lib/i18n';
 import { aiNames, aiOf, canWork } from '@lacrax/utils/ais';
 import { firstChoice, lightModelOf, modelNameOf } from '@lacrax/utils/models';
@@ -40,7 +40,6 @@ export function useProposer() {
     proposeChecks: (project: string, asked = '') =>
       app.run(() => api.proposeChecks(project, ai.id, model, asked, language())),
     // Nothing: it was stopped. Whoever asks says what happened if it fails.
-    proposeWords: (task: string, what: WordsFor) =>
-      api.proposeWords(task, what, ai.id, model, language()),
+    proposeToAvoid: (task: string) => api.proposeToAvoid(task, ai.id, model, language()),
   };
 }

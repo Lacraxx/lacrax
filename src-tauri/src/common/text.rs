@@ -1,6 +1,6 @@
 //! What only looks at a text: a path as the person reads it, a cut, and what fills a blank.
 
-/// Path inside the worktree. Those outside are shown whole.
+/// Path inside of a folder. Those outside are shown whole.
 pub(crate) fn relative_path(folder: &str, path: &str) -> String {
     let normalize = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_owned();
     let (c, r) = (normalize(folder), normalize(path));

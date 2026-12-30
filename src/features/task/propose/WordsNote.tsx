@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
 import { classes } from '@lacrax/utils/classes';
 import { explain } from '@lacrax/utils/problems';
-import type { Writing } from './useWords';
+import type { Writing } from './useToAvoid';
 import styles from './WordsNote.module.css';
 
 // Under the box that it fills in, only what has to be known: that it failed, or that it cannot.

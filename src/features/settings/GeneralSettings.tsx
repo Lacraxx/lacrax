@@ -26,7 +26,7 @@ export function GeneralSettings() {
       {app.ais.map((ai) => (
         <ProgramSetting key={ai.id} ai={ai} />
       ))}
-      <SettingRow name={t`External editor`} note={t`Used to open the copy of a task`}>
+      <SettingRow name={t`External editor`} note={t`Used to open the folder of a project`}>
         <Select
           aria-label={t`External editor`}
           options={EDITORS}

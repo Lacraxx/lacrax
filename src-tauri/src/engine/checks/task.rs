@@ -4,8 +4,8 @@ use super::{read_in, runner::steps_of, scripts};
 use crate::{
     common::{Reason, Res, plain_text},
     db::{Check, CheckRun, Status, Step, StepState, Task, When},
-    engine::{Engine, copies::has_copy},
-    git::{self, Now, Work},
+    engine::Engine,
+    git::{self, Now},
 };
 use serde::Serialize;
 use std::{fs, path::Path};
@@ -48,7 +48,7 @@ pub struct CheckRow {
 
 pub(super) fn is_due(c: &Check, changed: &[String]) -> bool {
     match c.when {
-        When::Once | When::Asked => false,
+        When::Asked => false,
         When::Always => !changed.is_empty(),
         When::Paths => changed.iter().any(|file| c.paths.iter().any(|p| is_in(file, p))),
     }
@@ -80,14 +80,14 @@ fn output(path: &Path) -> String {
 }
 
 impl Engine {
-    /// Every file of the copy as it is now, in one name.
+    /// Every file of the folder as it is now, in one name.
     pub(super) fn tree_now(&self, t: &Task) -> Res<String> {
-        Ok(Now::of(&self.repo_of(t)?, Path::new(&t.folder), &t.branch)?.tree)
+        Ok(Now::of(Path::new(&t.folder))?.tree.clone())
     }
 
     /// The files that its agent changed.
     pub(super) fn changed_in(&self, t: &Task) -> Res<Vec<String>> {
-        let changes = Work::Copy(Path::new(&t.folder)).changes(&t.base)?;
+        let changes = self.work(&t.id, |work, own| work.changes(own))?;
         Ok(changes.into_iter().map(|c| c.path).collect())
     }
 
@@ -104,10 +104,10 @@ impl Engine {
             (db.checks(&t.project)?.list, db.check_runs(id)?)
         };
         let is_set = !list.is_empty();
-        if !is_set || t.is_chat() || t.status != Status::Review || !has_copy(&t) {
+        if !is_set || t.is_chat() || t.status != Status::Idle {
             return Ok(TaskChecks { is_set, ..Default::default() });
         }
-        let copy = Path::new(&t.folder);
+        let folder = Path::new(&t.folder);
         let changed = self.changed_in(&t)?;
         let tree = match runs.first() {
             None => String::new(),
@@ -124,14 +124,16 @@ impl Engine {
             // One that never got to begin says nothing, unless it is about to.
             .filter(|(r, _, s)| !r.closed || s.state != StepState::Waiting)
             .collect();
-        let before = Work::Branch(copy, t.base.clone());
         let row = |check: Check| {
             let last = told.iter().find(|(_, _, s)| s.command == check.command);
             let has_failed =
                 |s: &Step| matches!(s.state, StepState::Failed | StepState::Unfinished);
-            let gone = scripts::gone(&check.command, read_in(copy));
-            let was = |path: &str| before.read(path).ok();
-            let touched = scripts::touched(&check.command, was, read_in(copy), &changed);
+            let gone = scripts::gone(&check.command, read_in(folder));
+            let was = |path: &str| {
+                let is_own = changed.iter().any(|own| own == path);
+                if is_own { git::read_before(folder, &t.base, path) } else { read_in(folder)(path) }
+            };
+            let touched = scripts::touched(&check.command, was, read_in(folder), &changed);
             CheckRow {
                 is_due: is_due(&check, &changed),
                 state: last.map(|(_, _, s)| s.state),
@@ -148,24 +150,6 @@ impl Engine {
             }
         };
         Ok(TaskChecks { is_set, rows: list.into_iter().map(row).collect(), moved })
-    }
-
-    /// How each check of its project came out for those files, whoever ran it. Nothing: nobody did.
-    pub(in crate::engine) fn checked(
-        &self,
-        t: &Task,
-        tree: &str,
-    ) -> Res<Vec<(String, Option<StepState>)>> {
-        let db = self.db();
-        let (list, runs) = (db.checks(&t.project)?.list, db.check_runs(&t.id)?);
-        let is_of_them = |r: &&CheckRun| r.closed && r.tree == tree && r.moved.is_empty();
-        let steps: Vec<_> = runs.iter().filter(is_of_them).flat_map(|r| &r.steps).collect();
-        let state = |c: &Check| {
-            let is_it = |s: &&&Step| s.command == c.command && s.state != StepState::Waiting;
-            steps.iter().find(is_it).map(|s| s.state)
-        };
-        let asked = list.into_iter().filter(|c| c.when != When::Once);
-        Ok(asked.map(|c| (c.name.clone(), state(&c))).collect())
     }
 
     /// All that a check said the last time, for the person or for the agent that has to fix it.
@@ -206,9 +190,7 @@ mod tests {
         for other in ["src.ts", "srcs/a.ts", "web/src/a.ts", "README.md"] {
             assert!(!of(When::Paths, &["src/"], &[other]), "{other}");
         }
-        for when in [When::Asked, When::Once] {
-            assert!(!of(when, &[], &["src/a.ts"]), "{when:?}");
-        }
+        assert!(!of(When::Asked, &[], &["src/a.ts"]));
     }
 
     #[test]

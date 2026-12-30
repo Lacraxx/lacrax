@@ -6,11 +6,11 @@ import { box, open } from '@lacrax/test/window';
 test('writing in the box over a long list does not paint its rows again', async () => {
   let paints = 0;
   // Read each time its row is painted, and by nothing else that writing moves
-  const counted = Object.defineProperty(task('done'), 'pull_request', {
+  const counted = Object.defineProperty(task('idle'), 'is_named', {
     enumerable: true,
     get: () => {
       paints++;
-      return '';
+      return true;
     },
   });
   const { person } = await open({ load_state: () => state([counted]) }, false);

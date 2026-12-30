@@ -1,11 +1,14 @@
-//! The files of a copy as they were at one moment, and going back to them. No branch moves.
+//! The files of a folder as they were at one moment, and going back to them. No branch moves.
 
-use super::{Index, ask, git};
+use super::{Before, Index, git};
 use crate::common::{Reason, Res};
 use std::{fs, path::Path};
 
 /// Out of the branches and of the history: nobody sees them, and git does not clean them up.
 const POINTS: &str = "refs/lacrax";
+
+/// The name that git gives to having no files.
+pub(super) const NOTHING: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// What going to a point does to the files that are there now.
 #[derive(Debug, Default, PartialEq)]
@@ -16,30 +19,36 @@ pub struct Way {
     pub back: Vec<String>,
 }
 
-/// The files of a copy as they are now, looked at apart: what git has ready in it stays the same.
+/// The files of a folder as they are now, looked at apart: what is ready in it stays the same.
 pub struct Now<'a> {
-    copy: &'a Path,
+    folder: &'a Path,
     index: Index<'a>,
     /// All of them, in one name.
     pub tree: String,
 }
 
 impl<'a> Now<'a> {
-    pub fn of(repo: &Path, copy: &'a Path, branch: &str) -> Res<Self> {
-        let index = Index::apart(copy)?;
+    pub fn of(folder: &'a Path) -> Res<Self> {
+        let index = Index::apart(folder)?;
         index.add_all()?;
         // The agent may be in a branch that has no commits yet.
-        index
-            .leave_keys_out(repo, "HEAD")
-            .or_else(|_| index.leave_keys_out(repo, &format!("refs/heads/{branch}")))?;
+        index.leave_keys_out("HEAD").or_else(|_| index.leave_keys_out(NOTHING))?;
         let tree = index.ask(&["write-tree"])?;
-        Ok(Self { copy, index, tree })
+        Ok(Self { folder, index, tree })
+    }
+
+    /// The same files, but for these, which are as they were.
+    pub fn with(&self, files: &[Before]) -> Res<String> {
+        let index = Index::empty(self.folder)?;
+        index.ask(&["read-tree", &self.tree])?;
+        index.put(files)?;
+        index.ask(&["write-tree"])
     }
 
     /// With those that git ignores now and did not then: the point would write over them.
     pub fn covering(mut self, point: &str) -> Res<Self> {
-        let back = way(self.copy, &self.tree, point)?.back;
-        let is_there = |p: &&String| self.copy.join(p).symlink_metadata().is_ok();
+        let back = way(self.folder, &self.tree, point)?.back;
+        let is_there = |p: &&String| self.folder.join(p).symlink_metadata().is_ok();
         let known = self.index.ask(&["ls-files", "-z"])?;
         let known: std::collections::HashSet<&str> = known.split('\0').collect();
         let hidden: Vec<&String> =
@@ -57,12 +66,12 @@ impl<'a> Now<'a> {
 
     /// The files go to that point, all of them or none.
     pub fn go_to(self, point: &str) -> Res<()> {
-        let way = way(self.copy, &self.tree, point)?;
-        let was: Vec<&String> = way.back.iter().filter(|p| !self.copy.join(p).exists()).collect();
+        let way = way(self.folder, &self.tree, point)?;
+        let was: Vec<&String> = way.back.iter().filter(|p| !self.folder.join(p).exists()).collect();
         if let Err(e) = self.index.ask(&["read-tree", "-m", "-u", &self.tree, point]) {
             // Something had a file open: git leaves those it had already written.
             for new in was {
-                let _ = fs::remove_file(self.copy.join(new));
+                let _ = fs::remove_file(self.folder.join(new));
             }
             let undone = self.index.ask(&["checkout-index", "--force", "--all"]);
             let left = undone.err().map_or(String::new(), |e| format!(" {}", e.detail));
@@ -73,9 +82,12 @@ impl<'a> Now<'a> {
                 None => Reason::NotGoneBack.with(format!("{}{left}", e.detail)),
             });
         }
-        // What was ready for a commit is of the files that went away. Without it nothing is lost.
-        let _ = git(self.copy, &["read-tree", "HEAD"]);
-        let _ = git(self.copy, &["update-index", "-q", "--refresh"]);
+        // What was ready for a commit of these files is of the ones that went away: only of these.
+        let moved: Vec<&str> = way.gone.iter().chain(&way.back).map(String::as_str).collect();
+        for some in moved.chunks(50) {
+            let _ = Index::of_the_person(self.folder).unready(some);
+        }
+        let _ = git(self.folder, &["update-index", "-q", "--refresh"]);
         Ok(())
     }
 }
@@ -97,24 +109,19 @@ pub fn moved(folder: &Path, then: &str, now: &str) -> Res<Vec<String>> {
     Ok(git(folder, &how)?.split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect())
 }
 
-/// The files of a branch whose copy is gone.
-pub fn tree_of(repo: &Path, branch: &str) -> Res<String> {
-    ask(repo, &["rev-parse", &format!("refs/heads/{branch}^{{tree}}")])
-}
-
 /// From now on git does not clean it up: `name` is the task, and what it is of.
-pub fn keep(repo: &Path, name: [&str; 2], point: &str) -> Res<()> {
-    git(repo, &["update-ref", &format!("{POINTS}/{}", name.join("/")), point]).map(drop)
+pub fn keep(folder: &Path, name: [&str; 2], point: &str) -> Res<()> {
+    git(folder, &["update-ref", &format!("{POINTS}/{}", name.join("/")), point]).map(drop)
 }
 
-pub fn forget(repo: &Path, name: [&str; 2]) -> Res<()> {
-    git(repo, &["update-ref", "-d", &format!("{POINTS}/{}", name.join("/"))]).map(drop)
+pub fn forget(folder: &Path, name: [&str; 2]) -> Res<()> {
+    git(folder, &["update-ref", "-d", &format!("{POINTS}/{}", name.join("/"))]).map(drop)
 }
 
 /// All those of a task.
-pub fn forget_all(repo: &Path, task: &str) -> Res<()> {
-    let all = git(repo, &["for-each-ref", "--format=%(refname)", &format!("{POINTS}/{task}/")])?;
-    all.lines().try_for_each(|name| git(repo, &["update-ref", "-d", name]).map(drop))
+pub fn forget_all(folder: &Path, task: &str) -> Res<()> {
+    let all = git(folder, &["for-each-ref", "--format=%(refname)", &format!("{POINTS}/{task}/")])?;
+    all.lines().try_for_each(|name| git(folder, &["update-ref", "-d", name]).map(drop))
 }
 
 #[cfg(test)]

@@ -2,13 +2,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { permission, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
-import { decision, list, open, openKeeping, opened, projects, sidebar } from '@lacrax/test/window';
+import { list, open, openKeeping, opened, projects, sidebar } from '@lacrax/test/window';
 
 moveClock();
 
 test('the sidebar is agents, projects with their tasks, and chats', async () => {
   const chat = task('idle', { id: 'chat', project: '', title: 'About dates' });
-  const tasks = [permission(), task('done'), chat];
+  const tasks = [permission(), task('idle', { is_seen: true }), chat];
   const { person, saved } = await openKeeping({ tasks, projects });
   const parts = sidebar().getAllByRole('heading', { level: 2 });
   expect(parts.map((x) => x.textContent)).toEqual(['Agents', 'Projects', 'Chats', 'Your AIs']);
@@ -33,14 +33,14 @@ test('the sidebar is agents, projects with their tasks, and chats', async () => 
   expect(sidebar().queryByRole('button', { name: /old blog$/ })).toBeNull();
 });
 
-test('of many closed tasks only the last ones are in the sidebar, and all of them in its page', async () => {
+test('of many that ended only the last ones are in the sidebar, and all of them in its page', async () => {
   const tasks = Array.from({ length: 8 }, (_, i) =>
-    task('done', { id: `${i}`, title: `Old ${i}`, since: i, created_at: i }),
+    task('idle', { id: `${i}`, title: `Old ${i}`, since: i, created_at: i, is_seen: true }),
   );
   const { person } = await open({ load_state: state(tasks) }, false);
   const names = sidebar().getAllByRole('button', { name: /^Old/ });
   expect(names.map((x) => x.textContent)).toEqual(
-    [7, 6, 5, 4, 3].map((i) => `Old ${i}Claude. Done`),
+    [7, 6, 5, 4, 3].map((i) => `Old ${i}Claude. Finished`),
   );
   await person.click(sidebar().getByRole('button', { name: 'See all 8' }));
   expect(list().getAllByRole('button', { name: /Old/ })).toHaveLength(8);
@@ -88,23 +88,24 @@ test('an answer that nobody has read is told apart, and only until it is opened'
   expect(rust.asked('see_task')).toHaveLength(1);
 });
 
-test('what ended needs the person until it is opened, and then it is still there to close', async () => {
-  const review = (is_seen: boolean) => state([task('review', { is_seen })]);
+test('what ended needs the person until it is opened', async () => {
+  const review = (is_seen: boolean) => state([task('idle', { is_seen })]);
   const { rust, person } = await open({ load_state: review(false) }, false);
   const front = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-  await person.click(sidebar().getByRole('button', { name: /^A task in review/ }));
+  await person.click(sidebar().getByRole('button', { name: /^A task in idle/ }));
   // With the window behind another one, nobody has seen anything
   expect(rust.asked('see_task')).toEqual([]);
   expect(sidebar().getByRole('button', { name: /^shop, Needs you/ })).toBeTruthy();
   front.mockReturnValue(true);
   dispatchEvent(new Event('focus'));
-  await waitFor(() => expect(rust.asked('see_task')).toEqual([{ task: 'review' }]));
+  await waitFor(() => expect(rust.asked('see_task')).toEqual([{ task: 'idle' }]));
   rust.answer('load_state', review(true));
   await rust.tell('tasks');
   await waitFor(() =>
     expect(sidebar().queryByRole('button', { name: /^shop, Needs you/ })).toBeNull(),
   );
-  expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  // And there is nothing to say yes to
+  expect(screen.queryByRole('region', { name: 'Pending decision' })).toBeNull();
 });
 
 test('a folded part of the sidebar says that something in it waits', async () => {

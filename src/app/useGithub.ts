@@ -7,7 +7,7 @@ import { toProblem } from '@lacrax/utils/problems';
 
 const UNKNOWN: Omit<GithubCheck, 'refresh'> = { info: null, error: null, running: false };
 
-// Whoever never creates a PR never asks: it opens a program that goes to GitHub.
+// Whoever never looks at it never asks: it opens a program that goes to GitHub.
 export function useGithub(): GithubCheck {
   const [check, setCheck] = useState(UNKNOWN);
   const refresh = useOneAtATime(async () => {

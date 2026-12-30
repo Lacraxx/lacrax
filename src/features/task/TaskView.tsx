@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type BesideName, useApp } from '@lacrax/state/context';
 import { COVERS } from '@lacrax/components/ui/SidePanel';
+import { useTaskChecks } from '@lacrax/features/task/check/useTaskChecks';
 import { Changes } from '@lacrax/features/task/code/Changes';
 import { Conversation } from '@lacrax/features/task/conversation/Conversation';
 import { Decision } from '@lacrax/features/task/decide/Decision';
@@ -13,8 +14,8 @@ import { RewindDialog } from '@lacrax/features/task/rewind/RewindDialog';
 import { useNarrow } from '@lacrax/hooks/useNarrow';
 import type { Message, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
-import { isBlocked, isFinished } from '@lacrax/utils/tasks';
-import { lastAsked, lastAttempt } from '@lacrax/utils/turns';
+import { isBlocked } from '@lacrax/utils/tasks';
+import { lastAttempt } from '@lacrax/utils/turns';
 import { BesidePanel } from './BesidePanel';
 import { TaskHeader } from './TaskHeader';
 import { useProgress } from './useProgress';
@@ -27,10 +28,10 @@ export function TaskView({ task }: { task: Task }) {
   const t = useT();
   const { thread, changes, review } = useProgress(task);
   const answer = useAnswer(task, review);
+  const checks = useTaskChecks(task);
   useSeen(task);
   // The message that the person is about to go back to.
   const [back, setBack] = useState<Message>();
-  const last = lastAsked(thread.data);
   // Where what is next to it goes. Another one each time: it may be the same file again.
   const [start, setStart] = useState({ path: '' });
   const [widened, setWidened] = useState(false);
@@ -55,7 +56,7 @@ export function TaskView({ task }: { task: Task }) {
     chat.current?.focus();
   };
   // Under the panel, or in another place, what it waits for is out of sight.
-  const isAway = !!beside && (isWide || isNarrow) && (isBlocked(task) || isFinished(task));
+  const isAway = !!beside && (isWide || isNarrow) && isBlocked(task);
 
   return (
     <main className={classes(styles.task, 'arrives')}>
@@ -90,9 +91,8 @@ export function TaskView({ task }: { task: Task }) {
                 key={`${task.since} ${task.decision?.id}`}
                 task={task}
                 answer={answer}
-                changes={changes.data ?? (changes.error ? [] : undefined)}
-                openChanges={openChanges}
-                goBack={last && (() => setBack(last))}
+                checks={checks}
+                openChanges={() => openChanges()}
               />
             }
           />
@@ -101,7 +101,7 @@ export function TaskView({ task }: { task: Task }) {
           {isAway && (
             <button type="button" className={styles.back} onClick={goToChat}>
               <i className="piece" aria-hidden />
-              {isBlocked(task) ? t`An answer waits for you` : t`It finished. Say if it is good`}
+              {t`An answer waits for you`}
             </button>
           )}
           <Dock
@@ -130,6 +130,7 @@ export function TaskView({ task }: { task: Task }) {
                 changes={changes.last}
                 error={changes.error}
                 review={review}
+                checks={checks}
                 start={start}
                 isWide={isWide}
               />

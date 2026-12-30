@@ -16,7 +16,7 @@ impl Engine {
             (db.task(id)?, db.turns(id)?, db.compactions(id)?, db.settings())
         };
         // Nobody said anything in it yet, or nobody can go on with it.
-        if turns.is_empty() || t.discarded || !(t.session_started || t.status.is_open()) {
+        if turns.is_empty() || !(t.session_started || t.status.is_open()) {
             return Ok(None);
         }
         let (mut used, mut most) = (None, 0);

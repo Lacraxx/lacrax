@@ -13,20 +13,11 @@ export type Project = {
 export type Pinnable = 'agent' | 'project' | 'task';
 
 export type Status =
-  | 'queued'
-  | 'running'
-  | 'permission'
-  | 'question'
-  | 'review'
-  | 'stopped'
-  | 'limit'
-  | 'idle'
-  | 'done'
-  | 'cancelled';
+  'queued' | 'running' | 'permission' | 'question' | 'stopped' | 'limit' | 'idle';
 
 export type Task = {
   id: string;
-  // Empty: it is a chat, with no project, no copy and no branch.
+  // Empty: it is a chat, with no project.
   project: string;
   title: string;
   // Its AI or the person gave it its title. Until then, it is what was asked for.
@@ -34,9 +25,8 @@ export type Task = {
   status: Status;
   // What the person is asked for, depending on the status.
   decision: Decision | null;
-  branch: string;
+  // Where it works: the folder of its project, which is the one of the person.
   folder: string;
-  base: string;
   session: string;
   session_started: boolean;
   // Who does it, from its first instruction to the last.
@@ -60,14 +50,6 @@ export type Task = {
   is_pinned: boolean;
   // In the queue, it does not start before this moment: its AI has no plan left until then.
   starts_at: number;
-  // The branch that the person had open when it was created.
-  started_from: string;
-  // The branch of the person that already has its work, if there is one.
-  merged_into: string;
-  // The person threw its work away: only what was said is left.
-  discarded: boolean;
-  // The address of its pull request, open or not. Empty: it never had one.
-  pull_request: string;
   // Near this many tokens its AI sums it up by itself. With 0, as the settings say.
   compact_at: number;
   // The person wants it summed up as soon as its agent ends.
@@ -199,11 +181,7 @@ export type Prompt = {
 
 export type Said = { text: string; images: Array<ImageAttachment>; attached: Array<Attached> };
 
-export type Review = {
-  summary: string;
-  // What its agent changed, in a sentence of its own. Empty: it did not say it.
-  changed?: string;
-};
+export type Review = { summary: string };
 
 export type Notice = {
   task: string;
@@ -237,7 +215,7 @@ export type PermissionRequest = {
   subject: string;
   // An edit that changes every match in the file, and not only the one it shows.
   everywhere: boolean;
-  // The folder where a command would run, when it is not the copy of the task.
+  // The folder where a command would run, when it is not the one of the task.
   outside: string;
   // Only for commands: this exact one, which the person may have let through for good.
   command: string | null;
@@ -417,25 +395,6 @@ export type DiffLine = {
   text: string;
 };
 
-export type Fit = 'ready' | 'merged' | 'placed' | 'clash' | 'changed' | 'in_the_way' | 'no_branch';
-
-export type MergeCheck = {
-  fit: Fit;
-  // The branch that the person has open.
-  into: string;
-  // Those that stop it.
-  files: Array<string>;
-};
-
-export type Loss = {
-  files: number;
-  added: number;
-  // The branch of the person that has all of it right now, if there is one.
-  kept_in: string;
-  // The times that the person went back, whose files are nowhere else.
-  aside: number;
-};
-
 export type RewindCheck = {
   // They were not there then.
   gone: Array<string>;
@@ -475,36 +434,6 @@ export type Github = {
   state: Connection;
   // Whose account it is.
   login: string;
-};
-
-export type PullTarget = {
-  // The account that signs it.
-  login: string;
-  // "owner/name", as it is called today.
-  repo: string;
-  // Anybody can read what goes there.
-  is_public: boolean;
-  // The branch it asks to enter.
-  base: string;
-  // The one that is already open for this branch. Empty: there is none.
-  url: string;
-};
-
-export type PullState = 'open' | 'closed' | 'merged';
-
-export type PullOffer = {
-  // "owner/name", where it would go. Empty: its project is not on GitHub.
-  repo: string;
-  // It has one, and its branch has something that was not uploaded.
-  is_behind: boolean;
-};
-
-export type PullCheck = {
-  target: PullTarget;
-  // The commits of the person that go with it, since GitHub does not have them yet.
-  own_commits: number;
-  // The project checks something before each push, and Lacrax does not run it.
-  skips_hook: boolean;
 };
 
 export type ProjectRepo = {
@@ -551,18 +480,7 @@ export type Reason =
   | 'git_failed'
   | 'not_a_repo'
   | 'repo_without_commits'
-  | 'worktree_failed'
-  | 'work_not_saved'
-  | 'branch_missing'
-  | 'branch_in_use'
-  | 'git_too_old'
-  | 'no_branch_open'
-  | 'other_branch_open'
-  | 'merge_clash'
-  | 'folder_changed'
-  | 'files_in_the_way'
-  | 'merge_failed'
-  | 'work_discarded'
+  | 'folder_busy'
   | 'point_missing'
   | 'branch_moved_on'
   | 'file_in_use'
@@ -571,14 +489,6 @@ export type Reason =
   | 'github_signed_out'
   | 'github_silent'
   | 'github_failed'
-  | 'not_on_github'
-  | 'repo_hidden'
-  | 'repo_read_only'
-  | 'keys_in_branch'
-  | 'pull_changed'
-  | 'branch_taken'
-  | 'push_failed'
-  | 'pull_failed'
   | 'claude_missing'
   | 'claude_moved'
   | 'claude_not_opened'
@@ -723,11 +633,11 @@ export type ProjectPage = {
   branch: string;
 };
 
-export type When = 'once' | 'always' | 'paths' | 'asked';
+export type When = 'always' | 'paths' | 'asked';
 
 export type Check = {
   name: string;
-  // It is run just as it is written here, at the top of the copy.
+  // It is run just as it is written here, at the top of the project.
   command: string;
   when: When;
   // Folders, which end in "/", or whole files.
@@ -802,15 +712,6 @@ export type TaskChecks = {
   rows: Array<CheckRow>;
   // Files that the checks changed while they ran: what they said is not of these any more.
   moved: Array<string>;
-};
-
-export type WordsFor = 'commit' | 'pull' | 'avoid';
-
-export type Words = {
-  // Of the pull request, or the whole message of the commit.
-  title: string;
-  text: string;
-  avoid: Array<ToAvoid>;
 };
 
 export type ToAvoid = {

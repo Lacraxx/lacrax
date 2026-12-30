@@ -9,7 +9,7 @@ import { useNow } from '@lacrax/hooks/useNow';
 import type { Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { formatDuration, formatMoment } from '@lacrax/utils/format';
-import { isActive, needsYou, taskLine, titleOf } from '@lacrax/utils/tasks';
+import { aheadOf, isActive, needsYou, taskLine, titleOf } from '@lacrax/utils/tasks';
 import styles from './TaskRow.module.css';
 
 // Kept while its task is the same: a letter in the box over a long list painted all of them.
@@ -43,7 +43,7 @@ function Row({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
         <b>{title}</b>
         <small>
           <span className="truncate">
-            {taskLine(t, task, app.project(task.project)?.name ?? '')}
+            {taskLine(t, task, app.project(task.project)?.name ?? '', aheadOf(task, app.tasks))}
           </span>
           <time>{isOn ? formatDuration(t, now - task.since) : formatMoment(task.since)}</time>
         </small>

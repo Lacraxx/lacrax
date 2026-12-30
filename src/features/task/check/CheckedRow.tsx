@@ -6,7 +6,7 @@ import { useLoad } from '@lacrax/hooks/useLoad';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type CheckRow } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { isOnce, listOfPaths, markOf, secondsWord } from '@lacrax/utils/checks';
+import { listOfPaths, markOf, secondsWord } from '@lacrax/utils/checks';
 import { classes } from '@lacrax/utils/classes';
 import { explain } from '@lacrax/utils/problems';
 import styles from './CheckedRow.module.css';
@@ -16,7 +16,6 @@ function reasonOf(t: T, row: CheckRow): [words: string, isNotable?: boolean] {
   const { check, state, is_due, gone, touched } = row;
   const paths = listOfPaths(check.paths);
   if (gone) return [t`the script “${gone}” is not in package.json any more`, true];
-  if (state === 'failed' && isOnce(row)) return [t`the others did not get to begin`];
   if (touched) return [t`this task changed what it runs, in ${touched}`, true];
   if (state || is_due) return [''];
   return [check.when === 'asked' ? t`only if you ask for it` : t`it did not touch ${paths}`];
@@ -27,7 +26,7 @@ function outcomeOf(t: T, row: CheckRow) {
   const time = secondsWord(t, seconds);
   if (gone) return t`Not run`;
   if (state === 'passed') return by_agent ? t`Passed` : t`Passed, ${time}`;
-  if (state === 'failed') return isOnce(row) ? t`It did not finish` : t`Failed, ${time}`;
+  if (state === 'failed') return t`Failed, ${time}`;
   if (state === 'unfinished') return t`It did not finish`;
   if (state === 'waiting') return t`Waiting`;
   return is_due ? '' : t`Not run`;
@@ -55,10 +54,10 @@ export function CheckedRow({
   const [showsAll, setShowsAll] = useState(false);
   const [reason, isNotable] = reasonOf(t, row);
   const canShow = state === 'failed' || state === 'unfinished';
-  const canRun = !state && !is_due && !gone && !isRunning && !isOnce(row);
+  const canRun = !state && !is_due && !gone && !isRunning;
   return (
     <li className={styles.row}>
-      <Mark state={gone ? 'wait' : markOf(state, isOnce(row))} />
+      <Mark state={gone ? 'wait' : markOf(state)} />
       <span className={styles.name} data-tip={command}>
         {name}
       </span>

@@ -6,7 +6,7 @@ import { beside, inMain, open, openBeside } from '@lacrax/test/window';
 
 moveClock();
 
-const review = { load_state: state([task('review', { files: 1 })]) };
+const review = { load_state: state([task('idle', { files: 1 })]) };
 const list_files = ['src/cart/index.ts', 'src/cart/price.ts', 'docs/read.md', 'package.json'];
 const list_changes = [fileChange('src/cart/price.ts', { added: 3, removed: 1 })];
 const names = () =>
@@ -41,7 +41,7 @@ test('a file is read as the agent has it, line by line', async () => {
   const read_file = 'const a = 1;\r\n\r\nconst b = 2;\r\n';
   const { rust, person } = await open({ ...review, list_files: ['a.ts'], read_file });
   await openBeside(person, 'Files', true);
-  expect(await inMain().findByText(/as the agent has it in its working copy/)).toBeTruthy();
+  expect(await inMain().findByText(/as it is now in the folder/)).toBeTruthy();
   await person.click(inMain().getByRole('button', { name: 'a.ts' }));
   const code = await inMain().findByRole('region', { name: 'Contents of a.ts' });
   // The end of the last line is not one more
@@ -50,7 +50,7 @@ test('a file is read as the agent has it, line by line', async () => {
     '2',
     '3const b = 2;',
   ]);
-  expect(rust.asked('read_file')).toEqual([{ task: 'review', path: 'a.ts' }]);
+  expect(rust.asked('read_file')).toEqual([{ task: 'idle', path: 'a.ts' }]);
 });
 
 test('what cannot be read is said where it would be', async () => {
@@ -60,7 +60,7 @@ test('what cannot be read is said where it would be', async () => {
   await person.click(await inMain().findByRole('button', { name: 'a.zip' }));
   expect(await inMain().findByText(/weighs more than 1 MB/)).toBeTruthy();
   rust.answer('list_changes', failure('git_failed', 'it is locked'));
-  await rust.tell('conversation', 'review');
+  await rust.tell('conversation', 'idle');
   await person.click(beside().getByRole('tab', { name: 'Changes' }));
   expect(await inMain().findByText('The changes could not be read')).toBeTruthy();
 });

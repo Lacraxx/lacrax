@@ -51,7 +51,7 @@ test('a plan is called by its name', () => {
 });
 
 test('the sphere says the same as the words next to it', () => {
-  const state = (change: Partial<AiInfo>, tasks = [task('review')]) =>
+  const state = (change: Partial<AiInfo>, tasks = [task('idle')]) =>
     aiState(aiInfo(change), tasks, 1000);
   const spent = [limit('session', 100, 5000), limit('weekly_all', 40, 9000)];
   expect(state({})).toBe('rest');

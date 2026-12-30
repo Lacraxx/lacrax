@@ -21,11 +21,11 @@ pub(super) fn plain_command(p: &Value) -> Option<&str> {
 }
 
 /// `asked` is what `bridge/` leaves on disk: the request, its mode and, for an edit, its changes.
-pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest {
+pub fn describe(id: String, asked: &Value, folder: &Path) -> PermissionRequest {
     let p = &asked["params"];
-    let copy = worktree.to_string_lossy();
+    let folder = folder.to_string_lossy();
     let request = match as_text(&asked["method"]) {
-        CHANGE => describe_changes(id, &asked["changes"], &copy),
+        CHANGE => describe_changes(id, &asked["changes"], &folder),
         "mcpServer/elicitation/request" => {
             let tool =
                 format!("{} {}", as_text(&p["serverName"]), as_text(&p["_meta"]["tool_name"]));
@@ -37,7 +37,7 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
             let doubt = as_text(&asked["doubt"]);
             let why = unless_blank(doubt, as_text(&p["reason"])).to_owned();
             let mut r = PermissionRequest::new(id, RequestKind::Command, code, why);
-            let from = relative_path(&copy, as_text(&p["cwd"]));
+            let from = relative_path(&folder, as_text(&p["cwd"]));
             if p["cwd"].is_string() && from != "." {
                 // Elsewhere the same words do something else: it is said, and not remembered.
                 (r.outside, r.command) = (from, None);
@@ -53,9 +53,9 @@ pub fn describe(id: String, asked: &Value, worktree: &Path) -> PermissionRequest
     }
 }
 
-fn describe_changes(id: String, changes: &Value, copy: &str) -> PermissionRequest {
+fn describe_changes(id: String, changes: &Value, folder: &str) -> PermissionRequest {
     let read = |c: &Value| {
-        let path = relative_path(copy, as_text(&c["path"]));
+        let path = relative_path(folder, as_text(&c["path"]));
         let diff = as_text(&c["diff"]);
         let marked =
             |sign: &str| -> Vec<String> { diff.lines().map(|l| format!("{sign} {l}")).collect() };
@@ -65,7 +65,7 @@ fn describe_changes(id: String, changes: &Value, copy: &str) -> PermissionReques
             _ => (RequestKind::Edit, diff.lines().map(spaced).collect()),
         };
         let name = match c["kind"]["move_path"].as_str() {
-            Some(to) => format!("{path} → {}", relative_path(copy, to)),
+            Some(to) => format!("{path} → {}", relative_path(folder, to)),
             None => path,
         };
         (kind, name, lines.join("\n"))

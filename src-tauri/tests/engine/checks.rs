@@ -15,7 +15,7 @@ fn in_places(command: &str, paths: &[&str]) -> Check {
 fn ended(m: &Bench, list: &[Check], text: &str) -> Task {
     m.engine.save_checks(&m.project, list.to_vec()).unwrap();
     let t = m.create(text);
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     m.engine.watch_checks();
     t
 }
@@ -90,55 +90,18 @@ fn a_result_is_only_of_the_files_that_were_checked() {
 #[test]
 fn nothing_runs_that_the_person_did_not_approve() {
     let m = bench();
-    let t =
-        ended(&m, &[check("echo good", When::Always), check("echo ready", When::Once)], "fix it");
+    let t = ended(&m, &[check("echo good", When::Always)], "fix it");
     let hidden = "echo good && echo more";
-    for other in [&[hidden][..], &["echo good "], &["echo ready"], &[]] {
+    for other in [&[hidden][..], &["echo good "], &["echo ready"][..], &[]] {
         assert_eq!(run(&m, &t, other).unwrap_err().reason, Reason::RequestGone, "{other:?}");
     }
     let bad = vec![check("echo good\necho more", When::Always)];
     let failed = m.engine.save_checks(&m.project, bad).unwrap_err();
     assert_eq!(failed.reason, Reason::CheckNotPlain);
-    assert_eq!(m.engine.project_checks(&m.project).unwrap().list.len(), 2, "the good ones stay");
-    m.engine.close(&t.id, true).unwrap();
-    assert_eq!(run(&m, &t, &["echo good"]).unwrap_err().reason, Reason::RequestGone, "closed");
-    assert!(looked(&m, &t).rows.is_empty());
+    assert_eq!(m.engine.project_checks(&m.project).unwrap().list.len(), 1, "the good one stays");
     let chat = m.engine.create("", Prompt { text: "hello".into(), ..Default::default() }).unwrap();
     m.wait_for(&chat.id, Status::Idle);
     assert!(!looked(&m, &chat).is_set);
-}
-
-#[test]
-fn a_copy_is_made_ready_once_and_nothing_else_begins_before_it() {
-    let m = bench();
-    fill(&m.dir.join("shop"), &[(".gitignore", "log.txt\nok\n")], &[]);
-    // As a network that comes back: it fails until the file is there.
-    let once = "echo tried>> log.txt && git --no-pager hash-object ok";
-    let list = [check(once, When::Once), check("echo good", When::Always)];
-    let t = ended(&m, &list, "fix it");
-    run(&m, &t, &["echo good"]).unwrap();
-    wait_for_the_end(&m);
-    assert_eq!(states(&m, &t), [FAILED, None]);
-    assert!(row(&m, &t, once).said.contains("ok"));
-    let copy = Path::new(&t.folder);
-    fs::write(copy.join("ok"), "").unwrap();
-    for _ in 0..2 {
-        run(&m, &t, &["echo good"]).unwrap();
-        wait_for_the_end(&m);
-        assert_eq!(states(&m, &t), [PASSED, PASSED]);
-    }
-    let tried = || fs::read_to_string(copy.join("log.txt")).unwrap().lines().count();
-    assert_eq!(tried(), 2, "once it is ready, it stays ready");
-    // Closed and picked up again, it is another copy.
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
-    assert!(!copy.exists());
-    m.engine.send(&t.id, Prompt { text: "write a.txt more".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Review);
-    fs::write(copy.join("ok"), "").unwrap();
-    run(&m, &t, &["echo good"]).unwrap();
-    wait_for_the_end(&m);
-    assert_eq!((tried(), states(&m, &t)), (1, vec![PASSED, PASSED]));
 }
 
 #[test]
@@ -158,7 +121,7 @@ fn a_check_that_changes_the_work_says_nothing_of_it() {
         run(&m, &t, &[writes]).unwrap();
         wait_for_the_end(&m);
         assert_eq!((states(&m, &t), looked(&m, &t).moved.len()), (vec![None, PASSED], 0));
-        assert_eq!(m.engine.db().task(&t.id).unwrap().files, 3, "it goes in the branch too");
+        assert_eq!(m.engine.db().task(&t.id).unwrap().files, 2, "that one is not of its agent");
     }
 }
 
@@ -186,7 +149,7 @@ fn whatever_changes_the_files_stops_the_checks_first() {
     let r = begin();
     m.engine.send(&t.id, Prompt { text: "write a.txt more".into(), ..Default::default() }).unwrap();
     is_over(&r);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(states(&m, &t), [None, None]);
     let r = begin();
     let turn = m.engine.db().turns(&t.id).unwrap()[1].id.clone();
@@ -194,11 +157,8 @@ fn whatever_changes_the_files_stops_the_checks_first() {
     is_over(&r);
     assert_eq!(states(&m, &t)[0], PASSED, "the files are again those of the first time");
     let r = begin();
-    m.engine.close(&t.id, true).unwrap();
-    is_over(&r);
-    m.engine.release_copies();
-    assert!(!Path::new(&t.folder).exists(), "nobody has it open");
     m.engine.delete(&t.id).unwrap();
+    is_over(&r);
     assert!(!m.dir.join("home/runs").join(&r.id).exists());
 }
 
@@ -243,40 +203,16 @@ fn by_themselves_they_run_only_for_what_ends_from_then_on() {
     m.engine.check_alone(&m.project, true).unwrap();
     assert!(m.engine.project_checks(&m.project).unwrap().is_alone);
     m.engine.watch_checks();
-    let t = ended(&m, &list, "fix it again");
+    let t = ended(&m, &list, "write c.txt more");
     wait_for_the_end(&m);
     assert_eq!((states(&m, &t), states(&m, &old)), (vec![PASSED, None], vec![None, None]));
     let runs = || m.engine.db().check_runs(&t.id).unwrap().len();
     let before = runs();
-    fs::write(Path::new(&t.folder).join("new.txt"), "mine").unwrap();
+    fs::write(Path::new(&t.folder).join("c.txt"), "mine").unwrap();
     m.engine.watch_checks();
     assert_eq!(runs(), before, "only the end of a turn begins them");
     m.engine.save_checks(&m.project, vec![]).unwrap();
     assert!(!m.engine.project_checks(&m.project).unwrap().is_alone, "there is nothing to run");
-}
-
-#[test]
-fn closing_a_task_while_its_copy_is_looked_at_is_no_trouble() {
-    let m = bench();
-    let list = [check("ran", When::Always), check("echo good", When::Always)];
-    m.engine.save_checks(&m.project, list.to_vec()).unwrap();
-    m.engine.check_alone(&m.project, true).unwrap();
-    for wait in [0, 40, 90, 160, 260] {
-        let t = m.create("ran ran");
-        m.wait_for(&t.id, Status::Review);
-        std::thread::scope(|s| {
-            s.spawn(|| (0..3).for_each(|_| m.engine.watch_checks()));
-            sleep(Duration::from_millis(wait));
-            m.engine.close(&t.id, true).unwrap();
-        });
-        m.engine.watch_checks();
-        assert!(m.engine.db().open_check_runs().unwrap().is_empty(), "after {wait} ms");
-        m.engine.release_copies();
-        assert!(!Path::new(&t.folder).exists(), "after {wait} ms, something has it open");
-    }
-    let events = m.events.lock().unwrap();
-    let trouble: Vec<_> = events.iter().filter(|e| matches!(e, Event::Trouble(_))).collect();
-    assert!(trouble.is_empty(), "{trouble:?}");
 }
 
 #[test]
@@ -287,9 +223,9 @@ fn what_its_agent_ran_counts_until_somebody_changes_a_file() {
     let own = row(&m, &t, "npx vitest");
     assert_eq!((own.state, own.by_agent), (PASSED, true));
     assert_eq!(row(&m, &t, "echo good").state, None);
-    assert_eq!(asked(&t)["changed"], "The cart keeps its dates.");
-    assert_eq!(asked(&t)["summary"], "It works.");
-    assert_eq!(told(&m, &t.id).last().unwrap().1, "It works.");
+    let answer = "It works.\n\nThe cart keeps its dates.";
+    assert_eq!(asked(&t)["summary"], answer, "its mark is not for the person");
+    assert_eq!(told(&m, &t.id).last().unwrap().1, answer);
     let file = Path::new(&t.folder).join("new.txt");
     fs::write(file, "mine").unwrap();
     assert_eq!(row(&m, &t, "npx vitest").state, None);
@@ -297,9 +233,14 @@ fn what_its_agent_ran_counts_until_somebody_changes_a_file() {
     assert_eq!(known[0].last, PASSED);
     // With the checks still to be looked at, somebody had already touched the work.
     let t = m.create("ran npx vitest");
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     sleep(Duration::from_millis(50));
     fs::write(Path::new(&t.folder).join("new.txt"), "mine").unwrap();
+    m.engine.watch_checks();
+    assert_eq!(row(&m, &t, "npx vitest").state, None);
+    // Also if it was only another file, that its agent never saw.
+    let t = m.wait_for(&m.create("ran npx vitest").id, Status::Idle);
+    fs::write(Path::new(&t.folder).join("notes.md"), "mine").unwrap();
     m.engine.watch_checks();
     assert_eq!(row(&m, &t, "npx vitest").state, None);
 }
@@ -317,7 +258,20 @@ fn whoever_does_the_work_does_not_choose_its_exam() {
     assert_eq!(row(&m, &t, "npm run lint").gone, "lint");
     assert_eq!(run(&m, &t, &["npm run lint"]).unwrap_err().reason, Reason::RequestGone);
     let known = m.engine.project_checks(&m.project).unwrap().list;
-    assert_eq!(known[1].gone, "", "in the project it is still there");
+    assert_eq!(known[1].gone, "lint", "it is the same folder");
+}
+
+#[test]
+fn nothing_is_checked_while_another_agent_changes_the_same_files() {
+    let m = bench();
+    let t = ended(&m, &[check(LONG, When::Always)], "fix it");
+    run(&m, &t, &[LONG]).unwrap();
+    let r = m.engine.db().open_check_runs().unwrap().remove(0);
+    let other = m.wait_for(&m.create("slow").id, Status::Running);
+    assert!(!lacrax_lib::ai::is_alive(r.pid, r.started_at), "it was about other files");
+    assert_eq!(run(&m, &t, &[LONG]).unwrap_err().reason, Reason::FolderBusy);
+    m.engine.stop(&other.id).unwrap();
+    assert_eq!(states(&m, &t), [None], "nobody has checked these");
 }
 
 #[test]

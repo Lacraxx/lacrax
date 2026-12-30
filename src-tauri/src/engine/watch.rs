@@ -3,11 +3,11 @@
 use super::{Engine, Event, Notice, STOPPED};
 use crate::{
     ai::{self, Ai, Finish, Launch, Limit, Run, permissions},
-    common::{Reason, Res, now, truncate_text, unless_blank},
+    common::{Reason, Res, now, truncate_text},
     db::{Decision, Review, SpentLimit, Status, Task, Turn},
-    git::{self, Work},
+    git,
 };
-use std::{fs, path::Path};
+use std::{collections::HashSet, fs, path::Path, sync::TryLockError};
 
 /// How far what an AI was opened for has come.
 pub(super) struct Progress {
@@ -36,11 +36,7 @@ pub(super) fn ran_out(f: &Finish) -> Option<Limit> {
 }
 
 fn review(text: &str) -> Decision {
-    let (text, changed) = ai::split_changed(text);
-    let changed = truncate_text(&changed, 300);
-    // With nothing else in it, it is also all that there is to tell in a notice.
-    let summary = truncate_text(unless_blank(&text, &changed), 600);
-    Decision::Review(Review { summary, changed })
+    Decision::Review(Review { summary: truncate_text(text, 600) })
 }
 
 /// What a turn that is over leaves its task waiting for. `spent` is what it ran out of.
@@ -60,14 +56,10 @@ pub(super) fn outcome(
     }
     match ending(t.ai, run, finish, initialized) {
         Err(problem) => (Status::Stopped, Decision::Problem(problem)),
-        Ok(text) if t.is_chat() => {
-            // It has no card where the rest would be told.
-            let summary = truncate_text(&text, 600);
-            (Status::Idle, Decision::Review(Review { summary, changed: String::new() }))
-        }
+        Ok(text) if t.is_chat() => (Status::Idle, review(&text)),
         Ok(text) => match ai::split_question(&text) {
             (_, Some(question)) => (Status::Question, Decision::Question(question)),
-            (text, None) => (Status::Review, review(&text)),
+            (text, None) => (Status::Idle, review(&ai::unmarked(&text))),
         },
     }
 }
@@ -88,12 +80,22 @@ impl Engine {
         });
         self.guard("watching who sums up", || self.check_compactions());
         self.guard("watching the agents", || self.check_builders());
-        self.dispatch_now();
+        self.dispatch_unless_moving();
     }
 
     pub(super) fn dispatch(&self) {
         let _step = self.lock_step();
-        self.dispatch_now();
+        self.dispatch_unless_moving();
+    }
+
+    /// With the files of a folder on their way somewhere else, whoever waits begins a round later.
+    fn dispatch_unless_moving(&self) {
+        let folders = match self.folders.try_lock() {
+            Ok(folders) => Some(folders),
+            Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        };
+        self.dispatch_now(folders.is_some());
     }
 
     /// What its AI wrote since the last round, in a turn or to sum it up.
@@ -165,7 +167,7 @@ impl Engine {
         let spent = finish.and_then(ran_out).map(|l| self.spent(t.ai, l)).transpose()?;
         let (status, decision) = outcome(t, &self.run(&turn.id), finish, initialized, spent);
         // Whatever it left unread is next. If that cannot go, it is told as ended all the same.
-        let is_done = matches!(status, Status::Review | Status::Idle);
+        let is_done = status == Status::Idle;
         let went_on = if is_done { self.go_on(t, turn) } else { Ok(false) };
         if matches!(went_on, Ok(true)) {
             return Ok(());
@@ -189,9 +191,13 @@ impl Engine {
             l.read(&run.events());
             l.tokens
         });
-        self.db().close_turn(&turn.id, tokens)?;
-        let base = self.move_base(t)?;
-        self.count_changes(&Task { base, ..t.clone() })
+        // It goes on being its work if git cannot say it: only the window does not have it.
+        let own = self.own_in(t, turn).unwrap_or_else(|e| {
+            self.log.write(&format!("work of {}: {:?}, {}", t.id, e.reason, e.detail));
+            Vec::new()
+        });
+        self.db().close_turn(&turn.id, tokens, &own)?;
+        self.count_changes(t)
     }
 
     pub(super) fn finish_turn(
@@ -209,39 +215,6 @@ impl Engine {
         Ok(())
     }
 
-    /// If its agent brought what others did, its own work is compared with that.
-    fn move_base(&self, t: &Task) -> Res<String> {
-        let Ok(project) = self.db().project(&t.project) else { return Ok(t.base.clone()) };
-        let repo = Path::new(&project.path);
-        let base = git::moved_base(repo, Path::new(&t.folder), &t.base, &t.started_from);
-        if base != t.base {
-            self.db().set_base(&t.id, &base)?;
-        }
-        Ok(base)
-    }
-
-    /// Of a closed one, only the person moves it, with a merge: what was done stays its own work.
-    pub(super) fn settle_base(&self, t: &Task) -> Res<()> {
-        let base = self.move_base(t)?;
-        if base != t.base { self.db().settle_base(&t.id, &t.base, &base) } else { Ok(()) }
-    }
-
-    pub(super) fn count_changes(&self, t: &Task) -> Res<()> {
-        // Of a chat, git would look at whatever repository its folder is in.
-        if t.is_chat() {
-            return Ok(());
-        }
-        if let Ok(c) = Work::Copy(Path::new(&t.folder)).changes(&t.base) {
-            self.db().set_counts(
-                &t.id,
-                c.len() as u32,
-                c.iter().map(|x| x.added).sum(),
-                c.iter().map(|x| x.removed).sum(),
-            )?;
-        }
-        Ok(())
-    }
-
     fn change_status(&self, t: &Task, status: Status, decision: Option<Decision>) -> Res<()> {
         if !self.db().set_status(&t.id, status, decision.as_ref())? {
             return Ok(());
@@ -252,7 +225,7 @@ impl Engine {
         let a = self.db().settings();
         let wanted = match status {
             Status::Permission | Status::Question | Status::Limit => a.notify_decision,
-            Status::Review | Status::Idle => a.notify_done,
+            Status::Idle => a.notify_done,
             Status::Stopped => a.notify_error,
             _ => false,
         };
@@ -271,17 +244,23 @@ impl Engine {
         Ok(())
     }
 
-    /// Starts what is queued. One that waits for its plan, or is being summed up, stays there.
-    pub(super) fn dispatch_now(&self) {
+    /// `are_still`: whoever calls has the lock of the folders, so nobody else moves their files.
+    pub(super) fn dispatch_now(&self, are_still: bool) {
         if self.is_leaving() {
             return;
         }
         self.guard("starting tasks", || {
             let tasks = self.db().open_tasks()?;
-            let is_time =
-                |t: &&Task| t.status == Status::Queued && t.starts_at <= now() && !t.is_compacting;
-            for t in tasks.iter().filter(is_time) {
-                if let Err(e) = self.start(t) {
+            let (queued, begun): (Vec<_>, Vec<_>) =
+                tasks.iter().partition(|t| t.status == Status::Queued);
+            let mut busy: HashSet<&str> = begun.iter().map(|t| t.folder.as_str()).collect();
+            for t in queued {
+                let is_time = are_still && t.starts_at <= now() && !t.is_compacting;
+                if !is_time || !busy.insert(&t.folder) {
+                    // By then its folder will be another way.
+                    let turn = self.last_turn(&t.id)?;
+                    self.db().set_point(&turn.id, "", "")?;
+                } else if let Err(e) = self.start(t) {
                     self.change_status(t, Status::Stopped, Some(Decision::Problem(e)))?;
                 }
             }
@@ -290,7 +269,12 @@ impl Engine {
     }
 
     fn start(&self, t: &Task) -> Res<()> {
-        let turn = self.last_turn(&t.id)?;
+        let mut turn = self.last_turn(&t.id)?;
+        if turn.point.is_empty() && !t.is_chat() {
+            turn = self.at_point(t, turn);
+            self.db().set_point(&turn.id, &turn.point, &turn.base)?;
+        }
+        self.drop_checks_in(&t.folder)?;
         self.db().set_status(&t.id, Status::Running, None)?;
         let (pid, started_at) = self.launch(t, &self.run(&turn.id), false)?;
         let saved = self.db().set_process(&turn.id, pid, started_at);
@@ -307,6 +291,8 @@ impl Engine {
     pub(super) fn launch(&self, t: &Task, run: &Run, compacts: bool) -> Res<(u32, u64)> {
         let (rules, plugin) = self.crew_of(t)?;
         let reads = self.given_to(&t.id)?;
+        let folder = Path::new(&t.folder);
+        let keys = if t.is_chat() { Vec::new() } else { git::keys_in(folder)? };
         let settings = self.db().settings();
         let seconds = settings.permission_hours.clamp(1, 168) * 3600;
         t.ai.launch(
@@ -314,7 +300,7 @@ impl Engine {
             &self.program,
             &Launch {
                 run,
-                folder: Path::new(&t.folder),
+                folder,
                 session: &t.session,
                 is_new: !t.session_started,
                 forks_at: &t.forks_at,
@@ -325,6 +311,7 @@ impl Engine {
                 rules: &rules,
                 plugin: plugin.as_deref(),
                 reads: &reads,
+                keys: &keys,
                 only_answers: false,
                 compact_at: if t.compact_at > 0 { t.compact_at } else { settings.compact_at },
                 compacts,

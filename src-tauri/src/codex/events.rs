@@ -111,6 +111,8 @@ fn complete(r: &mut EventReader, item: &Value) {
     }
     let error = matches!(item["status"].as_str(), Some("failed" | "declined"));
     let result = result_of(item);
+    let moved = as_list(&item["changes"]).filter_map(|c| c["kind"]["move_path"].as_str());
+    r.moved_to.extend(moved.map(|path| relative_path(&r.folder, path)));
     // One action for each file, in their order.
     let mut lines = as_list(&item["changes"]).map(lines_of);
     for m in r.messages.iter_mut().filter(|m| m.id == id && m.kind == MessageKind::Action) {

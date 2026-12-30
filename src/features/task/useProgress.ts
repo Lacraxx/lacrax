@@ -31,7 +31,7 @@ export function useProgress(task: Task) {
     lastRefresh.current = Date.now();
     look();
   });
-  // What a check leaves in the copy is part of the work from then on.
+  // A check may have changed what the task did.
   useBackendEvent<string>('checks', (of) => of === id && look());
   return { thread, changes, review };
 }

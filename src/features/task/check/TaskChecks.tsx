@@ -26,7 +26,7 @@ export function TaskChecks({
   changes?: FileChange[];
 }) {
   const t = useT();
-  const { data, error, own, due, unready, readying, isRunning, isUntouched } = checks;
+  const { data, error, rows, due, isRunning, isUntouched } = checks;
   const { isStarting, run, stop } = checks;
   if (error)
     return (
@@ -41,7 +41,6 @@ export function TaskChecks({
       </Skeleton>
     );
   if (!data.is_set) return <NotSet task={task} />;
-  if (!own.length) return null;
   const parts = { task: task.id, isRunning, isStarting, run, stop };
   if (isUntouched && !isRunning) {
     const file = changes?.length === 1 ? fileName(changes[0]!.path) : '';
@@ -59,20 +58,19 @@ export function TaskChecks({
         <Button
           variant="faint"
           disabled={isStarting}
-          onClick={() => run(own.filter((r) => r.check.when !== 'asked' && !r.gone))}
+          onClick={() => run(rows.filter((r) => r.check.when !== 'asked' && !r.gone))}
         >
           {t`Check anyway`}
         </Button>
       </div>
     );
   }
-  // With the copy not ready, the rest did not begin: what they would say is not there yet.
-  const first = unready ?? readying;
   return (
     <section className={styles.checks} aria-label={t`Checks`}>
       <ul>
-        {first && <CheckedRow {...parts} row={first} />}
-        {!unready && own.map((row) => <CheckedRow key={row.check.command} {...parts} row={row} />)}
+        {rows.map((row) => (
+          <CheckedRow key={row.check.command} {...parts} row={row} />
+        ))}
       </ul>
       {!isRunning && due.length > 0 && <Foot who={who} checks={checks} again={() => run(due)} />}
     </section>
@@ -82,14 +80,14 @@ export function TaskChecks({
 // What can be done with all of them at once, and what that means.
 function Foot({ who, checks, again }: { who: string; checks: Checks; again: () => void }) {
   const t = useT();
-  const { data, due, unready, isStarting } = checks;
+  const { data, due, isStarting } = checks;
   const moved = data!.moved.slice(0, 3).join(', ');
   const isAll = due.every((r) => r.state);
   const isGood = due.every((r) => r.state === 'passed');
   const isOfAgent = isGood && due.some((r) => r.by_agent);
   // Lacrax ran them all, they passed and nothing changed: there is nothing else to do.
   if (isGood && !isOfAgent) return null;
-  const isAgain = isAll || !!unready || !!moved;
+  const isAgain = isAll || !!moved;
   return (
     <p className={styles.foot}>
       <span className="muted">

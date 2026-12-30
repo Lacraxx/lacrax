@@ -6,32 +6,28 @@ use super::*;
 fn finishes_and_shows_changes() {
     let m = bench();
     let t = m.create("arregla el título\ncon detalle");
-    let t = m.wait_for(&t.id, Status::Review);
-    assert_eq!(
-        (t.title.as_str(), t.branch.as_str(), t.actual_model.as_str()),
-        ("arregla el título", "lacrax/arregla-el-titulo", "fake-claude-1")
-    );
+    let t = m.wait_for(&t.id, Status::Idle);
+    assert_eq!((t.title.as_str(), t.actual_model.as_str()), ("arregla el título", "fake-claude-1"));
     assert_eq!((t.added, t.removed, t.tokens), (3, 1, 100));
-    let c = Work::Copy(Path::new(&t.folder));
-    let paths: Vec<_> =
-        c.changes(&t.base).unwrap().into_iter().map(|c| (c.path, c.added, c.removed)).collect();
+    let (all, readme, new, files) = m
+        .engine
+        .work(&t.id, |work, own| {
+            let diff = |path: &str| work.diff(&own.base, path);
+            Ok((work.changes(own)?, diff("README.md")?, diff("new.txt")?, work.files()?))
+        })
+        .unwrap();
+    let paths: Vec<_> = all.into_iter().map(|c| (c.path, c.added, c.removed)).collect();
     assert_eq!(paths, [("README.md".to_string(), 1, 1), ("new.txt".to_string(), 2, 0)]);
-    let d = c.diff(&t.base, "README.md").unwrap();
     assert_eq!(
-        d.iter().map(|l| (l.sign, l.n)).collect::<Vec<_>>(),
+        readme.iter().map(|l| (l.sign, l.n)).collect::<Vec<_>>(),
         [('@', None), ('-', None), ('+', Some(1))]
     );
-    assert_eq!(c.diff(&t.base, "new.txt").unwrap().len(), 2);
-    assert_eq!(c.files().unwrap(), ["README.md", "new.txt"]);
-    // The original repo is left alone.
-    assert_eq!(fs::read_to_string(m.dir.join("shop/README.md")).unwrap().trim(), "# Shop");
+    assert_eq!((new.len(), files), (2, vec!["README.md".into(), "new.txt".into()]));
     let thread = m.engine.conversation(&t.id).unwrap();
     assert_eq!(
         thread.iter().map(|x| x.kind).collect::<Vec<_>>(),
-        [MessageKind::User, MessageKind::Text]
+        [MessageKind::User, MessageKind::Action, MessageKind::Action, MessageKind::Text]
     );
-    m.engine.close(&t.id, true).unwrap();
-    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Done);
 }
 
 #[test]
@@ -52,15 +48,15 @@ fn a_notice_is_old_once_the_person_has_answered() {
     assert_eq!(told(&m), ["settled", "asks from shop"]);
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
     assert_eq!(told(&m), ["settled", "asks from shop", "settled"]);
-    m.wait_for(&t.id, Status::Review);
-    m.engine.close(&t.id, true).unwrap();
+    m.wait_for(&t.id, Status::Idle);
+    m.engine.delete(&t.id).unwrap();
     assert_eq!(told(&m)[3..], ["settled", "asks from shop", "settled"]);
 }
 
 #[test]
 fn what_ended_is_new_until_the_person_opens_it() {
     let m = bench();
-    let t = m.wait_for(&m.create("fix it").id, Status::Review);
+    let t = m.wait_for(&m.create("fix it").id, Status::Idle);
     assert!(!t.is_seen);
     m.events.lock().unwrap().clear();
     let see = || {
@@ -68,14 +64,14 @@ fn what_ended_is_new_until_the_person_opens_it() {
         m.engine.db().task(&t.id).unwrap()
     };
     let seen = see();
-    assert!(seen.is_seen && seen.since == t.since && seen.status == Status::Review);
+    assert!(seen.is_seen && seen.since == t.since && seen.status == Status::Idle);
     see();
     assert_eq!(*m.events.lock().unwrap(), [Event::Tasks], "seen again, it says nothing");
     // Looking around does not make it old, and one more answer is new again.
     m.engine.tick();
     assert!(m.engine.db().task(&t.id).unwrap().is_seen);
     m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
-    assert!(!m.wait_for(&t.id, Status::Review).is_seen);
+    assert!(!m.wait_for(&t.id, Status::Idle).is_seen);
 }
 
 #[test]
@@ -88,12 +84,12 @@ fn what_the_person_let_through_is_told_apart() {
     };
     assert!(!action(&t.id).allowed);
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let done = action(&t.id);
     assert!(done.allowed && done.denied.is_none());
     let t = m.wait_for(&m.create("permission echo no").id, Status::Permission);
     m.engine.answer(&t.id, &Bench::id(&t), false, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!((action(&t.id).allowed, action(&t.id).denied), (false, Some(Denier::Person)));
 }
 
@@ -115,25 +111,42 @@ fn stopping_a_task_takes_away_what_it_was_asking() {
 #[test]
 fn allowing_runs_and_denying_does_not() {
     let m = bench();
-    let (a, b) = (m.create("permission npm test"), m.create("permission rm all"));
-    assert_ne!(a.branch, b.branch);
-    let (a, b) = (m.wait_for(&a.id, Status::Permission), m.wait_for(&b.id, Status::Permission));
-    assert_eq!(asked(&a)["code"], "npm test");
-    // Nothing runs while there is no answer.
-    assert!(!Path::new(&a.folder).join("executed.txt").exists());
-    m.engine.answer(&a.id, &Bench::id(&a), true, None, false).unwrap();
-    m.engine.answer(&b.id, &Bench::id(&b), false, Some("use something else"), false).unwrap();
-    m.wait_for(&a.id, Status::Review);
-    m.wait_for(&b.id, Status::Review);
-    assert_eq!(fs::read_to_string(Path::new(&a.folder).join("executed.txt")).unwrap(), "npm test");
-    assert!(!Path::new(&b.folder).join("executed.txt").exists());
-    let action = &m.engine.conversation(&b.id).unwrap()[1];
+    let t = m.wait_for(&m.create("permission rm all").id, Status::Permission);
+    let ran = Path::new(&t.folder).join("executed.txt");
+    m.engine.answer(&t.id, &Bench::id(&t), false, Some("use something else"), false).unwrap();
+    m.wait_for(&t.id, Status::Idle);
+    assert!(!ran.exists());
+    let action = &m.engine.conversation(&t.id).unwrap()[1];
     assert_eq!(
         (action.denied, action.result.as_str()),
         (Some(Denier::Person), "use something else")
     );
     // Answering twice does not count.
-    assert!(m.engine.answer(&b.id, &Bench::id(&b), true, None, false).is_err());
+    assert!(m.engine.answer(&t.id, &Bench::id(&t), true, None, false).is_err());
+    let t = m.wait_for(&m.create("permission npm test").id, Status::Permission);
+    assert_eq!(asked(&t)["code"], "npm test");
+    // Nothing runs while there is no answer.
+    assert!(!ran.exists());
+    m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+    m.wait_for(&t.id, Status::Idle);
+    assert_eq!(fs::read_to_string(ran).unwrap(), "npm test");
+}
+
+#[test]
+fn what_leaves_the_computer_runs_once_the_person_allows_it() {
+    let m = bench();
+    for mode in ["default", "auto"] {
+        let text = "permission git push origin".into();
+        let p = Prompt { text, permissions: mode.into(), ..Default::default() };
+        let t = m.engine.create(&m.project, p).unwrap();
+        let t = m.wait_for(&t.id, Status::Permission);
+        let ran = Path::new(&t.folder).join("executed.txt");
+        assert!(!ran.exists(), "{mode}");
+        m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
+        m.wait_for(&t.id, Status::Idle);
+        assert_eq!(fs::read_to_string(&ran).ok().as_deref(), Some("git push origin"), "{mode}");
+        fs::remove_file(ran).unwrap();
+    }
 }
 
 #[test]
@@ -150,7 +163,7 @@ fn always_leaves_the_task_alone_from_that_very_moment() {
     assert_eq!(d["code"], "git push origin");
     assert!(d["once"] == true && d["leaves"] == true, "{d}");
     m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(m.engine.conversation(&t.id).unwrap().last().unwrap().text, "[true,true,false]");
     assert!(m.engine.db().allowed().unwrap().is_empty(), "nothing is kept for other tasks");
 }
@@ -166,9 +179,10 @@ fn each_mode_asks_for_what_it_says() {
     for (how, first) in [("", "npm test"), ("default", "npm test"), ("auto", "git push origin")] {
         let asks = m.wait_for(&begin(how), Status::Permission);
         assert_eq!(asked(&asks)["code"], first, "{how}");
+        m.engine.stop(&asks.id).unwrap();
     }
     let free = begin("bypassPermissions");
-    m.wait_for(&free, Status::Review);
+    m.wait_for(&free, Status::Idle);
     assert_eq!(m.engine.conversation(&free).unwrap().last().unwrap().text, "[true,true]");
 }
 
@@ -181,7 +195,7 @@ fn a_plan_never_leaves_a_task_alone() {
     assert_eq!(asked(&t)["once"], true);
     // Whatever a window says.
     m.engine.answer(&t.id, &Bench::id(&t), true, None, true).unwrap();
-    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "plan");
+    assert_eq!(m.wait_for(&t.id, Status::Idle).permissions, "plan");
 }
 
 #[test]
@@ -190,7 +204,7 @@ fn a_command_that_was_allowed_for_good_still_is_and_only_that_one() {
     let history = rusqlite::Connection::open(m.dir.join("home/lacrax.db")).unwrap();
     history.execute("insert into allowed values (?1, 'npm test')", [&m.project]).unwrap();
     let normalize = m.create("permission npm test");
-    m.wait_for(&normalize.id, Status::Review);
+    m.wait_for(&normalize.id, Status::Idle);
     assert!(Path::new(&normalize.folder).join("executed.txt").exists());
     let other = m.create("permission npm test && rm all");
     m.wait_for(&other.id, Status::Permission);
@@ -204,7 +218,7 @@ fn question_and_answer_share_the_session() {
     assert_eq!(asked(&t)["options"][1], "Green");
     assert_eq!(m.engine.conversation(&t.id).unwrap()[1].text, "I need to know something.");
     m.engine.send(&t.id, Prompt { text: "Green".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let c = m.engine.conversation(&t.id).unwrap();
     assert_eq!(c.last().unwrap().text, "Got: Green");
 }
@@ -218,16 +232,8 @@ fn errors_and_crashes_end_stopped() {
     assert_eq!(asked(&m.wait_for(&engine.id, Status::Stopped))["detail"], "Invalid API key");
     let chosen = Prompt { model: "haiku".into(), ..Default::default() };
     m.engine.resume(&c.id, chosen, "Go on").unwrap();
-    assert_eq!(m.wait_for(&c.id, Status::Review).model, "haiku");
+    assert_eq!(m.wait_for(&c.id, Status::Idle).model, "haiku");
     assert_eq!(m.engine.conversation(&c.id).unwrap().last().unwrap().text, "Got: Go on");
-}
-
-#[test]
-fn every_task_starts_as_soon_as_it_is_asked_for() {
-    let m = bench();
-    let all: Vec<_> = (0..6).map(|_| m.create("slow").id).collect();
-    let status = |id: &String| m.engine.db().task(id).unwrap().status;
-    assert_eq!(all.iter().map(status).collect::<Vec<_>>(), vec![Status::Running; 6]);
 }
 
 #[test]
@@ -289,9 +295,9 @@ fn hostile_input_is_refused() {
     };
     assert!(m.engine.create(&m.project, img("image/svg+xml")).is_err());
     let t = m.engine.create(&m.project, img("image/png")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
-    assert!(m.engine.conversation(&t.id).unwrap()[1].text.contains("1.png"));
-    assert!(Work::Copy(Path::new(&t.folder)).read("../../../lacrax.db").is_err());
+    let t = m.wait_for(&t.id, Status::Idle);
+    assert!(told(&m, &t.id).last().unwrap().1.contains("1.png"));
+    assert!(Work(Path::new(&t.folder)).read("../../../lacrax.db").is_err());
     assert!(m.engine.add_project(&std::env::temp_dir()).is_err());
     assert!(
         m.engine
@@ -325,7 +331,7 @@ fn the_images_of_a_message_are_seen_again_also_while_it_waits() {
         assert!(m.engine.pictures(turn, None).is_empty());
     }
     fs::write(Path::new(&t.folder).join("go"), "").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
 }
 
 #[test]
@@ -346,7 +352,7 @@ fn how_long_a_command_of_claude_took_is_told_also_when_it_is_read_again() {
     };
     assert_eq!(took(&m.engine), None, "nobody knows it yet");
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(took(&m.engine), Some(61500));
     assert_eq!(took(&open_engine(&m.dir, &m.events)), Some(61500));
 }
@@ -380,7 +386,7 @@ fn the_list_of_a_task_goes_on_in_its_next_turn_by_the_names_that_it_had() {
     );
     assert_eq!(told(&m.engine), std::slice::from_ref(&first));
     m.engine.send(&t.id, Prompt { text: "listed again".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     // What was done in the first turn is not here again, and nobody said the names of the rest.
     let then = vec![of("2", "Second part", done), of("3", "Third part", done)];
     let rest = (then, vec![did("second.txt", "2"), did("third.txt", "3")]);
@@ -398,7 +404,7 @@ fn an_action_that_never_ended_is_not_told_as_done() {
     assert!(!action().live && action().unfinished);
     let t = m.wait_for(&m.create("permission ls").id, Status::Permission);
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let all = m.engine.conversation(&t.id).unwrap();
     assert!(all.iter().all(|x| !x.live && !x.unfinished));
 }
@@ -437,10 +443,10 @@ fn what_is_attached_is_read_from_the_first_message_to_the_last() {
     // Two more messages, with nothing: it can still go back to all of it, and only to read.
     let first = with("anything", &[&own.join("invoice.txt"), &brand]);
     let t = m.engine.create(&m.project, first).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let turn = m.engine.db().turns(&t.id).unwrap().pop().unwrap();
     m.engine.send(&t.id, with("given", &[])).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let said = m.engine.conversation(&t.id).unwrap().pop().unwrap().text;
     let rules: Value = serde_json::from_str(&said).unwrap();
     let place = m.dir.file_name().unwrap().to_string_lossy();

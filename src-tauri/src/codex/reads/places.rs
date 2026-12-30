@@ -1,4 +1,4 @@
-//! Where a command can read without asking: the copy of its task, and what it was given.
+//! Where a command can read without asking: the folder of its task, and what it was given.
 
 use super::commands::Takes;
 use crate::common::relative_path;
@@ -18,8 +18,8 @@ fn is_odd(path: &str) -> bool {
     path.is_empty() || is_other || (has_drive && !rest.starts_with(['\\', '/']))
 }
 
-/// Whether a path stays in the copy, also when a link on its way leads somewhere else.
-pub(crate) fn is_inside(copy: &Path, from: &Path, path: &str) -> bool {
+/// Whether a path stays in the folder, also when a link on its way leads somewhere else.
+pub(crate) fn is_inside(folder: &Path, from: &Path, path: &str) -> bool {
     // Before the disk is touched: only looking for another computer already says who asks.
     if is_odd(path) || is_network(&from.to_string_lossy()) {
         return false;
@@ -41,12 +41,12 @@ pub(crate) fn is_inside(copy: &Path, from: &Path, path: &str) -> bool {
     }
     // What does not exist is as safe as the nearest folder that does.
     let real = whole.ancestors().find_map(|p| p.canonicalize().ok());
-    real.zip(copy.canonicalize().ok()).is_some_and(|(real, copy)| real.starts_with(copy))
+    real.zip(folder.canonicalize().ok()).is_some_and(|(real, own)| real.starts_with(own))
 }
 
-/// What a task can read without asking: its copy, and the folders it was given.
+/// What a task can read without asking: its own folder, and those it was given.
 pub(crate) struct Reach<'a> {
-    pub copy: &'a Path,
+    pub folder: &'a Path,
     /// The skills of its agent, and what the person attached. By their real names at the start.
     pub given: &'a [PathBuf],
     /// Where the command would run.
@@ -55,20 +55,20 @@ pub(crate) struct Reach<'a> {
 
 impl Reach<'_> {
     pub(super) fn has(&self, takes: Takes, path: &str) -> bool {
-        // Never for git: given a file that is not of the copy, it looks at other repositories.
+        // Never for git: given a file that is not of the folder, it looks at other repositories.
         let given = self.given.iter().filter(|_| takes == Takes::Path);
         // Changed for a link, what it leads to is not what the person gave it.
         let given = given.filter(|s| s.canonicalize().is_ok_and(|real| real == **s));
         // PowerShell takes "[" as a pattern, which could be hiding a link.
         !path.contains('[')
-            && std::iter::once(self.copy)
+            && std::iter::once(self.folder)
                 .chain(given.map(PathBuf::as_path))
                 .any(|folder| is_inside(folder, self.from, path))
     }
 }
 
-/// How a file of the copy is called in it. Nothing for one that is not of it.
-pub(super) fn name_inside(copy: &str, from: &str, path: &str) -> Option<String> {
+/// How a file of the folder is called in it. Nothing for one that is not of it.
+pub(super) fn name_inside(folder: &str, from: &str, path: &str) -> Option<String> {
     if path.contains('[') || is_odd(path) {
         return None;
     }
@@ -85,5 +85,5 @@ pub(super) fn name_inside(copy: &str, from: &str, path: &str) -> Option<String> 
         }
     }
     let whole = parts.join("/");
-    Some(relative_path(copy, &whole)).filter(|name| *name != whole)
+    Some(relative_path(folder, &whole)).filter(|name| *name != whole)
 }

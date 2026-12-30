@@ -7,7 +7,7 @@ use crate::{
         permissions::{ASK, AUTO, FREE, PLAN},
     },
     common::{Reason, Res, lock, now, truncate_text},
-    db::{Decision, Project, SavedTask, Status, Task, Turn},
+    db::{Decision, SavedTask, Status, Task, Turn},
     git,
 };
 use std::{
@@ -23,15 +23,6 @@ const MARGIN: i64 = 60_000;
 const AGAIN: &str = "[Before this message the person asked you for what comes next, and you were stopped halfway. You do \
 not remember it, but whatever you had changed is still in the files.]";
 const NOW: &str = "[And this is what they ask for now:]";
-
-/// Where a new task works.
-#[derive(Default)]
-struct Place {
-    branch: String,
-    folder: PathBuf,
-    base: String,
-    started_from: String,
-}
 
 impl Engine {
     pub fn create(&self, project: &str, p: Prompt) -> Res<Task> {
@@ -52,19 +43,16 @@ impl Engine {
         let proj = proj.map(|p| self.db().project(&p.id)).transpose()?;
         let title = first_line(text, 90);
         let id = Uuid::new_v4().to_string();
-        let place = match &proj {
-            Some(proj) => self.new_copy(proj, &title)?,
+        let folder = match &proj {
+            Some(proj) => git::root(Path::new(&proj.path)).map(PathBuf::from)?,
             None => self.new_room(&id)?,
         };
-        let repo = proj.as_ref().map(|p| PathBuf::from(&p.path));
         let task = Task {
             id: id.clone(),
             project: proj.map(|p| p.id).unwrap_or_default(),
             title,
             status: Status::Queued,
-            branch: place.branch,
-            folder: place.folder.to_string_lossy().into_owned(),
-            base: place.base,
+            folder: folder.to_string_lossy().into_owned(),
             session: Uuid::new_v4().to_string(),
             ai: p.ai,
             agent: p.agent.clone(),
@@ -72,14 +60,9 @@ impl Engine {
             effort: p.effort.clone(),
             permissions: permissions.into(),
             created_at: now(),
-            started_from: place.started_from,
             ..Default::default()
         };
-        // A copy that was just made is as its branch.
-        let point = repo.map_or(Ok(String::new()), |repo| git::tree_of(&repo, &task.branch));
-        // Failing here would leave a copy that is of no task.
-        let point = point.unwrap_or_else(|e| self.without_point(&task, &e));
-        let turn = self.at_point(&task, turn, point);
+        let turn = self.at_point(&task, turn);
         {
             // Without its instruction nobody would know what to do, and it could never go on.
             let db = self.db();
@@ -118,32 +101,10 @@ impl Engine {
         Ok(())
     }
 
-    /// The copy of a new task, and the branch that is only its own.
-    fn new_copy(&self, proj: &Project, title: &str) -> Res<Place> {
-        let repo = Path::new(&proj.path);
-        let copies = self.home.join("worktrees").join(&proj.id[..8]);
-        let short = slug(title);
-        // A closed task keeps its place, also when the person has merged and deleted its branch.
-        let taken: Vec<String> = self.db().tasks()?.into_iter().map(|t| t.folder).collect();
-        let is_free = |n: &String| {
-            !git::branch_exists(repo, &format!("lacrax/{n}"))
-                && !taken.iter().any(|t| Path::new(t) == copies.join(n))
-        };
-        let name = (1..)
-            .map(|n| if n == 1 { short.clone() } else { format!("{short}-{n}") })
-            .find(is_free)
-            .unwrap_or_default();
-        let branch = format!("lacrax/{name}");
-        let folder = copies.join(&name);
-        let base = git::create_worktree(repo, &folder, &branch)?;
-        let started_from = git::current_branch(repo).unwrap_or_default();
-        Ok(Place { branch, folder, base, started_from })
-    }
-
-    fn new_room(&self, id: &str) -> Res<Place> {
+    fn new_room(&self, id: &str) -> Res<PathBuf> {
         let folder = self.chat_folder(id);
         fs::create_dir_all(&folder).map_err(|e| Reason::TaskNotPrepared.with(e))?;
-        Ok(Place { folder, ..Default::default() })
+        Ok(folder)
     }
 
     /// Continues a task that waits for the person or has already ended.
@@ -159,13 +120,10 @@ impl Engine {
     /// The same, but in the queue until that moment.
     fn send_at(&self, id: &str, p: Prompt, starts_at: i64) -> Res<()> {
         let permissions = valid_mode(&p.permissions)?;
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let t = self.db().task(id)?;
         if t.status.is_open() {
             return Err(Reason::TaskBusy.into());
-        }
-        if t.discarded {
-            return Err(Reason::WorkDiscarded.into());
         }
         if !t.is_chat() {
             // Out of Lacrax, nobody would see it work.
@@ -192,16 +150,11 @@ impl Engine {
             return Err(Reason::PromptEmpty.into());
         }
         self.drop_checks(id)?;
-        // Before `step`: in a large project it takes a while, and the watcher goes on.
-        self.restore_copy(&t)?;
-        if t.status.is_closed() {
-            self.settle_base(&t)?;
-        }
-        let t = self.db().task(id)?;
-        let point = self.point_now(&t);
-        let _step = self.lock_step();
+        let t = self.in_its_folder(t)?;
         let turn = self.prepare_turn(&t, &all)?;
-        let turn = self.at_point(&t, turn, point);
+        // Before `step`: in a large project it takes a while, and the watcher goes on.
+        let turn = self.at_point(&t, turn);
+        let _step = self.lock_step();
         let kept = turns.len() - usize::from(unread.is_some());
         self.tell_again(self.untold(&t, &turns[..kept]), &turn)?;
         {
@@ -217,20 +170,18 @@ impl Engine {
                 }
                 db.forget_comments(id, &p.comments)?;
                 db.set_start(id, starts_at)?;
-                db.set_status(id, Status::Queued, None)?;
-                // Whatever it does now is not there yet.
-                db.set_merged(id, "")
+                db.set_status(id, Status::Queued, None).map(drop)
             })?;
         }
         match (unread, last) {
             (Some(before), _) => {
                 let _ = fs::remove_dir_all(self.run(&before.id).folder());
-                let _ = self.repo_of(&t).and_then(|repo| git::forget(&repo, [id, &before.id]));
+                let _ = git::forget(Path::new(&t.folder), [id, &before.id]);
             }
             (None, Some(last)) => self.forget_unsaid(last),
             (None, None) => {}
         }
-        self.dispatch_now();
+        self.dispatch_now(true);
         self.tasks_changed();
         self.settled(id);
         self.conversation_changed(id);

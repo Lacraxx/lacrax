@@ -12,14 +12,17 @@ fn a_project_that_goes_leaves_all_in_its_place_and_comes_back_asking_again() {
     let history = rusqlite::Connection::open(m.dir.join("home/lacrax.db")).unwrap();
     history.execute("insert into allowed values (?1, 'npm test')", [&m.project]).unwrap();
     let t = m.create("permission npm test");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
+    let busy = m.create("slow one");
+    m.wait_for(&busy.id, Status::Running);
     m.engine.save_task(&m.project, &ask("Write the news")).unwrap();
     m.engine.rename_project(&m.project, " My\nshop ").unwrap();
     m.engine.rename_project(&m.project, "  ").unwrap();
-    // Its work is not in its branch yet.
+    // Nobody would see its agent at work.
     assert_eq!(m.engine.remove_project(&m.project).unwrap_err().reason, Reason::ProjectInUse);
     assert_eq!(m.engine.load_state().unwrap().allowed.len(), 1);
-    m.engine.close(&t.id, true).unwrap();
+    m.engine.stop(&busy.id).unwrap();
+    m.engine.delete(&busy.id).unwrap();
     m.engine.remove_project(&m.project).unwrap();
     let s = m.engine.load_state().unwrap();
     assert_eq!((s.projects.len(), s.saved.len(), s.allowed.len()), (0, 0, 0));
@@ -35,10 +38,8 @@ fn a_project_that_goes_leaves_all_in_its_place_and_comes_back_asking_again() {
     ] {
         assert_eq!(gone.unwrap_err().reason, Reason::ProjectMissing);
     }
-    // Its copy was still there, and goes as any other. Its folder and its branches are untouched.
-    m.engine.release_copies();
-    assert!(!Path::new(&t.folder).exists() && repo.join("README.md").exists());
-    assert!(!git_says(&repo, &["branch", "--list", &t.branch]).is_empty());
+    m.engine.settle();
+    assert!(repo.join("executed.txt").exists() && repo.join("README.md").exists());
     let back = m.engine.add_project(&repo).unwrap();
     assert_eq!((&back.id, back.name.as_str()), (&m.project, "My shop"));
     let s = m.engine.load_state().unwrap();
@@ -61,8 +62,7 @@ fn a_project_never_goes_with_a_task_that_is_just_beginning() {
         });
         assert!(task.is_ok() != gone.is_ok(), "after {wait} ms: {task:?}, {gone:?}");
         if let Ok(t) = task {
-            m.wait_for(&t.id, Status::Review);
-            m.engine.close(&t.id, true).unwrap();
+            m.wait_for(&t.id, Status::Idle);
         }
         m.engine.add_project(&m.dir.join("shop")).unwrap();
     }
@@ -75,11 +75,11 @@ fn the_files_of_a_project_are_those_that_a_new_task_finds() {
     fill(&repo, &[("src/año nuevo.ts", "one")], &[("not-yet.ts", "two")]);
     fs::remove_file(repo.join("README.md")).unwrap();
     let files = m.engine.project_files(&m.project).unwrap();
-    assert_eq!(files, ["README.md", "src/año nuevo.ts"]);
+    assert_eq!(files, ["not-yet.ts", "src/año nuevo.ts"]);
     let t = m.create("fix it");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let mut found = m.engine.work(&t.id, |work, _| work.files()).unwrap();
-    found.retain(|path| path != "new.txt");
+    found.retain(|path| !["new.txt", "README.md"].contains(&path.as_str()));
     assert_eq!(found, files, "what it makes is apart");
     assert_eq!(m.engine.project_files("").unwrap_err().reason, Reason::ProjectMissing);
 }

@@ -36,19 +36,20 @@ const statusLabels = (t: T): Record<Status, string> => ({
   running: t`In progress`,
   permission: t`Permission`,
   question: t`Question`,
-  review: t`Review`,
   stopped: t`Stopped`,
   limit: t`Limit reached`,
-  idle: t`Chat`,
-  done: t`Done`,
-  cancelled: t`Cancelled`,
+  idle: t`Finished`,
 });
 
-// A task is only like a chat when the person went back to before its first message.
-export const statusOf = (t: T, task: Task) =>
-  task.status === 'idle' && !isChat(task) ? t`Not started` : statusLabels(t)[task.status];
+// The person went back to before its first message, or it has not had one.
+export const isEmpty = (t: Task) => t.status === 'idle' && !t.decision;
 
-// With no project: nothing to review, to merge or to close.
+export const statusOf = (t: T, task: Task) => {
+  if (task.status !== 'idle') return statusLabels(t)[task.status];
+  return isChat(task) ? t`Chat` : isEmpty(task) ? t`Not started` : statusLabels(t).idle;
+};
+
+// With no project: it opens no folder of the person.
 export const isChat = (t: Pick<Task, 'project'>) => !t.project;
 
 // Its AI gives it a title once there is a subject: until then, nobody has to read "hello".
@@ -59,14 +60,15 @@ export const titleOf = (t: T, task: Task) =>
 export const isBlocked = (t: Task) =>
   ['permission', 'question', 'stopped', 'limit'].includes(t.status);
 
-// Its work is there to look at, and nobody is held up by it.
-export const isFinished = (t: Task) => t.status === 'review';
+// It ended, one way or another, and nobody has opened it since.
+export const isNews = (t: Task) => !t.is_seen && ['idle', 'stopped', 'limit'].includes(t.status);
 
-// What ended is news only until it is opened: with ten of them, what is urgent would be lost.
-export const needsYou = (t: Task) => isBlocked(t) || (isFinished(t) && !t.is_seen);
+// A chat with an answer that nobody has read. It holds nobody up.
+export const isUnread = (t: Task) => isChat(t) && t.status === 'idle' && !t.is_seen;
 
-// A chat with an answer that nobody has read.
-export const isUnread = (t: Task) => t.status === 'idle' && !t.is_seen;
+// Its agent waits, or it ended and that is news: with ten of them, what is urgent would be lost.
+export const needsYou = (t: Task) =>
+  t.status === 'permission' || t.status === 'question' || (isNews(t) && !isUnread(t));
 
 // Something to begin with, over another one of them but never over what the person wrote.
 export const beginWith = (written: string, given: string, all: string[]) =>
@@ -85,24 +87,11 @@ export const waitsForLimit = (t: Task) => t.status === 'queued' && t.starts_at >
 // Its agent is alive: at work, or waiting for a permission.
 export const hasAgent = (t: Task) => t.status === 'running' || t.status === 'permission';
 
-export const isClosed = (t: Task) => t.status === 'done' || t.status === 'cancelled';
-
-// By its files: an image adds no lines. The tasks of before only have those.
-const hasChanges = (t: Task) => t.files + t.added + t.removed > 0;
-
-// Closed, with changes that are in its branch.
-export const hasWork = (t: Task) => isClosed(t) && !t.discarded && hasChanges(t);
-
-// "https://github.com/ana/shop/pull/12" is "ana/shop#12".
-export const pullName = (url: string) =>
-  url.replace(/^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2');
-
-const NAMED = 3;
-export function fileList(t: T, files: string[]) {
-  const named = files.slice(0, NAMED).join(', ');
-  const more = files.length - NAMED;
-  return more > 0 ? t`${named} and ${more} more` : named;
-}
+// Whose agent is at work in the same folder. Until it ends, this one waits in the queue.
+export const aheadOf = (task: Task, all: Task[]) =>
+  task.status === 'queued' && !waitsForLimit(task)
+    ? all.find((x) => x.folder === task.folder && x.id !== task.id && hasAgent(x))
+    : undefined;
 
 export const emptyPrompt = (
   o: Pick<Prompt, 'ai' | 'model' | 'effort' | 'permissions'>,
@@ -185,17 +174,22 @@ export const subjectOf = ({ verb, text }: { verb: Verb | null; text: string }) =
 const doingLine = (t: T, doing: NonNullable<Task['doing']>) =>
   `${verbs(t)[doing.verb][0]} ${subjectOf(doing)}`.trim();
 
+// Two at once in a folder would write over each other.
+export function startsAfter(t: T, ahead: Task) {
+  const title = titleOf(t, ahead);
+  return t`It starts when “${title}” ends`;
+}
+
 // The second line of a task in the queue: what it needs and where, or what its agent is on.
-export function taskLine(t: T, x: Task, project: string): string {
+export function taskLine(t: T, x: Task, project: string, ahead?: Task): string {
   switch (x.status) {
     case 'idle':
-      return isChat(x) ? t`Chat` : t`Not started, in ${project}`;
+      if (isChat(x)) return t`Chat`;
+      return isEmpty(x) ? t`Not started, in ${project}` : t`Finished in ${project}`;
     case 'permission':
       return isChat(x) ? t`Permission in a chat` : t`Permission in ${project}`;
     case 'question':
       return t`Question in ${project}`;
-    case 'review':
-      return t`To review in ${project}`;
     case 'stopped':
       return isChat(x) ? t`Stopped in a chat` : t`Stopped in ${project}`;
     case 'limit': {
@@ -206,16 +200,8 @@ export function taskLine(t: T, x: Task, project: string): string {
       return x.doing ? doingLine(t, x.doing) : t`Thinking…`;
     case 'queued': {
       const [name, moment] = [aiNames[x.ai], formatMoment(x.starts_at)];
-      return waitsForLimit(x) ? t`Waits for ${name} until ${moment}` : t`Starting…`;
-    }
-    case 'done':
-    case 'cancelled': {
-      const { merged_into } = x;
-      if (x.discarded) return t`Discarded in ${project}`;
-      if (merged_into) return t`Already in ${merged_into}`;
-      if (x.pull_request) return t`Its PR is on GitHub`;
-      if (x.status === 'cancelled') return t`Cancelled in ${project}`;
-      return hasWork(x) ? t`In its branch, ${project}` : t`Done in ${project}`;
+      if (waitsForLimit(x)) return t`Waits for ${name} until ${moment}`;
+      return ahead ? startsAfter(t, ahead) : t`Starting…`;
     }
   }
 }

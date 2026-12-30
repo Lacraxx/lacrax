@@ -15,8 +15,6 @@ export function TaskFacts({ task }: { task: Task }) {
         <>
           <dt>{t`Project`}</dt>
           <dd>{app.project(task.project)?.name}</dd>
-          <dt>{t`Branch`}</dt>
-          <dd className="selectable">{task.branch}</dd>
         </>
       )}
       <dt>{t`Model`}</dt>

@@ -5,7 +5,7 @@ use super::line::Token;
 /// What each value has to be for its command to stay a reading.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Takes {
-    /// Inside the copy.
+    /// Inside the folder.
     Path,
     /// The same, or a file of another commit: "HEAD:src/a.ts".
     Revision,
@@ -148,7 +148,7 @@ const RG_FILES: Reader = Reader {
     is_exact: true,
 };
 
-/// Of git, only what looks. Given a place outside the copy, `git diff` would read it.
+/// Of git, only what looks. Given a place outside the folder, `git diff` would read it.
 const GIT: Reader = Reader {
     names: &["status", "diff", "log", "show", "ls-files", "rev-parse"],
     switches: &[

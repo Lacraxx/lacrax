@@ -78,7 +78,7 @@ test('a part that ends folds, unless somebody went up to read', async () => {
 
 test('once it ends, the box says how many were done and what it did', async () => {
   const { person } = await open({
-    load_state: at('review'),
+    load_state: at('idle'),
     conversation: [asked, list('done', 'done', 'done'), ...WORK, message({ text: 'All set' })],
   });
   const summary = (await chat().findByText('3 tasks done')).closest('summary')!;

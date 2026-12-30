@@ -25,24 +25,24 @@
 
 1. **You ask.** Write what you need, attach files or a folder, and pick an AI and a model, or an agent of your own. With no project it is a chat. With one, it is a task.
    - An agent is your AI, working your way: you say what you want it for, your AI builds it, and nothing of it is created or changed until you say yes.
-2. **A task works on its own copy.** Each agent gets its own worktree and branch, so several at once never collide. When you close the task, its work stays in the branch and the copy is deleted.
+2. **A task works in your folder,** as it is right now and on the branch you have open. In another project, another agent can work at the same time. In the same one, the next task waits its turn.
 3. **It waits for you.** When it needs something, its task is marked wherever you are in Lacrax. The others keep going.
 4. **You decide.** Approve, answer or correct in the chat itself, also while it works, and the next one that waits is one press away.
-5. **You keep it or not.** Merge its changes into your branch, ready for you to read and commit, create a PR on GitHub, or discard them.
+5. **You keep it or not.** See each line it changed, and only those. Ask it to commit, push or open a pull request, or go back to before any message.
 
 ## Nothing important happens without you
 
 - **It works alone, and stops where it matters.** The reviewer of its own AI looks at each step, and you are asked before it uploads, publishes or does something dangerous. If you prefer, it asks for everything, or for nothing: you choose it for each task.
 - **No answer, no permission.** If you don't reply in time or something fails, the permission is denied.
-- **Your folder changes only when you say so.** Agents work on copies, with your last commit and your `.env` files. Merging is yours to press: it never mixes with changes you have not committed, nor makes the commit for you.
+- **What is yours stays yours.** Going back undoes only what the agent did, and what you put aside can be recovered. It is told to commit only when you ask for it, and only with the files it changed. Your `.env` files are asked for before they are changed.
 - **It uses the Claude Code and the Codex you already have**, each with your own session and your own plan, and one of them is enough. Lacrax never reads or stores their credentials.
 - **You can close the window.** Lacrax stays next to the clock, your agents keep working and it lets you know when one needs you. Quitting stops them, after asking you, and you can resume them later.
 - **It updates without getting in your way.** A new version comes while you work and goes in when you close the window or press Restart. Your agents keep working.
-- **Your data stays on your machine.** No accounts, no telemetry. Each AI still sends its own company what it needs to answer, as always: Claude Code to Anthropic, and Codex to OpenAI. A PR goes to GitHub only when you create it, after showing you where and with what words.
+- **Your data stays on your machine.** No accounts, no telemetry. Each AI still sends its own company what it needs to answer, as always: Claude Code to Anthropic, and Codex to OpenAI. Before your code goes anywhere else, you are asked.
 
 ## Install
 
-You need Windows 11, [Git](https://git-scm.com/downloads/win) and an account that includes [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). If you have neither of the two programs, Lacrax installs the one you choose and opens its window for you to sign in. To create PRs, also [GitHub CLI](https://cli.github.com).
+You need Windows 11, [Git](https://git-scm.com/downloads/win) and an account that includes [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex). If you have neither of the two programs, Lacrax installs the one you choose and opens its window for you to sign in. For pull requests, also [GitHub CLI](https://cli.github.com).
 
 Download the installer from the [latest release](https://github.com/Lacraxx/lacrax/releases) and open it. It asks for no administrator rights. It is not signed for Windows yet, so you will see an unknown publisher warning: [SECURITY.md](SECURITY.md) says how to check that the file came from this repository.
 

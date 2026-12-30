@@ -27,13 +27,13 @@ fn what_is_asked_for_is_kept_whole_or_not_at_all() {
     assert!(m.engine.db().tasks().unwrap().is_empty(), "one that could never go on");
     history.execute_batch("drop trigger cut").unwrap();
     let t = m.create("fix it");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let history = cut_before(&m, "update of status on tasks");
     let e = m.engine.send(&t.id, prompt("and the header")).unwrap_err();
     assert_eq!((e.reason, turns(&t)), (Reason::HistoryError, 1), "a message nobody would send");
     history.execute_batch("drop trigger cut").unwrap();
     m.engine.send(&t.id, prompt("and the header")).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(turns(&t), 2);
 }
 
@@ -50,7 +50,7 @@ fn it_never_works_more_alone_than_its_task_says() {
     assert_eq!((asks.permissions.as_str(), &asked(&asks)["code"]), ("default", &json!("npm test")));
     history.execute_batch("drop trigger cut").unwrap();
     m.engine.answer(&t.id, &Bench::id(&asks), true, None, true).unwrap();
-    assert_eq!(m.wait_for(&t.id, Status::Review).permissions, "auto");
+    assert_eq!(m.wait_for(&t.id, Status::Idle).permissions, "auto");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn catches_up_when_reopened() {
     let t = second.db().task(&t.id).unwrap();
     assert_eq!(t.status, Status::Permission);
     second.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let notices =
         m.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Notice { .. })).count();
     assert_eq!(notices, 2, "one for the permission and one at the end");
@@ -83,7 +83,7 @@ fn an_update_leaves_the_working_agents_their_permissions() {
     fs::write(Path::new(&t.folder).join("go"), "").unwrap();
     let t = m.wait_for(&t.id, Status::Permission);
     second.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(fs::read_to_string(Path::new(&t.folder).join("executed.txt")).unwrap(), "npm test");
 }
 
@@ -94,10 +94,10 @@ fn a_request_is_answered_once_and_a_message_is_sent_once() {
     let t = m.wait_for(&t.id, Status::Permission);
     let id = Bench::id(&t);
     assert_eq!(at_once(|| m.engine.answer(&t.id, &id, true, None, false).is_ok()), 1);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let more = || Prompt { text: "one more thing".into(), ..Default::default() };
     assert_eq!(at_once(|| m.engine.send(&t.id, more()).is_ok()), 1);
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(m.engine.db().turns(&t.id).unwrap().len(), 2);
 }
 
@@ -105,7 +105,9 @@ fn a_request_is_answered_once_and_a_message_is_sent_once() {
 fn quitting_stops_every_agent_and_lets_none_begin() {
     let m = bench();
     let asks = m.wait_for(&m.create("permission npm test").id, Status::Permission);
-    let slow = m.wait_for(&m.create("slow").id, Status::Running);
+    let slow = Prompt { text: "slow".into(), ..Default::default() };
+    let slow = m.engine.create(&m.other_project(), slow).unwrap();
+    let slow = m.wait_for(&slow.id, Status::Running);
     assert_eq!(m.engine.active(), 2);
     m.events.lock().unwrap().clear();
     m.engine.stop_all();
@@ -133,7 +135,7 @@ fn quitting_stops_every_agent_and_lets_none_begin() {
             sleep(Duration::from_millis(50));
         }
     };
-    until(&waits.id, Status::Review);
+    until(&waits.id, Status::Idle);
     assert_eq!(status(&again, &asks.id), Status::Stopped);
     again.resume(&asks.id, Prompt::default(), "permission npm test").unwrap();
     until(&asks.id, Status::Permission);
@@ -150,7 +152,7 @@ fn quitting_right_after_an_agent_ends_keeps_what_it_did() {
         sleep(Duration::from_millis(20));
     }
     m.engine.stop_all();
-    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Review);
+    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Idle);
 }
 
 #[test]
@@ -176,7 +178,7 @@ fn stopping_a_task_that_just_ended_keeps_its_ending() {
         heard.recv().unwrap();
         slow.stop(&t.id).unwrap();
     });
-    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Review);
+    assert_eq!(m.engine.db().task(&t.id).unwrap().status, Status::Idle);
 }
 
 #[test]
@@ -189,7 +191,7 @@ fn a_failure_with_one_task_stops_neither_the_rest_nor_the_watcher() {
     })
     .unwrap();
     let t0 = Instant::now();
-    while watcher.db().task(&good.id).unwrap().status != Status::Review {
+    while watcher.db().task(&good.id).unwrap().status != Status::Idle {
         assert!(t0.elapsed() < Duration::from_secs(20));
         watcher.tick();
         sleep(Duration::from_millis(50));
@@ -213,10 +215,8 @@ fn many_at_once() {
         finished.store(true, std::sync::atomic::Ordering::Relaxed);
         v
     });
-    let branches: std::collections::HashSet<_> = created.iter().map(|t| &t.branch).collect();
-    assert_eq!(branches.len(), 8);
     for t in &created {
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         assert_eq!(m.engine.db().turns(&t.id).unwrap().len(), 1);
     }
 }

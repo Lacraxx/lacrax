@@ -43,7 +43,7 @@ pub(crate) fn script(line: &str) -> Option<String> {
 
 /// The model can choose its shell: any other one is shown, whatever it is called.
 fn is_of_windows(program: &str) -> bool {
-    // Anywhere else, that path is a file that the copy of the agent can have.
+    // Anywhere else, that path is a file that the folder of the agent can have.
     if !cfg!(windows) {
         return false;
     }

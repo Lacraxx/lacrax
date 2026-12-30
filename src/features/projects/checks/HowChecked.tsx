@@ -142,10 +142,9 @@ function Looking({ project, look }: { project: string; look: Look }) {
   );
 }
 
-function lastTime(t: ReturnType<typeof useT>, { check, last, seconds, gone }: KnownCheck) {
+function lastTime(t: ReturnType<typeof useT>, { last, seconds, gone }: KnownCheck) {
   const time = secondsWord(t, seconds);
   if (gone) return t`It does not run until you look at it.`;
-  if (check.when === 'once' && last !== 'failed') return t`What the others need before they begin.`;
   if (last === 'passed')
     return seconds ? t`The last time it passed, in ${time}.` : t`The last time it passed.`;
   if (last === 'failed') return t`The last time it failed.`;
@@ -207,7 +206,7 @@ function Applied({
           <CheckLine
             key={one.check.command}
             check={one.check}
-            mark={one.gone ? 'wait' : markOf(one.last, one.check.when === 'once')}
+            mark={one.gone ? 'wait' : markOf(one.last)}
             note={lastTime(t, one)}
             onWhen={(when) => {
               const next = list.map(({ check }) =>
@@ -222,7 +221,7 @@ function Applied({
         <span className="grow">
           <b>{t`Check by itself when a task ends`}</b>
           <small className="muted">
-            {t`It runs code that the agent wrote, without asking you. Off, you have a button when it ends.`}
+            {t`It runs code that the agent wrote, without asking you. Off, you have a button next to its changes.`}
           </small>
         </span>
         <input

@@ -10,24 +10,28 @@ const at = (status: Status, hoursAgo: number, id = `${status} ${hoursAgo}`) => {
 };
 const names = (tasks: ReturnType<typeof at>[]) => tasks.map((x) => x.id);
 
-test('whoever cannot go on comes first, then what ended, what works and what is closed', () => {
-  const seen = { ...at('review', 9), id: 'seen', is_seen: true };
-  const tasks = [at('done', 1), seen, at('running', 1), at('review', 6), at('permission', 5)];
-  expect(names(listOf([...tasks, at('stopped', 2), at('cancelled', 40)]))).toEqual([
+// It ended, and the person has already opened it
+const seen = (hoursAgo: number) => ({ ...at('idle', hoursAgo), is_seen: true });
+
+test('whoever cannot go on comes first, then what ended, what works and the rest', () => {
+  const tasks = [seen(1), seen(9), at('running', 1), at('idle', 6), at('permission', 5)];
+  expect(names(listOf([...tasks, at('stopped', 2)]))).toEqual([
     'permission 5',
     'stopped 2',
-    'review 6',
+    'idle 6',
     'running 1',
-    'seen',
-    'done 1',
-    'cancelled 40',
+    'idle 1',
+    'idle 9',
   ]);
 });
 
-test('under a project is all that is alive, and the last ones that were closed', () => {
-  const tasks = [at('done', 1), at('done', 2), at('done', 3), at('running', 9), at('review', 4)];
+test('under a project is all that is alive, and the last ones', () => {
+  const tasks = [seen(1), seen(2), seen(3), at('running', 9), at('question', 4)];
   const under = (open?: string, most = 3) => names(leavesOf(tasks, open, most));
-  expect(under()).toEqual(['done 1', 'review 4', 'running 9']);
-  expect(under(undefined, 1), 'never hides one that is alive').toEqual(['review 4', 'running 9']);
-  expect(under('done 3'), 'nor the open one').toEqual(['done 3', 'review 4', 'running 9']);
+  expect(under()).toEqual(['idle 1', 'question 4', 'running 9']);
+  const alive = ['question 4', 'running 9'];
+  expect(under(undefined, 1), 'never hides one that is alive').toEqual(alive);
+  expect(under('idle 3'), 'nor the open one').toEqual(['idle 3', ...alive]);
+  const pinned = tasks.map((x) => (x.id === 'idle 3' ? { ...x, is_pinned: true } : x));
+  expect(names(leavesOf(pinned, undefined, 1)), 'nor a pinned one').toEqual(['idle 3', ...alive]);
 });

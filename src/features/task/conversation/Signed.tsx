@@ -6,7 +6,7 @@ import { TaskFace } from '@lacrax/components/who/TaskFace';
 import type { Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { classes } from '@lacrax/utils/classes';
-import { subjectOf, verbFor } from '@lacrax/utils/tasks';
+import { aheadOf, startsAfter, subjectOf, verbFor } from '@lacrax/utils/tasks';
 import type { Step } from '@lacrax/utils/turns';
 import styles from './Signed.module.css';
 
@@ -33,6 +33,7 @@ export function Signed({
   const isBusy = isWriting || !!now;
   const does = compacts ? 'compact' : !isWorking ? 'rest' : isBusy ? 'work' : 'think';
   const isWaiting = task.status === 'queued';
+  const ahead = aheadOf(task, app.tasks);
   // The name is not for a screen reader: it heard it before the work, as the title of all this.
   return (
     <div className={classes(styles.signed, isWorking && styles.live)}>
@@ -72,9 +73,11 @@ export function Signed({
                 ? t`Working…`
                 : isWaiting && task.is_compacting
                   ? t`It starts once the conversation is compacted`
-                  : isWaiting
-                    ? t`Starting…`
-                    : t`Thinking…`}
+                  : ahead
+                    ? startsAfter(t, ahead)
+                    : isWaiting
+                      ? t`Starting…`
+                      : t`Thinking…`}
           </Working>
         )}
       </div>

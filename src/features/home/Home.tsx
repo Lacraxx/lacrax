@@ -9,7 +9,7 @@ import { waitingOf } from '@lacrax/utils/lists';
 import { Ways } from './Ways';
 import styles from './Home.module.css';
 
-// Where Lacrax begins. What is written here is a chat or, with a project, a task in its copy.
+// Where Lacrax begins. What is written here is a chat or, with a project, a task in its folder.
 export function Home() {
   const app = useApp();
   const t = useT();

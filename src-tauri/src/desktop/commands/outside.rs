@@ -23,7 +23,7 @@ pub(crate) fn open_folder(app: AppHandle, engine: Backend, task: String) -> Res<
     open_in_the_system(&app, folder)
 }
 
-/// The folder of the person, and not the copy of a task.
+/// The folder of a project.
 #[tauri::command(async)]
 pub(crate) fn open_project(engine: Backend, project: String) -> Res<()> {
     let folder = engine.db().project(&project)?.path;

@@ -44,7 +44,7 @@ export function workplace() {
   writeFileSync(join(repo, 'README.md'), '# Shop\n');
   git(repo, 'add', '.');
   git(repo, 'commit', '-qm', 'start');
-  // Everything that would show if an agent had touched the folder of the person
+  // How the folder of the person is: what changed in it, and where git has it
   const picture = () =>
     ['status --porcelain', 'rev-parse HEAD', 'branch --show-current'].map((command) =>
       git(repo, ...command.split(' ')),
@@ -67,20 +67,11 @@ export function newPc(place) {
   return { ...place, env: { ...Object.fromEntries(known), ...env } };
 }
 
-// Gives the repository a GitHub that is a folder, and tells the fake GitHub CLI how it is
-export function onGithub({ folder, home, own }) {
-  const github = join(folder, 'github');
-  mkdirSync(github);
-  git(github, 'init', '-q', '--bare');
+// Says that the repository is on GitHub, and tells the fake GitHub CLI that nobody signed in
+export function onGithub({ home, own }) {
   own('remote', 'add', 'origin', 'https://github.com/ana/shop.git');
-  own('config', `url.${github}.pushInsteadOf`, 'https://github.com/ana/shop.git');
-  const [main] = own('branch', '--show-current').split('\n');
-  const state = { permission: 'WRITE', visibility: 'PRIVATE', branches: [main] };
-  writeFileSync(join(home, 'gh.json'), JSON.stringify(state));
-  return {
-    uploaded: () => git(github, 'for-each-ref', '--format=%(refname:short)'),
-    leave: () => own('remote', 'remove', 'origin'),
-  };
+  writeFileSync(join(home, 'gh.json'), '{}');
+  return { leave: () => own('remote', 'remove', 'origin') };
 }
 
 const processes = (which, show) => {

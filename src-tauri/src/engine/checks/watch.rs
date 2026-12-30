@@ -5,29 +5,11 @@ use crate::{
     ai::{self, EventReader, Message, MessageKind, Verb},
     common::{Problem, Reason, Res, now},
     db::{Check, CheckRun, Status, Step, StepState, Task, Turn, When},
-    engine::{Engine, copies::has_copy},
+    engine::Engine,
     git,
 };
-use std::{fs, path::Path};
+use std::path::Path;
 use uuid::Uuid;
-
-/// The commands that got a copy ready: a file next to its index, which goes away with it.
-const READY: &str = "lacrax-ready";
-
-fn ready_in(copy: &Path) -> Vec<String> {
-    let file = git::own_file(copy, READY).ok();
-    let text = file.and_then(|f| fs::read(f).ok()).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
-}
-
-/// If it cannot be written down, they run once more: nothing else.
-fn note_ready(copy: &Path, commands: impl Iterator<Item = String>) {
-    let mut all = ready_in(copy);
-    all.extend(commands);
-    if let (Ok(file), false) = (git::own_file(copy, READY), all.is_empty()) {
-        let _ = fs::write(file, serde_json::json!(all).to_string());
-    }
-}
 
 /// Those that its agent ran itself, just as they are, and that no action after them could change.
 fn passed_in<'a>(list: &'a [Check], said: &[Message]) -> Vec<&'a Check> {
@@ -67,7 +49,6 @@ impl Engine {
         let list = self.db().checks(project)?.list;
         let line = |c: &Check| {
             let when = match c.when {
-                When::Once => "once, before the others, since a new copy is not ready for them",
                 When::Always => "always",
                 When::Paths => &format!("if something in {} changed", c.paths.join(", ")),
                 When::Asked => "only if the person asks for it",
@@ -80,45 +61,40 @@ impl Engine {
         }
         Ok(format!(
             "\n\nThe person has chosen how the work in this project is checked when you end, with these commands, at the \
-             top of your copy. You can run them yourself while you work, each one just as it is written:{all}"
+             top of the project. You can run them yourself while you work, each one just as it is written:{all}"
         ))
     }
 
-    /// Runs some of the checks that the person approved, and no other command, in the copy.
+    /// Runs some of the checks that the person approved, and no other command, in their folder.
     pub fn check_task(&self, id: &str, commands: &[String]) -> Res<()> {
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let t = self.db().task(id)?;
-        if t.status != Status::Review || !has_copy(&t) {
+        if t.status != Status::Idle || t.is_chat() {
             return Err(Reason::RequestGone.into());
         }
         self.mend_task(id)?;
         let list = self.db().checks(&t.project)?.list;
-        let copy = Path::new(&t.folder);
-        let is_there = |c: &&Check| scripts::gone(&c.command, read_in(copy)).is_none();
-        let is_asked = |c: &&Check| c.when != When::Once && commands.contains(&c.command);
+        let folder = Path::new(&t.folder);
+        let is_there = |c: &&Check| scripts::gone(&c.command, read_in(folder)).is_none();
+        let is_asked = |c: &&Check| commands.contains(&c.command);
         let asked: Vec<_> = list.iter().filter(is_asked).filter(is_there).collect();
         if asked.is_empty() {
             return Err(Reason::RequestGone.into());
         }
-        let ready = ready_in(copy);
-        let once = list.iter().filter(|c| c.when == When::Once && !ready.contains(&c.command));
-        let step = |c: &Check| Step {
-            command: c.command.clone(),
-            is_once: c.when == When::Once,
-            ..Default::default()
-        };
-        let steps: Vec<_> = once.chain(asked).map(step).collect();
+        let step = |c: &Check| Step { command: c.command.clone(), ..Default::default() };
+        let steps: Vec<_> = asked.into_iter().map(step).collect();
         // Before `step`: in a large project it takes a while, and the watcher goes on.
         let tree = self.tree_now(&t)?;
         {
             let _step = self.lock_step();
+            self.is_alone(&t)?;
             let is_running = self.db().open_check_runs()?.iter().any(|r| r.task == id);
-            if self.is_leaving() || is_running || self.db().task(id)?.status != Status::Review {
+            if self.is_leaving() || is_running || self.db().task(id)?.status != Status::Idle {
                 return Err(Reason::TaskBusy.into());
             }
             let turn = self.last_turn(id)?.id;
             let run = Uuid::new_v4().to_string();
-            let (pid, started_at) = runner::open(&self.program, &self.run(&run), copy, &steps)?;
+            let (pid, started_at) = runner::open(&self.program, &self.run(&run), folder, &steps)?;
             let saved = self.db().create_check_run(&CheckRun {
                 id: run,
                 task: id.into(),
@@ -150,12 +126,24 @@ impl Engine {
         Ok(())
     }
 
-    /// Before the files of a copy change or go away: what they said would be of other ones.
+    /// Before the files of its folder change: what they said would be of other ones.
     pub(in crate::engine) fn drop_checks(&self, id: &str) -> Res<()> {
         let open = self.db().open_check_runs()?;
         for r in open.iter().filter(|r| r.task == id) {
             ai::stop(r.pid, r.started_at);
             self.db().close_check_run(&r.id, "", &[])?;
+        }
+        Ok(())
+    }
+
+    /// The same with those of any task, before an agent begins to work there.
+    pub(in crate::engine) fn drop_checks_in(&self, folder: &str) -> Res<()> {
+        let open = self.db().open_check_runs()?;
+        for r in open {
+            if self.db().task(&r.task)?.folder == folder {
+                self.drop_checks(&r.task)?;
+                self.checks_changed(&r.task);
+            }
         }
         Ok(())
     }
@@ -208,8 +196,8 @@ impl Engine {
 
     /// Its program is gone: what it managed to say is what there is.
     fn end_checks(&self, r: &CheckRun) -> Res<()> {
-        // While git looks at the copy nobody takes it away, nor puts other files in it.
-        let _copies = self.lock_copies();
+        // While git looks at the folder, nobody puts other files in it.
+        let _folders = self.lock_folders();
         if !self.db().open_check_runs()?.iter().any(|open| open.id == r.id) {
             return Ok(());
         }
@@ -218,8 +206,7 @@ impl Engine {
             s.state = StepState::Unfinished;
         }
         let t = self.db().task(&r.task)?;
-        let after =
-            if has_copy(&t) { self.moved_since(&t, &r.tree) } else { Ok(Default::default()) };
+        let after = self.moved_since(&t, &r.tree);
         {
             let db = self.db();
             // If git cannot say how the files are, nobody knows what this was said of.
@@ -229,19 +216,14 @@ impl Engine {
                 db.close_check_run(&r.id, &tree, &moved)
             })?;
         }
-        let once = steps.into_iter().filter(|s| s.is_once && s.state == StepState::Passed);
-        note_ready(Path::new(&t.folder), once.map(|s| s.command));
-        // What they left there of their own goes in the branch too: the person has to see it.
-        self.count_changes(&t)?;
-        self.tasks_changed();
         self.checks_changed(&r.task);
         after.map(drop)
     }
 
     /// Once for each turn that ends: what its agent had already checked, and what runs by itself.
     fn look_at_ended(&self, id: &str) -> Res<()> {
-        let copies = self.lock_copies();
-        // Read with the lock taken: the person may have closed it, or gone on with it.
+        let folders = self.lock_folders();
+        // Read with the lock taken: the person may have gone on with it.
         if !self.db().unchecked_tasks()?.iter().any(|x| x == id) {
             return Ok(());
         }
@@ -263,49 +245,49 @@ impl Engine {
             ..Default::default()
         })?;
         self.checks_changed(id);
-        if checks.alone_since > 0 && t.since >= checks.alone_since && has_copy(&t) {
+        if checks.alone_since > 0 && t.since >= checks.alone_since {
             let changed = self.changed_in(&t)?;
             let due = checks.list.iter().filter(|c| is_due(c, &changed));
             let due: Vec<_> = due.map(|c| c.command.clone()).collect();
-            drop(copies);
+            drop(folders);
             // The exam is of Lacrax, also when its agent says that it passed.
             let begun = if due.is_empty() { Ok(()) } else { self.check_task(id, &due) };
             // The person got there first: nothing went wrong.
-            let is_late = |p: &Problem| matches!(p.reason, Reason::RequestGone | Reason::TaskBusy);
+            let is_late = |p: &Problem| {
+                matches!(p.reason, Reason::RequestGone | Reason::TaskBusy | Reason::FolderBusy)
+            };
             begun.or_else(|p| if is_late(&p) { Ok(()) } else { Err(p) })?;
         }
         own.map(drop)
     }
 
     fn checked_by_agent(&self, t: &Task, last: &Turn, list: &[Check]) -> Res<(String, Vec<Step>)> {
-        if !has_copy(t) {
-            return Ok(Default::default());
-        }
         let mut reader = EventReader::new(t.ai, &t.folder);
         reader.read(&self.run(&last.id).events());
         let passed = passed_in(list, &reader.messages);
         if passed.is_empty() {
             return Ok(Default::default());
         }
-        let copy = Path::new(&t.folder);
-        let once = passed.iter().filter(|c| c.when == When::Once);
-        note_ready(copy, once.map(|c| c.command.clone()));
+        let folder = Path::new(&t.folder);
         let since = self.at_rest_since(t, Some(last))?;
-        let is_later = |path: &String| {
-            let touched = copy.join(path).metadata().and_then(|m| m.modified()).ok();
+        let is_later = |path: &str| {
+            let touched = folder.join(path).metadata().and_then(|m| m.modified()).ok();
             since.zip(touched).is_some_and(|(since, touched)| touched > since)
         };
-        if self.changed_in(t)?.iter().any(is_later) {
-            // Somebody went on after it.
+        let tree = self.tree_now(t)?;
+        let is_own = |path: &str| last.own.iter().any(|b| b.path == path);
+        // Somebody else changed a file while it worked, or went on after it: also back to before.
+        let is_of_others = last.point.is_empty()
+            || git::own_between(folder, &last.point, &tree, None)?.iter().any(|b| !is_own(&b.path));
+        if is_of_others || last.own.iter().any(|b| is_later(&b.path)) {
             return Ok(Default::default());
         }
         let step = |c: &&Check| Step {
             command: c.command.clone(),
-            is_once: c.when == When::Once,
             state: StepState::Passed,
             ..Default::default()
         };
-        Ok((self.tree_now(t)?, passed.iter().map(step).collect()))
+        Ok((tree, passed.iter().map(step).collect()))
     }
 }
 

@@ -4,16 +4,6 @@
   flex: none;
   padding: 8px 24px 16px;
 }
-.offer {
-  max-width: 720px;
-  margin: 0 auto 8px;
-}
-.gone {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 12px 24px 20px;
-  color: var(--muted);
-}
 .next {
   display: flex;
   align-items: center;

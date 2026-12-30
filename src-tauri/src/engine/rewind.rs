@@ -3,22 +3,18 @@
 use super::{
     Engine, Said,
     compact::runs_of,
-    copies::has_copy,
     watch::{outcome, ran_out},
 };
 use crate::{
-    common::{Problem, Reason, Res, now},
+    common::{Reason, Res, now},
     db::{Rewind, Status, Task, Turn},
-    git::{self, Now},
+    git::{self, Before, Now},
 };
 use serde::Serialize;
-use std::{
-    path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::path::Path;
 use uuid::Uuid;
 
-/// What going back would do to the files of the copy, as they are now.
+/// What going back would do to the files of its agent, as they are now.
 #[derive(Serialize, Debug, Default, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct RewindCheck {
@@ -35,114 +31,81 @@ struct Turning<'a> {
     place: &'a str,
     aside: &'a [Turn],
     back: Option<&'a Rewind>,
-    point: &'a str,
+    /// The files that move, as they are about to be. The rest are of the person.
+    files: Vec<Before>,
     session: String,
     session_started: bool,
     forks_at: String,
 }
 
 /// Where a message is in its conversation, if everything can be again as it was before it.
-fn way_back(t: &Task, turns: &[Turn], turn: &str) -> Res<usize> {
-    if t.discarded {
-        return Err(Reason::WorkDiscarded.into());
-    }
+fn way_back(turns: &[Turn], turn: &str) -> Res<usize> {
     let at = turns.iter().position(|x| x.id == turn).ok_or(Reason::RequestGone)?;
-    if turns[at].point.is_empty() {
-        return Err(Reason::PointMissing.into());
-    }
-    is_same_base(t, &turns[at].base).map(|()| at)
+    if turns[at].point.is_empty() { Err(Reason::PointMissing.into()) } else { Ok(at) }
 }
 
-/// Its agent brought what others did: with the files of before, merging its branch would undo it.
-fn is_same_base(t: &Task, then: &str) -> Res<()> {
-    if t.base == then { Ok(()) } else { Err(Reason::BranchMovedOn.into()) }
+/// With the files of before, what others did since `head` would be undone with nobody knowing.
+fn undoes_nothing(t: &Task, head: &str, came: Option<String>, files: &[Before]) -> Res<()> {
+    let folder = Path::new(&t.folder);
+    match came {
+        Some(commit) if git::would_undo(folder, head, &commit, files)? => {
+            Err(Reason::BranchMovedOn.into())
+        }
+        _ => Ok(()),
+    }
 }
 
 impl Engine {
-    /// Every file of the copy as it is now. Without it the task goes on, and nobody can go back.
-    pub(super) fn point_now(&self, t: &Task) -> String {
-        if t.is_chat() {
-            return String::new();
-        }
-        let tree = self
-            .repo_of(t)
-            .and_then(|repo| Now::of(&repo, Path::new(&t.folder), &t.branch).map(|n| n.tree));
-        tree.unwrap_or_else(|e| self.without_point(t, &e))
-    }
-
-    pub(super) fn without_point(&self, t: &Task, e: &Problem) -> String {
-        self.log.write(&format!("point of {}: {:?}, {}", t.id, e.reason, e.detail));
-        String::new()
-    }
-
-    /// The turn that is about to begin, with how everything was right before it.
-    pub(super) fn at_point(&self, t: &Task, turn: Turn, point: String) -> Turn {
-        let keep = |point: &String| {
-            self.repo_of(t).and_then(|repo| git::keep(&repo, [&t.id, &turn.id], point))
-        };
-        let kept = if point.is_empty() { Ok(()) } else { keep(&point) };
-        let point = kept.map_or_else(|e| self.without_point(t, &e), |()| point);
-        Turn { point, base: t.base.clone(), ..turn }
-    }
-
-    /// A task with its conversation. What the person merged of it is still its own work.
+    /// A task with its conversation.
     fn read_whole(&self, id: &str) -> Res<(Task, Vec<Turn>, Vec<Rewind>)> {
-        let t = self.db().task(id)?;
-        if t.status.is_closed() && !t.discarded {
-            self.settle_base(&t)?;
-        }
         let db = self.db();
         Ok((db.task(id)?, db.turns(id)?, db.rewinds(id)?))
     }
 
+    /// The files that its agent changed from one of its turns on, as they were before it.
+    fn files_before(&self, t: &Task, turns: &[Turn]) -> Res<Vec<Before>> {
+        let files = self.own_since(t, turns)?;
+        undoes_nothing(t, &turns[0].base, self.brought_since(t, &turns[0]), &files)?;
+        Ok(files)
+    }
+
     pub fn check_rewind(&self, id: &str, turn: &str) -> Res<RewindCheck> {
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let (t, turns, _) = self.read_whole(id)?;
-        let at = way_back(&t, &turns, turn)?;
-        let (repo, copy) = (self.repo_of(&t)?, Path::new(&t.folder));
-        if !has_copy(&t) {
-            let way = git::way(&repo, &git::tree_of(&repo, &t.branch)?, &turns[at].point)?;
-            return Ok(RewindCheck { gone: way.gone, back: way.back, own: Vec::new() });
-        }
-        let look = || Now::of(&repo, copy, &t.branch);
+        let at = way_back(&turns, turn)?;
+        self.is_alone(&t)?;
+        let folder = Path::new(&t.folder);
+        let look = || -> Res<git::Way> {
+            let files = self.files_before(&t, &turns[at..])?;
+            let now = Now::of(folder)?;
+            git::way(folder, &now.tree, &now.with(&files)?)
+        };
         // Its agent may be halfway through writing one of them.
-        let now = look().or_else(|e| if t.status.is_open() { look() } else { Err(e) })?;
-        let git::Way { gone, back } = git::way(copy, &now.tree, &turns[at].point)?;
+        let git::Way { gone, back } =
+            look().or_else(|e| if t.status.is_open() { look() } else { Err(e) })?;
         let since = self.at_rest_since(&t, turns.last())?;
         let is_own = |path: &&String| {
-            let touched = copy.join(path).metadata().and_then(|m| m.modified()).ok();
+            let touched = folder.join(path).metadata().and_then(|m| m.modified()).ok();
             since.zip(touched).is_some_and(|(since, touched)| touched > since)
         };
         let own = gone.iter().chain(&back).filter(is_own).cloned().collect();
         Ok(RewindCheck { gone, back, own })
     }
 
-    /// When Lacrax or an agent last wrote in the copy. Nothing: there is an agent at work in it.
-    pub(super) fn at_rest_since(&self, t: &Task, last: Option<&Turn>) -> Res<Option<SystemTime>> {
-        if t.status.is_open() {
-            return Ok(None);
-        }
-        let ended = last.and_then(|x| self.run(&x.id).done().metadata().ok()?.modified().ok());
-        let moved = self
-            .db()
-            .rewinds(&t.id)?
-            .last()
-            .map(|r| UNIX_EPOCH + Duration::from_millis(r.created_at.max(0).unsigned_abs()));
-        Ok(ended.max(moved))
-    }
-
     /// Everything as it was before a message, which the person gets back to write it again.
     pub fn rewind(&self, id: &str, turn: &str) -> Res<Said> {
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let (t, turns, _) = self.read_whole(id)?;
         self.db().project(&t.project)?;
-        way_back(&t, &turns, turn)?;
+        way_back(&turns, turn)?;
+        self.is_alone(&t)?;
         self.stop(id)?;
-        self.restore_copy(&t)?;
+        let t = self.in_its_folder(t)?;
         // Again: what its agent did until it stopped counts too.
-        let (t, turns, _) = self.read_whole(id)?;
-        let at = way_back(&t, &turns, turn)?;
+        let (_, turns, _) = self.read_whole(id)?;
+        let at = way_back(&turns, turn)?;
         let (before, aside) = turns.split_at(at);
+        let files = self.files_before(&t, aside)?;
         let (session, forks_at) = self.last_known(&t, before)?.unwrap_or_default();
         let session_started = !session.is_empty();
         let session = if session_started { session } else { Uuid::new_v4().to_string() };
@@ -152,7 +115,7 @@ impl Engine {
                 place: before.last().map_or("", |x| &x.id),
                 aside,
                 back: None,
-                point: &aside[0].point,
+                files,
                 session,
                 session_started,
                 forks_at,
@@ -170,32 +133,38 @@ impl Engine {
 
     /// Everything as it was when the person went back. What is in its place now is put aside.
     pub fn recover(&self, id: &str, rewind: &str) -> Res<()> {
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let (t, turns, rewinds) = self.read_whole(id)?;
         self.db().project(&t.project)?;
         if t.status.is_open() {
             return Err(Reason::TaskBusy.into());
         }
+        self.is_alone(&t)?;
         self.stop(id)?;
-        if t.discarded {
-            return Err(Reason::WorkDiscarded.into());
-        }
         let r = rewinds.iter().find(|r| r.id == rewind).ok_or(Reason::RequestGone)?;
+        if r.point.is_empty() {
+            return Err(Reason::PointMissing.into());
+        }
         // It may have been put aside itself: that one goes first.
         let at = match turns.iter().position(|x| x.id == r.place) {
             Some(i) => i + 1,
             None if r.place.is_empty() => 0,
             None => return Err(Reason::RequestGone.into()),
         };
-        is_same_base(&t, &r.base)?;
-        self.restore_copy(&t)?;
+        let t = self.in_its_folder(t)?;
+        let folder = Path::new(&t.folder);
+        // Those that it moved, as they were then. Of what was done since, how it was before that.
+        let back = git::own_between(folder, &r.point, &r.goes_to, None)?;
+        let files = git::first_of(back.into_iter().chain(self.own_since(&t, &turns[at..])?));
+        let came = git::brought(folder, &r.base, r.created_at / 1000);
+        undoes_nothing(&t, &r.base, came, &files)?;
         self.turn_to(
             &t,
             &Turning {
                 place: &r.place,
                 aside: &turns[at..],
                 back: Some(r),
-                point: &r.point,
+                files,
                 session: r.session.clone(),
                 session_started: r.session_started,
                 forks_at: r.forks_at.clone(),
@@ -206,26 +175,28 @@ impl Engine {
     /// The files first, and then the conversation: closing Lacrax in between leaves all as it was.
     fn turn_to(&self, t: &Task, to: &Turning) -> Res<()> {
         self.drop_checks(&t.id)?;
-        let (repo, copy) = (self.repo_of(t)?, Path::new(&t.folder));
-        let now_there = Now::of(&repo, copy, &t.branch)?.covering(to.point)?;
-        let git::Way { gone, back } = git::way(copy, &now_there.tree, to.point)?;
+        let folder = Path::new(&t.folder);
+        let now_there = Now::of(folder)?;
+        let then = now_there.with(&to.files)?;
+        let now_there = now_there.covering(&then)?;
+        let git::Way { gone, back } = git::way(folder, &now_there.tree, &then)?;
         let left = Rewind {
             id: Uuid::new_v4().to_string(),
             task: t.id.clone(),
             place: to.place.into(),
             point: now_there.tree.clone(),
-            goes_to: to.point.into(),
-            base: t.base.clone(),
+            goes_to: then.clone(),
+            base: git::head(folder).unwrap_or_default(),
             session: t.session.clone(),
             session_started: t.session_started,
             forks_at: t.forks_at.clone(),
             files: (gone.len() + back.len()) as u32,
             created_at: now(),
         };
-        git::keep(&repo, [&t.id, &left.id], &left.point)?;
+        git::keep(folder, [&t.id, &left.id], &left.point)?;
         self.db().begin_rewind(&left)?;
-        if let Err(e) = now_there.go_to(to.point) {
-            self.forget_rewind(&repo, &left)?;
+        if let Err(e) = now_there.go_to(&then) {
+            self.forget_rewind(folder, &left)?;
             return Err(e);
         }
         let is_empty = to.aside.is_empty() && left.files == 0;
@@ -260,8 +231,7 @@ impl Engine {
                     ..t.clone()
                 };
                 db.set_session(&t.id, &now)?;
-                db.set_start(&t.id, 0)?;
-                db.set_merged(&t.id, "")
+                db.set_start(&t.id, 0)
             })
         };
         if let Err(e) = noted {
@@ -271,7 +241,7 @@ impl Engine {
         }
         // Only to keep it alive: with its row gone, nobody would ever ask for it.
         for id in to.back.iter().map(|r| &r.id).chain(is_empty.then_some(&left.id)) {
-            let _ = git::forget(&repo, [&t.id, id]);
+            let _ = git::forget(folder, [&t.id, id]);
         }
         self.stand(t)?;
         self.tasks_changed();
@@ -339,58 +309,61 @@ impl Engine {
         &turns[first..]
     }
 
-    fn forget_rewind(&self, repo: &Path, r: &Rewind) -> Res<()> {
+    fn forget_rewind(&self, folder: &Path, r: &Rewind) -> Res<()> {
         self.db().forget_rewind(&r.id)?;
-        let _ = git::forget(repo, [&r.task, &r.id]);
+        let _ = git::forget(folder, [&r.task, &r.id]);
         Ok(())
     }
 
     fn put_back(&self, t: &Task, r: &Rewind) -> Res<()> {
-        let (repo, copy) = (self.repo_of(t)?, Path::new(&t.folder));
-        if has_copy(t) {
-            let now_there = Now::of(&repo, copy, &t.branch)?.covering(&r.point)?;
+        let folder = Path::new(&t.folder);
+        if git::is_worktree(folder) {
+            let files = git::own_between(folder, &r.point, &r.goes_to, None)?;
+            let now_there = Now::of(folder)?;
+            let then = now_there.with(&files)?;
+            let now_there = now_there.covering(&then)?;
             let from = |tree: &str| -> Res<Vec<String>> {
-                let way = git::way(copy, &now_there.tree, tree)?;
+                let way = git::way(folder, &now_there.tree, tree)?;
                 Ok(way.gone.into_iter().chain(way.back).collect())
             };
             // Neither as before nor as they were going to be: somebody wrote them since then.
-            let (before, after) = (from(&r.point)?, from(&r.goes_to)?);
-            let files = before.iter().filter(|path| after.contains(path)).count() as u32;
-            let own = (files > 0).then(|| self.keep_own(t, &repo, &now_there.tree, files));
+            let (before, after) = (from(&then)?, from(&r.goes_to)?);
+            let written = before.iter().filter(|path| after.contains(path)).count() as u32;
+            let own = (written > 0).then(|| self.keep_own(t, &now_there.tree, &then, written));
             let own = own.transpose()?;
-            now_there.go_to(&r.point)?;
+            now_there.go_to(&then)?;
             if let Some(own) = own {
                 self.db().end_rewind(&own, now())?;
             }
         }
-        self.forget_rewind(&repo, r)
+        self.forget_rewind(folder, r)
     }
 
-    /// What somebody wrote in the copy meanwhile is put aside too, with no message.
-    fn keep_own(&self, t: &Task, repo: &Path, tree: &str, files: u32) -> Res<String> {
+    /// What somebody wrote in those files meanwhile is put aside too, with no message.
+    fn keep_own(&self, t: &Task, tree: &str, then: &str, files: u32) -> Res<String> {
+        let folder = Path::new(&t.folder);
         let last = self.db().last_turn(&t.id)?;
         let own = Rewind {
             id: Uuid::new_v4().to_string(),
             task: t.id.clone(),
             place: last.map(|x| x.id).unwrap_or_default(),
             point: tree.into(),
-            // Until the others are back, these are the ones that are there.
-            goes_to: tree.into(),
-            base: t.base.clone(),
+            goes_to: then.into(),
+            base: git::head(folder).unwrap_or_default(),
             session: t.session.clone(),
             session_started: t.session_started,
             forks_at: t.forks_at.clone(),
             files,
             created_at: now(),
         };
-        git::keep(repo, [&t.id, &own.id], tree)?;
+        git::keep(folder, [&t.id, &own.id], tree)?;
         self.db().begin_rewind(&own)?;
         Ok(own.id)
     }
 
     /// Lacrax closed while the files moved: they are again as before, and nothing was put aside.
     pub(super) fn mend(&self) -> Res<()> {
-        let _copies = self.lock_copies();
+        let _folders = self.lock_folders();
         let halfway = self.db().halfway()?;
         for r in halfway {
             if let Err(e) = self.mend_task(&r.task) {
@@ -400,7 +373,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Before anything else is done in its copy: later, what came next would go away with it.
+    /// Before anything else is done in its folder: later, what came next would go away with it.
     pub(super) fn mend_task(&self, id: &str) -> Res<()> {
         let mut halfway = self.db().halfway()?;
         halfway.retain(|r| r.task == id);

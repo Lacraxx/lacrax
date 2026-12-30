@@ -24,7 +24,7 @@ test('a turn goes from what was asked to what the agent says at the end', () => 
     you('And?'),
     says('Yes'),
   ];
-  const turns = turnsOf(said, 'review');
+  const turns = turnsOf(said, 'idle');
   expect(turns.map(({ asked }) => asked?.text)).toEqual(['Fix it', 'And?']);
   expect(turns.map(({ answer }) => answer?.text)).toEqual(['Fixed', 'Yes']);
   expect(turns.map(({ work }) => work.map(({ text }) => text))).toEqual([
@@ -39,7 +39,7 @@ test('while it works, or if it stopped, the last thing it said is not its answer
     turnsOf(said, status).map(({ answer }) => answer?.text);
   for (const status of ['queued', 'running', 'permission', 'stopped', 'limit'] as const)
     expect(answers(status)).toEqual(['One', undefined]);
-  for (const status of ['review', 'question', 'done', 'cancelled'] as const)
+  for (const status of ['idle', 'question'] as const)
     expect(answers(status)).toEqual(['One', 'Half wa']);
 });
 
@@ -65,7 +65,7 @@ test('what it is on now is told once, and what may be its answer is in its place
   // Nothing moves when it ends: its words were already where its answer goes
   const said = ['Let me look', 'a.ts'];
   expect(parts('running', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
-  expect(parts('review', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
+  expect(parts('idle', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
   // It was stopped before doing anything: all it said is there
   expect(parts('stopped', says('Half wa'))).toEqual([[], undefined, ['Half wa'], false]);
 });
@@ -73,7 +73,7 @@ test('what it is on now is told once, and what may be its answer is in its place
 test('what is summed up between two turns is in none of them, and in the middle of one it is', () => {
   const summed = (change: Partial<Message> = {}) => message({ kind: 'compacted', ...change });
   const said = [you('Fix it'), says('Fixed'), summed({ live: true, between_turns: true })];
-  const [first, line, ...rest] = turnsOf(said, 'review');
+  const [first, line, ...rest] = turnsOf(said, 'idle');
   expect([first!.isLast, first!.answer?.text, line!.compacted?.at]).toEqual([true, 'Fixed', 2]);
   expect(rest).toEqual([]);
 
@@ -82,7 +82,7 @@ test('what is summed up between two turns is in none of them, and in the middle 
   const { done, now, isBoxed } = partsOf(turn!, true);
   expect([now?.kind, done.length, isBoxed]).toEqual(['compacted', 1, true]);
   // With nothing else done there is no box to open: its line is enough.
-  const only = turnsOf([you('Hi'), summed(), says('Hello')], 'review')[0]!;
+  const only = turnsOf([you('Hi'), summed(), says('Hello')], 'idle')[0]!;
   expect([partsOf(only, false).isBoxed, partsOf(only, false).done.length]).toEqual([false, 1]);
 
   const marks = (change: Partial<Message>) =>

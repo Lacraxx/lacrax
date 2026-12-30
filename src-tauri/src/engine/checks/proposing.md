@@ -3,8 +3,8 @@ You say how the work of a coding agent is checked in one project. You have no to
 Answer with only one JSON object, and nothing before or after it:
 {"checks": [{"name": "", "command": "", "when": "", "paths": [], "why": ""}], "has_tests": true, "note": ""}
 
-- "command": exactly as it is run at the top of the project. Join with && only what belongs together. Only commands that the files below show to exist. Never one that publishes, deploys, deletes, changes the code (such as a formatter that writes), or touches anything outside of the project.
-- "when": "once" (gets a new copy of the project ready, as installing the dependencies: each copy starts without them), "always", "paths" (only if something in one of "paths" changed) or "asked" (slow, opens windows, or needs a service or a key).
+- "command": exactly as it is run at the top of the project. Join with && only what belongs together. Only commands that the files below show to exist. It runs in the folder where the person works, with their dependencies already there. Never one that installs, publishes, deploys, deletes, changes the code (such as a formatter that writes), or touches anything outside of the project.
+- "when": "always", "paths" (only if something in one of "paths" changed) or "asked" (slow, opens windows, or needs a service or a key).
 - "paths": only with "paths". Folders, which end in "/", or whole files. No patterns.
 - "name" and "why": plain words, one short line each, for somebody who may not program. "name" says what is checked, not the program.
 - As few as cover the project, up to six, the fastest first. Never two that check the same.

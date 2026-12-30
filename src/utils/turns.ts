@@ -52,9 +52,6 @@ const isLook = (m: Message) => isDone(m) && (m.verb === 'read' || m.verb === 'se
 const CHANGES: (Verb | null)[] = ['edit', 'write', 'delete'];
 export const isChange = (m: Message) => isDone(m) && CHANGES.includes(m.verb);
 
-// The message that an answer goes back to: the last one that the person can go back to.
-export const lastAsked = (messages: Message[] = []) => messages.findLast((m) => m.turn);
-
 // The attempt that the person has just gone back from: they have asked for nothing since.
 export function lastAttempt(messages: Message[] = []) {
   const aside = messages.at(-1)?.aside;

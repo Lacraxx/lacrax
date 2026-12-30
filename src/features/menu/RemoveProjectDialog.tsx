@@ -4,9 +4,9 @@ import { ConfirmDialog } from '@lacrax/components/page/ConfirmDialog';
 import { Button } from '@lacrax/components/ui/Button';
 import { Dialog } from '@lacrax/components/ui/Dialog';
 import { api, type Project } from '@lacrax/lib/api';
-import { isClosed } from '@lacrax/utils/tasks';
+import { isActive } from '@lacrax/utils/tasks';
 
-// Out of Lacrax, and nothing else. With a task open its work could be lost of sight, so it stays.
+// Out of Lacrax, and nothing else. With a task at work nobody would see what it does, so it stays.
 export function RemoveProjectDialog({
   project: { id, name },
   onClose,
@@ -17,8 +17,8 @@ export function RemoveProjectDialog({
   const app = useApp();
   const t = useT();
   const own = app.tasks.filter((task) => task.project === id);
-  const open = own.filter((task) => !isClosed(task)).length;
-  if (open > 0)
+  const many = own.filter(isActive).length;
+  if (many > 0)
     return (
       <Dialog
         name={t`${name} cannot be removed yet`}
@@ -40,7 +40,7 @@ export function RemoveProjectDialog({
         }
       >
         <p>
-          {t`{${open} | one: It has # open task. Finish it or discard it first, and its work is not lost. | other: It has # open tasks. Finish them or discard them first, and their work is not lost.}`}
+          {t`{${many} | one: It has # task at work. Stop it first, or wait for it to end. | other: It has # tasks at work. Stop them first, or wait for them to end.}`}
         </p>
       </Dialog>
     );
@@ -56,7 +56,7 @@ export function RemoveProjectDialog({
       onLose={() => void remove()}
       onClose={onClose}
     >
-      <p>{t`Your folder and its branches stay as they are.`}</p>
+      <p>{t`Your folder stays as it is.`}</p>
       <p className="muted">
         {own.length
           ? t`Its tasks are no longer seen, and they are back if you add the folder again.`

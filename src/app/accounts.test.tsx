@@ -8,7 +8,7 @@ moveClock();
 
 test('the foot of the sidebar says what is used of Claude, and opens its page', async () => {
   const { person, rust } = await open({
-    load_state: state([task('review')], { accounts: [claude({}, limits)] }),
+    load_state: state([task('idle')], { accounts: [claude({}, limits)] }),
   });
   expect(rust.asked('refresh_account')).toHaveLength(1);
   // The window that ends first, and not the week.
@@ -20,14 +20,14 @@ test('the foot of the sidebar says what is used of Claude, and opens its page', 
   await person.click(screen.getByRole('button', { name: 'Check now' }));
   expect(rust.asked('refresh_account')).toHaveLength(2);
   // Whatever opens a task leaves this page.
-  await rust.tell('open-task', 'review');
-  expect(screen.getByRole('heading', { level: 1, name: 'A task in review' })).toBeTruthy();
+  await rust.tell('open-task', 'idle');
+  expect(screen.getByRole('heading', { level: 1, name: 'A task in idle' })).toBeTruthy();
 });
 
 test('without a session, Claude Code opens its own sign-in, and coming back checks it', async () => {
   const signedOut = claude({ signed_in: false, email: '', plan: '' });
   const { person, rust } = await open({
-    load_state: state([task('review')], { accounts: [signedOut] }),
+    load_state: state([task('idle')], { accounts: [signedOut] }),
   });
   await person.click(screen.getByRole('button', { name: /Claude.*Sign in/ }));
   await person.click(screen.getByRole('button', { name: 'Sign in' }));

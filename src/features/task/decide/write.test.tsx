@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { message, permission, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
-import { box, choose, decision, inMain, list, open, sidebar } from '@lacrax/test/window';
+import { box, choose, decision, done, inMain, list, open, sidebar } from '@lacrax/test/window';
 
 moveClock();
 
@@ -72,14 +72,13 @@ test.each([
 });
 
 test('what was being written is there again after looking at another task', async () => {
-  const review = task('review', { id: 'draft' });
-  const { rust, person } = await open({ load_state: state([review, task('done')]) });
+  const review = task('idle', { id: 'draft' });
+  const { rust, person } = await open({ load_state: state([review, done()]) });
   await person.type(box(), 'Shorter names');
-  await choose(person, 'A task in done');
+  await choose(person, 'A task that is done');
   expect(box().value).toBe('');
-  await choose(person, 'A task in review');
+  await choose(person, 'A task in idle');
   expect(box().value).toBe('Shorter names');
-  expect(decision().getByRole('button', { name: 'Mark as done' })).toBeTruthy();
   await person.click(inMain().getByRole('button', { name: 'Send' }));
   expect(rust.asked('send_message')[0]).toMatchObject({ prompt: { text: 'Shorter names' } });
 });
@@ -113,7 +112,7 @@ test('a working agent is written to, and what it has not read can be taken back'
 });
 
 test('what is chosen while it works is for the next message, and says so', async () => {
-  const at = (status: 'running' | 'review') => state([task(status, { id: 'later' })]);
+  const at = (status: 'running' | 'idle') => state([task(status, { id: 'later' })]);
   const { rust, person } = await open({ load_state: at('running') });
   // In both of its menus, and only while it works
   expect(inMain().getAllByText('From the next message on')).toHaveLength(2);
@@ -126,20 +125,19 @@ test('what is chosen while it works is for the next message, and says so', async
   // It is still what was chosen once that one is on its way
   await waitFor(() => expect(box().value).toBe(''));
   expect(inMain().getByRole('button', { name: 'Permissions: Plan only' })).toBeTruthy();
-  rust.answer('load_state', at('review'));
+  rust.answer('load_state', at('idle'));
   await rust.tell('tasks');
-  await screen.findByRole('region', { name: 'Pending decision' });
-  expect(inMain().queryByText('From the next message on')).toBeNull();
+  await waitFor(() => expect(inMain().queryByText('From the next message on')).toBeNull());
 });
 
 test('what is written while it works is there to send when it finishes', async () => {
-  const at = (status: 'running' | 'review', since: number) =>
+  const at = (status: 'running' | 'idle', since: number) =>
     state([task(status, { id: 'finishes', since, added: 3 })]);
   const { rust, person } = await open({ load_state: at('running', 1) });
   await person.type(box(), 'And the');
-  rust.answer('load_state', at('review', 2));
+  rust.answer('load_state', at('idle', 2));
   await rust.tell('tasks');
-  await screen.findByRole('region', { name: 'Pending decision' });
+  await waitFor(() => expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull());
   // Still writing: nothing moved from under the person
   await person.keyboard(' tests');
   expect(box().value).toBe('And the tests');

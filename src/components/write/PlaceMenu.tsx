@@ -10,7 +10,7 @@ import styles from './PlaceMenu.module.css';
 
 const LINES = '[role=menuitemradio], [role=menuitem]';
 
-// Where it works: nowhere, which is a chat, or in a copy of a project.
+// Where it works: nowhere, which is a chat, or in the folder of a project.
 export function PlaceMenu({
   project,
   onChange,

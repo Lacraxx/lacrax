@@ -47,7 +47,7 @@ const review = (change: Partial<TaskReview> = {}): TaskReview => ({
   ...change,
 });
 
-async function openChanges(answers: Record<string, unknown> = {}, own = task('review')) {
+async function openChanges(answers: Record<string, unknown> = {}, own = task('idle')) {
   const all = await open({
     load_state: state([{ ...own, files: 2, agent: 'mara' }], { agents: [agent()] }),
     list_changes: FILES,
@@ -88,7 +88,7 @@ test('in two columns, what was is next to what is, and it stays chosen', async (
   expect(rust.asked('save_settings')).toMatchObject([{ settings: { two_columns: true } }]);
   rust.answer(
     'load_state',
-    state([task('review')], { settings: { ...settings, two_columns: true } }),
+    state([task('idle')], { settings: { ...settings, two_columns: true } }),
   );
   await rust.tell('tasks');
   const pair = await waitFor(() => {
@@ -116,7 +116,7 @@ test('a file that was seen folds and is counted, until it changes', async () => 
   expect(file().queryByRole('region')).toBeNull();
   expect(screen.getByText('1 of 2')).toBeTruthy();
   expect(rust.asked('see_file')).toEqual([
-    { task: 'review', path: PRICE, version: FILES[0]!.version, on: true },
+    { task: 'idle', path: PRICE, version: FILES[0]!.version, on: true },
   ]);
   const seen = [{ path: PRICE, version: FILES[0]!.version }];
   rust.answer('task_review', review({ seen }));
@@ -128,7 +128,7 @@ test('a file that was seen folds and is counted, until it changes', async () => 
   expect(seenBox().checked).toBe(true);
 
   rust.answer('list_changes', [{ ...FILES[0]!, version: 'another' }, FILES[1]]);
-  await rust.tell('checks', 'review');
+  await rust.tell('checks', 'idle');
   expect(await file().findByText('Changed since you saw it')).toBeTruthy();
   expect(seenBox().checked).toBe(false);
   expect(screen.getByText('0 of 2')).toBeTruthy();
@@ -145,7 +145,7 @@ test('what cannot be compared line by line is told in words', async () => {
   expect(file('empty.png').getByText(/It is an image/)).toBeTruthy();
   expect(file('data.bin').getByText(/It is not text/)).toBeTruthy();
   await person.click(file('empty.png').getByRole('button', { name: 'Open in VS Code' }));
-  expect(rust.asked('open_editor')).toEqual([{ task: 'review' }]);
+  expect(rust.asked('open_editor')).toEqual([{ task: 'idle' }]);
   expect(rust.asked('file_diff')).toEqual([]);
   expect(file('package-lock.json').getByText(/It is very long/)).toBeTruthy();
   await person.click(file('package-lock.json').getByRole('button', { name: 'Show it anyway' }));
@@ -179,7 +179,7 @@ test('a line is commented where it is, and it is kept if it could not be saved',
   await person.click(again.getByRole('button', { name: 'Save' }));
   const said = await again.findByRole('article');
   expect(rust.asked('add_comment').at(-1)).toEqual({
-    task: 'review',
+    task: 'idle',
     path: PRICE,
     line: 2,
     code: 'tax',
@@ -247,11 +247,11 @@ test('what was said is changed or taken away, and several are not lost with one 
   await person.click(file().getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(rust.asked('rewrite_comment')).toEqual([
-      { task: 'review', comment: 'Say why', words: 'Say it better' },
+      { task: 'idle', comment: 'Say why', words: 'Say it better' },
     ]),
   );
   await person.click(file().getAllByRole('button', { name: 'Remove' })[1]!);
-  expect(rust.asked('forget_comments')).toEqual([{ task: 'review', comments: ['And here'] }]);
+  expect(rust.asked('forget_comments')).toEqual([{ task: 'idle', comments: ['And here'] }]);
 
   await person.click(inMain().getByRole('button', { name: 'Remove the comments' }));
   await person.click(dialog('Remove the 2 comments?').getByRole('button', { name: 'Remove them' }));
@@ -300,7 +300,7 @@ test('a comment is in sight also when its file is not read line by line', async 
 });
 
 test('comments alone do not answer a question that has just come', async () => {
-  const working = task('running', { id: 'review' });
+  const working = task('running', { id: 'idle' });
   const { rust, person } = await openChanges(
     { task_review: review({ comments: [placed()] }) },
     working,
@@ -308,7 +308,7 @@ test('comments alone do not answer a question that has just come', async () => {
   await inMain().findByText('1 comment');
   const { pass } = stopClock();
   const decision = { question: 'Which one?', options: ['A', 'B'] };
-  rust.answer('load_state', state([task('question', { id: 'review', since: 5, decision })]));
+  rust.answer('load_state', state([task('question', { id: 'idle', since: 5, decision })]));
   await rust.tell('tasks');
   await screen.findByText('An answer waits for you');
   fireEvent.click(inMain().getByRole('button', { name: 'Send' }));
@@ -317,19 +317,6 @@ test('comments alone do not answer a question that has just come', async () => {
   pass(1000);
   await person.click(inMain().getByRole('button', { name: 'Send' }));
   expect(rust.asked('send_message')).toHaveLength(1);
-});
-
-test('what ended is decided on with the changes of now, never with those of before', async () => {
-  const { rust, person } = await openChanges({}, task('running', { id: 'review' }));
-  await person.click(beside().getByRole('button', { name: 'Back to the chat' }));
-  let answer: (files: FileChange[]) => void = () => {};
-  rust.answer('list_changes', () => new Promise((done) => (answer = done)));
-  rust.answer('load_state', state([task('review', { since: 5, files: 1 })]));
-  await rust.tell('tasks');
-  const card = within(await screen.findByRole('region', { name: 'Pending decision' }));
-  expect(card.queryByRole('button', { name: PRICE })).toBeNull();
-  answer([fileChange('src/last.ts')]);
-  expect(await card.findByRole('button', { name: 'src/last.ts' })).toBeTruthy();
 });
 
 test('one that was not sent is in sight also when its file has no changes any more', async () => {
@@ -365,12 +352,12 @@ test('in the conversation, a comment leads to its file while it can be seen', as
 });
 
 test('while its agent ends, what is being read stays', async () => {
-  const { rust } = await openChanges({}, task('running', { id: 'review' }));
+  const { rust } = await openChanges({}, task('running', { id: 'idle' }));
   const lines = await code();
   rust.answer('list_changes', () => new Promise(() => {}));
-  rust.answer('load_state', state([task('review', { since: 5 })]));
+  rust.answer('load_state', state([task('idle', { since: 5 })]));
   await rust.tell('tasks');
-  expect(await screen.findByText('It finished. Say if it is good')).toBeTruthy();
+  await waitFor(() => expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull());
   expect(lines.isConnected && box()).toBeTruthy();
   fireEvent.scroll(lines.closest('section')!.parentElement!);
   expect(texts(lines).length).toBeGreaterThan(3);

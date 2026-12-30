@@ -25,10 +25,10 @@ mod checks;
 mod compact;
 mod context;
 mod conversation;
-mod copies;
+mod folder;
+mod github;
 mod helper;
 mod projects;
-mod pulls;
 mod review;
 mod rewind;
 mod said;
@@ -42,13 +42,12 @@ pub use agents::{AgentPage, FileEdit, Made, NewAgent, Stage, Suggestion, Talk};
 pub use attached::{Looked, look_at};
 pub use checks::{CheckRow, KnownCheck, Looking, ProjectChecks, TaskChecks, run_checks};
 use conversation::Readers;
-pub use copies::Loss;
+pub use github::ProjectRepo;
 pub use projects::ProjectPage;
-pub use pulls::{ProjectRepo, PullCheck, PullOffer};
 pub use review::{Delivery, PlacedComment, TaskReview};
 pub use rewind::RewindCheck;
 pub use said::Said;
-pub use words::{ToAvoid, Words, WordsFor};
+pub use words::ToAvoid;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -161,12 +160,10 @@ pub struct Engine {
     readers: Mutex<Readers>,
     /// Whatever changes a task holds it, and reads the task after taking it: never before.
     step: Mutex<()>,
-    /// Two tasks with the same name never pick the same branch. Taken before the other two.
+    /// No task begins in a project that goes away meanwhile. Taken before the other two.
     creating: Mutex<()>,
-    /// The copies of closed tasks: taken before `step`, never after.
-    copies: Mutex<()>,
-    /// Two uploads of the same task never make two pull requests.
-    publishing: Mutex<()>,
+    /// The files where the tasks work: taken before `step`, never after.
+    folders: Mutex<()>,
     /// Who writes something for the person right now. Taken after `step`.
     writing: words::Writing,
     /// The programs that winget is bringing, each with its pid and when it began.
@@ -201,8 +198,7 @@ impl Engine {
             readers: Mutex::default(),
             step: Mutex::default(),
             creating: Mutex::default(),
-            copies: Mutex::default(),
-            publishing: Mutex::default(),
+            folders: Mutex::default(),
             writing: Mutex::default(),
             installing: Mutex::default(),
             leaving: AtomicBool::default(),

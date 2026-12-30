@@ -102,6 +102,22 @@ const MIGRATIONS: &[&str] = &[
        id text primary key, task text not null references tasks (id), place text not null, pid integer not null default 0,
        started_at integer not null default 0, closed integer not null default 0, asked_at integer not null);
      create index compactions_of_a_task on compactions (task);",
+    // A task works in the folder of its project: of a copy, there is nothing to go back to here.
+    "alter table turns add column own text not null default '[]';
+     update turns set point = '', base = '';
+     delete from rewinds where is_done = 0;
+     update rewinds set point = '', goes_to = '', base = '';
+     update tasks set is_seen = 1 where status in ('done', 'cancelled');
+     update tasks set status = 'idle' where status in ('review', 'done', 'cancelled');
+     update tasks set base = '', files = 0, added = 0, removed = 0;
+     alter table tasks drop column branch;
+     alter table tasks drop column started_from;
+     alter table tasks drop column merged_into;
+     alter table tasks drop column discarded;
+     alter table tasks drop column pull_request;
+     alter table tasks drop column uploaded;
+     update checks set proposal = 'null', list =
+       (select json_group_array(json(value)) from json_each(list) where json_extract(value, '$.when') <> 'once');",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

@@ -5,7 +5,7 @@ import { check, failure, projectChecks } from '@lacrax/test/backend';
 import { goTo, open } from '@lacrax/test/agents';
 import { stopClock } from '@lacrax/test/clock';
 
-const once = check({ name: 'Get the copy ready', command: 'npm ci', when: 'once' });
+const types = check({ name: 'Types', command: 'npm run types' });
 const places = check({ when: 'paths', paths: ['src/'] });
 const slow = check({ name: 'From start to end', command: 'npm run e2e', when: 'asked' });
 const known = (own: KnownCheck['check'], change: Partial<KnownCheck> = {}): KnownCheck => ({
@@ -16,7 +16,7 @@ const known = (own: KnownCheck['check'], change: Partial<KnownCheck> = {}): Know
   ...change,
 });
 const proposal = (change: Partial<CheckProposal> = {}): CheckProposal => ({
-  checks: [once, places, slow],
+  checks: [types, places, slow],
   note: '',
   has_tests: true,
   asked: '',
@@ -75,7 +75,7 @@ test('an AI proposes how a project is checked, and nothing runs until the person
   menu.getByRole('menuitemradio', { name: /^Always/ }).click();
   await press('Apply');
   expect(rust.asked('save_checks')).toEqual([
-    { project: 'shop', checks: [once, { ...places, when: 'always' }, slow] },
+    { project: 'shop', checks: [types, { ...places, when: 'always' }, slow] },
   ]);
 });
 
@@ -90,7 +90,7 @@ test('a click that was for what led to the proposal does not apply it', async ()
 });
 
 test('what the person asks to change is all that they have to look at', async () => {
-  const before = [once, places, slow];
+  const before = [types, places, slow];
   const { rust, panel, person, press, change } = await details(
     projectChecks({ proposal: proposal() }),
   );
@@ -101,7 +101,7 @@ test('what the person asks to change is all that they have to look at', async ()
   expect(rust.asked('propose_checks')[0]).toMatchObject({ asked: 'Never the slow one' });
   await change(
     projectChecks({
-      proposal: proposal({ checks: [once, places], before, asked: 'Never the slow one' }),
+      proposal: proposal({ checks: [types, places], before, asked: 'Never the slow one' }),
     }),
   );
   const offer = within(
@@ -109,11 +109,11 @@ test('what the person asks to change is all that they have to look at', async ()
   );
   expect(offer.getByText('It goes away.')).toBeTruthy();
   const same = offer.getByRole('button', { name: 'The other 2 stay the same' });
-  expect(offer.getByText('npm ci').closest('[hidden]')).toBeTruthy();
+  expect(offer.getByText('npm run types').closest('[hidden]')).toBeTruthy();
   await person.click(same);
-  expect(offer.getByText('npm ci').closest('[hidden]')).toBeNull();
+  expect(offer.getByText('npm run types').closest('[hidden]')).toBeNull();
   await press('Apply');
-  expect(rust.asked('save_checks')).toEqual([{ project: 'shop', checks: [once, places] }]);
+  expect(rust.asked('save_checks')).toEqual([{ project: 'shop', checks: [types, places] }]);
 });
 
 test('a proposal can be thrown away, and what there was stays', async () => {
@@ -159,7 +159,7 @@ test('a project with no tests says so, and the first ones can be asked for', asy
 
 test('what is applied says how it went, and runs by itself only if the person wants it', async () => {
   const list = [
-    known(once, { last: 'passed' }),
+    known(types, { last: 'passed' }),
     known(places, { last: 'passed', seconds: 41 }),
     known(slow, { last: 'failed' }),
   ];
@@ -176,7 +176,7 @@ test('what is applied says how it went, and runs by itself only if the person wa
     .click();
   await waitFor(() =>
     expect(rust.asked('save_checks')).toEqual([
-      { project: 'shop', checks: [once, places, { ...slow, when: 'always' }] },
+      { project: 'shop', checks: [types, places, { ...slow, when: 'always' }] },
     ]),
   );
   await press('Change');

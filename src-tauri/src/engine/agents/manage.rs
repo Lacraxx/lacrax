@@ -8,7 +8,6 @@ use crate::{
     db::{Agent, Proposal},
     engine::{
         Engine,
-        copies::throw,
         turns::{self, first_line},
     },
 };
@@ -198,7 +197,7 @@ impl Engine {
         let gone = self.gone().map_err(|e| Reason::TaskNotDeleted.with(e))?;
         let turns = self.db().agent_turns(id)?;
         for turn in turns {
-            throw(self.run(&turn.id).folder(), &gone)?;
+            self.throw(self.run(&turn.id).folder(), &gone)?;
         }
         self.empty(&gone);
         Ok(())

@@ -12,8 +12,6 @@ import type {
   Github,
   ImageAttachment,
   Looked,
-  Loss,
-  MergeCheck,
   Message,
   ModelRecord,
   Pinnable,
@@ -23,18 +21,13 @@ import type {
   ProjectPage,
   ProjectRepo,
   Prompt,
-  PullCheck,
-  PullOffer,
-  PullState,
-  PullTarget,
   RewindCheck,
   Said,
   Settings,
   Task,
   TaskChecks,
-  Words,
-  WordsFor,
   TaskReview,
+  ToAvoid,
   TrayLine,
   TrayWords,
 } from './backend';
@@ -58,7 +51,7 @@ export const api = {
     invoke<void>('rename_project', { project, name }),
   pin: (what: Pinnable, id: string, on: boolean) => invoke<void>('pin', { what, id, on }),
   projectPage: (project: string) => invoke<ProjectPage>('project_page', { project }),
-  // Those of its last commit, which is what a new task finds.
+  // As they are now in its folder, which is what a new task finds.
   projectFiles: (project: string) => invoke<string[]>('project_files', { project }),
   projectChecks: (project: string) => invoke<ProjectChecks>('project_checks', { project }),
   // With nothing in `asked`, from the start. Otherwise, what the person wants to be different.
@@ -73,9 +66,9 @@ export const api = {
   taskChecks: (task: string) => invoke<TaskChecks>('task_checks', { task }),
   checkTask: (task: string, commands: string[]) => invoke<void>('check_task', { task, commands }),
   // Nothing: it was stopped before it ended.
-  proposeWords: (task: string, what: WordsFor, ai: Ai, model: string, language: string) =>
-    invoke<Words | null>('propose_words', { task, what, ai, model, language }),
-  stopWords: (task: string, what: WordsFor) => invoke<void>('stop_words', { task, what }),
+  proposeToAvoid: (task: string, ai: Ai, model: string, language: string) =>
+    invoke<ToAvoid[] | null>('propose_to_avoid', { task, ai, model, language }),
+  stopToAvoid: (task: string) => invoke<void>('stop_to_avoid', { task }),
   stopChecks: (task: string) => invoke<void>('stop_checks', { task }),
   checkOutput: (task: string, command: string) => invoke<string>('check_output', { task, command }),
   openProjectFile: (project: string, file: string) =>
@@ -125,19 +118,9 @@ export const api = {
     invoke<void>('resume_task', { task, prompt, otherwise }),
   waitForLimit: (task: string, prompt: Prompt, otherwise: string) =>
     invoke<void>('wait_for_limit', { task, prompt, otherwise }),
-  checkMerge: (task: string) => invoke<MergeCheck>('check_merge', { task }),
-  merge: (task: string, into: string) => invoke<void>('merge_task', { task, into }),
   github: () => invoke<Github>('github_info'),
   signInGithub: () => invoke<void>('sign_in_github'),
   projectRepos: () => invoke<ProjectRepo[]>('project_repos'),
-  pullOffer: (task: string) => invoke<PullOffer>('pull_offer', { task }),
-  checkPull: (task: string) => invoke<PullCheck>('check_pull', { task }),
-  pullState: (task: string) => invoke<PullState | null>('pull_state', { task }),
-  publish: (task: string, seen: PullTarget, title: string, text: string) =>
-    invoke<void>('publish_task', { task, seen, title, text }),
-  loss: (task: string) => invoke<Loss>('discard_loss', { task }),
-  discard: (task: string) => invoke<void>('discard_task', { task }),
-  close: (task: string, done: boolean) => invoke<void>('close_task', { task, done }),
   conversation: (task: string) => invoke<Message[]>('conversation', { task }),
   // How full it is. Asked for whole, its AI also says what fills it, which takes a second.
   context: (task: string, whole: boolean) => invoke<Context | null>('context', { task, whole }),

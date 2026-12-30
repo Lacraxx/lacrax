@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ai::Ai, common::TestFolder};
+use crate::{ai::Ai, common::TestFolder, db::Status};
 use std::path::PathBuf;
 
 /// Version 1 as it was published, written out: it must not follow the code of today.
@@ -70,7 +70,9 @@ fn assert_nothing_lost(db: &Db) {
         "select title, status, (select sum(tokens) from turns where task = tasks.id) from tasks";
     let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
     let t: (String, String, u32) = db.0.query_row(ask, [], read).unwrap();
-    assert_eq!(t, ("Fix the cart".into(), "review".into(), 42));
+    // The last step leaves at rest whatever had ended.
+    let status = if version(&db.0) as usize == MIGRATIONS.len() { "idle" } else { "review" };
+    assert_eq!(t, ("Fix the cart".into(), status.into(), 42));
     let path = "select path from projects where id = 'p1'";
     let path: String = db.0.query_row(path, [], |r| r.get(0)).unwrap();
     assert_eq!(path, "C:/shop");
@@ -95,11 +97,8 @@ fn version_1_opens_with_the_program_of_today() {
         let db = Db::open(&h.path()).unwrap();
         assert_eq!(version(&db.0) as usize, MIGRATIONS.len());
         assert_nothing_lost(&db);
-        // Of before anybody could merge, discard or publish from here.
         let t = db.task("t1").unwrap();
-        assert_eq!([t.started_from, t.merged_into, t.pull_request, t.uploaded], [""; 4]);
-        assert!(!t.discarded);
-        // And when there was only one AI, and nothing to wait for.
+        // Of when there was only one AI, and nothing to wait for.
         assert_eq!((t.ai, t.starts_at), (Ai::Claude, 0));
         // And before there were agents, or anything to repeat.
         assert!(t.agent.is_empty() && db.plugin_of("t1").unwrap().is_empty());
@@ -230,6 +229,43 @@ fn a_conversation_of_before_is_whole_and_has_nothing_to_go_back_to() {
     assert_eq!((turn.asked_at, turn.point.as_str(), turn.aside.as_str()), (0, "", ""));
     assert!(db.task("t1").unwrap().forks_at.is_empty());
     assert!(db.rewinds("t1").unwrap().is_empty());
+}
+
+#[test]
+fn what_worked_in_a_copy_goes_on_in_its_project() {
+    let h = History::version_1(1);
+    drop(h.open(&MIGRATIONS[..17]).unwrap());
+    let c = Connection::open(h.path()).unwrap();
+    c.execute_batch(
+        "update turns set point = 'abc', base = 'abc';
+         insert into rewinds (id, task, place, point, goes_to, base, session, session_started, forks_at, created_at, is_done)
+           values ('w1', 't1', '', 'abc', 'abc', 'abc', 's1', 1, '', 1, 1), ('w2', 't1', '', 'abc', 'abc', 'abc', 's1', 1, '', 1, 0);
+         insert into checks (project, list) values
+           ('p1', '[{\"name\":\"Ready\",\"command\":\"npm ci\",\"when\":\"once\"},{\"name\":\"Tests\",\"command\":\"npm test\",\"when\":\"always\"}]');",
+    )
+    .unwrap();
+    for (n, status) in ["done", "cancelled", "review", "permission"].iter().enumerate() {
+        let sql = "insert into tasks (id, project, title, status, branch, folder, base, session, model, effort, permissions, files, created_at, since)
+             values (?1, 'p1', 'x', ?2, 'lacrax/x', 'C:/w', 'abc', 's', '', '', 'default', 3, 1, 1)";
+        c.execute(sql, [&format!("n{n}"), *status]).unwrap();
+    }
+    drop(c);
+    let db = Db::open(&h.path()).unwrap();
+    let of = |id: &str| db.task(id).unwrap();
+    // Nobody asks the person to look again at what they had closed.
+    assert_eq!(
+        [of("n0"), of("n1"), of("n2")].map(|t| (t.status, t.is_seen, t.files)),
+        [(Status::Idle, true, 0), (Status::Idle, true, 0), (Status::Idle, true, 0),]
+    );
+    assert_eq!(of("n3").status, Status::Permission, "its agent goes on where it was");
+    // With the files of the copy, the folder of the person would not be theirs any more.
+    let turn = &db.turns("t1").unwrap()[0];
+    assert_eq!((turn.point.as_str(), turn.base.as_str(), turn.own.len()), ("", "", 0));
+    assert_eq!(db.rewinds("t1").unwrap()[0].point, "");
+    assert!(db.halfway().unwrap().is_empty());
+    // Their folder is ready already, and installing again would undo it.
+    let commands: Vec<_> = db.checks("p1").unwrap().list.into_iter().map(|c| c.command).collect();
+    assert_eq!(commands, ["npm test"]);
 }
 
 #[test]

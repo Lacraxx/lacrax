@@ -8,7 +8,7 @@ fn a_chat_needs_no_project_and_waits_for_nobody() {
     let ask = |text: &str| Prompt { text: text.into(), ..Default::default() };
     let t = m.engine.create("", ask("tell me")).unwrap();
     let t = m.wait_for(&t.id, Status::Idle);
-    assert_eq!((t.project.as_str(), t.branch.as_str(), t.files), ("", "", 0));
+    assert_eq!((t.project.as_str(), t.files), ("", 0));
     // A folder of its own, out of any repository, and the project of the person as it was.
     let folder = Path::new(&t.folder);
     let chats = lacrax_lib::common::make_home(m.dir.join("home")).join("chats");
@@ -23,10 +23,11 @@ fn a_chat_needs_no_project_and_waits_for_nobody() {
     // Nobody sees a project that is not one, and a chat says nothing of how well a model works.
     assert_eq!(m.engine.load_state().unwrap().projects.len(), 1);
     assert!(m.engine.db().model_records().unwrap().is_empty());
-    m.engine.release_copies();
+    m.engine.settle();
     m.engine.send(&t.id, ask("and more")).unwrap();
     let again = m.wait_for(&t.id, Status::Idle);
-    assert_eq!((again.session, told(&m, &t.id).len()), (t.session.clone(), 4));
+    let asked_for = told(&m, &t.id).into_iter().filter(|(kind, _)| *kind == MessageKind::User);
+    assert_eq!((again.session, asked_for.count()), (t.session.clone(), 2));
     // What it cannot do on its own does wait, and to leave it alone is only about this chat.
     m.engine.send(&t.id, ask("permission npm test")).unwrap();
     let t = m.wait_for(&t.id, Status::Permission);
@@ -59,27 +60,24 @@ fn a_chat_whose_folder_is_gone_goes_on() {
 }
 
 #[test]
-fn deleting_leaves_nothing_of_a_conversation_and_never_touches_a_branch() {
+fn deleting_leaves_nothing_of_a_conversation_and_never_touches_the_project() {
     let m = bench();
     let ask = |text: &str| Prompt { text: text.into(), ..Default::default() };
     let chat = m.engine.create("", ask("slow one")).unwrap();
     m.wait_for(&chat.id, Status::Running);
     assert_eq!(m.engine.delete(&chat.id).unwrap_err().reason, Reason::TaskOpen);
     m.engine.stop(&chat.id).unwrap();
-    let done = m.wait_for(&m.create("fix it").id, Status::Review);
-    // Its work is not in its branch yet.
-    assert_eq!(m.engine.delete(&done.id).unwrap_err().reason, Reason::TaskOpen);
-    m.engine.close(&done.id, true).unwrap();
+    let done = m.wait_for(&m.create("fix it").id, Status::Idle);
     let runs = || fs::read_dir(m.dir.join("home/runs")).unwrap().count();
     assert_eq!(runs(), 2);
     for t in [&chat, &done] {
         m.engine.delete(&t.id).unwrap();
         assert_eq!(m.engine.db().task(&t.id).unwrap_err().reason, Reason::TaskMissing);
-        assert!(!Path::new(&t.folder).exists(), "{}", t.folder);
     }
-    assert_eq!(runs(), 0);
-    let work = git_says(&m.dir.join("shop"), &["show", &format!("{}:new.txt", done.branch)]);
-    assert_eq!(work, "one\ntwo");
+    assert!(!Path::new(&chat.folder).exists() && runs() == 0);
+    let repo = m.dir.join("shop");
+    assert_eq!(fs::read_to_string(repo.join("new.txt")).unwrap(), "one\ntwo\n");
+    assert_eq!(git_says(&repo, &["for-each-ref", "refs/lacrax"]), "");
 }
 
 #[test]

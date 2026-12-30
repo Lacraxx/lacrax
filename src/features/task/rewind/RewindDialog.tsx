@@ -1,6 +1,5 @@
 import { useT } from '@verbaly/react';
 import {
-  GitMerge,
   LoaderCircle,
   type LucideIcon,
   MessageCircleOff,
@@ -18,7 +17,7 @@ import { api, type Message, type RewindCheck, type Task } from '@lacrax/lib/api'
 import { whoDoes } from '@lacrax/utils/agents';
 import { fileName, formatMoment, shorten } from '@lacrax/utils/format';
 import { explain, type Problem, toProblem } from '@lacrax/utils/problems';
-import { isActive, isClosed, pullName } from '@lacrax/utils/tasks';
+import { isActive } from '@lacrax/utils/tasks';
 import { commandsSince, commentsOn } from '@lacrax/utils/turns';
 import styles from './RewindDialog.module.css';
 
@@ -154,8 +153,7 @@ function What({
   commands: string[];
 }) {
   const t = useT();
-  const { merged_into, pull_request } = task;
-  const [files, pull] = [gone.length + back.length, pullName(pull_request)];
+  const files = gone.length + back.length;
   const ran = commands.length;
   return (
     <ul className={styles.what}>
@@ -186,31 +184,11 @@ function What({
       </Row>
       {own.length > 0 && (
         <Row icon={Pencil} title={t`What you changed is put aside too`}>
-          {t`You touched this in the copy after ${who} finished:`} <Names of={own} />.{' '}
+          {t`You touched this after ${who} finished:`} <Names of={own} />.{' '}
           {t`It is kept, and it comes back if you recover it.`}
         </Row>
       )}
-      {(merged_into || pull_request) && (
-        <Row
-          icon={GitMerge}
-          title={
-            merged_into
-              ? t`What you already merged into ${merged_into} stays`
-              : t`What you already uploaded stays`
-          }
-        >
-          {merged_into && `${t`Your folder is not touched.`} `}
-          {pull_request && t`The PR ${pull} does not change until you press “Upload the new work”.`}
-        </Row>
-      )}
-      <Row
-        icon={MessageCircleOff}
-        title={
-          isClosed(task)
-            ? t`The task opens again, and ${who} forgets what came after`
-            : t`${who} forgets what came after`
-        }
-      >
+      <Row icon={MessageCircleOff} title={t`${who} forgets what came after`}>
         {t`Your message goes back to the box for you to change it. The rest is put aside in the conversation, and you can recover it.`}
       </Row>
       <Row

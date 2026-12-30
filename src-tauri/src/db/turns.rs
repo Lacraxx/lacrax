@@ -1,11 +1,11 @@
 //! The turns of a task: what the person asked for each time, and the process that answers it.
 
 use super::{Db, Turn, from_json};
-use crate::common::Res;
+use crate::{common::Res, git::Before};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, aside \
+const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, own, aside \
 from turns where task = ?1";
 
 /// What the person put aside is out of the conversation until they bring it back.
@@ -26,6 +26,7 @@ fn read_turn(r: &Row) -> rusqlite::Result<Turn> {
         asked_at: r.get("asked_at")?,
         point: r.get("point")?,
         base: r.get("base")?,
+        own: from_json(r, "own")?,
         aside: r.get("aside")?,
     })
 }
@@ -88,10 +89,16 @@ impl Db {
         )
     }
 
-    pub fn close_turn(&self, turn: &str, tokens: u64) -> Res<()> {
+    /// How everything was right before it. Empty: it is looked at when its agent begins.
+    pub fn set_point(&self, turn: &str, point: &str, base: &str) -> Res<()> {
+        self.change("update turns set point = ?2, base = ?3 where id = ?1", [turn, point, base])
+    }
+
+    /// `own`: the files that its agent changed.
+    pub fn close_turn(&self, turn: &str, tokens: u64, own: &[Before]) -> Res<()> {
         self.change(
-            "update turns set closed = 1, tokens = ?2 where id = ?1",
-            params![turn, tokens as i64],
+            "update turns set closed = 1, tokens = ?2, own = ?3 where id = ?1",
+            params![turn, tokens as i64, json!(own).to_string()],
         )
     }
 }

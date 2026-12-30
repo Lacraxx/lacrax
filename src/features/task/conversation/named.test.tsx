@@ -65,7 +65,7 @@ test('in a chat, which has no files, it is only words', async () => {
   const talk = task('idle', { id: 'talk', project: '', title: 'Only a chat' });
   const { rust, person } = await open({
     ...answers,
-    load_state: state([task('review'), talk]),
+    load_state: state([task('idle'), talk]),
     conversation: [you('As in @src/b.ts')],
   });
   await waitFor(() => expect(link('@src/b.ts')).toBeTruthy());
@@ -79,7 +79,7 @@ test('inside of what was put aside nothing leads anywhere, as its files are not 
   const aside = { id: 'x', at: 1, files: 1, messages: [you('As in @src/b.ts')] };
   const { person } = await open({
     ...answers,
-    load_state: state([task('review')]),
+    load_state: state([task('idle')]),
     conversation: [
       you('Then @src/b.ts'),
       message({ kind: 'text', text: 'Done' }),

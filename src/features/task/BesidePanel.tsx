@@ -8,7 +8,6 @@ import { SidePanel } from '@lacrax/components/ui/SidePanel';
 import { panelOf, Tabs } from '@lacrax/components/ui/Tabs';
 import { api, type Task } from '@lacrax/lib/api';
 import { openInEditor } from '@lacrax/utils/editors';
-import { isClosed } from '@lacrax/utils/tasks';
 import styles from './BesidePanel.module.css';
 
 // Code cannot be read in less, and with more there is the whole sheet.
@@ -69,14 +68,12 @@ export function BesidePanel({
               onChoose={(how) => app.updateSettings({ two_columns: how === 'two' })}
             />
           )}
-          {!isClosed(task) && (
-            <IconButton
-              name={openInEditor(t, app.settings)}
-              onClick={() => void app.run(() => api.openEditor(task.id))}
-            >
-              <CodeXml size={16} />
-            </IconButton>
-          )}
+          <IconButton
+            name={openInEditor(t, app.settings)}
+            onClick={() => void app.run(() => api.openEditor(task.id))}
+          >
+            <CodeXml size={16} />
+          </IconButton>
         </>
       }
       enlarged={{

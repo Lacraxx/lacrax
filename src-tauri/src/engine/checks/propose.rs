@@ -39,7 +39,7 @@ const MOST_CHECKS: usize = 8;
 
 /// What the AI is shown of a project, and the files that were opened for it. Never a ".env".
 fn shown(folder: &Path) -> Res<(String, Vec<String>)> {
-    let mut files = Work::Copy(folder).files()?;
+    let mut files = Work(folder).files()?;
     files.retain(|f| !is_env(f));
     let is_near = |f: &str, most: usize| f.matches('/').count() <= most;
     let name = |f: &str| f.rsplit('/').next().unwrap_or_default().to_owned();

@@ -19,10 +19,10 @@ import { dialog, side } from '@lacrax/test/window';
 moveClock();
 
 const chat = task('idle', { id: 'chat', project: '', title: 'About dates', is_seen: true });
-const done = task('done', { title: 'The filter' });
+const done = task('idle', { id: 'done', title: 'The filter', is_seen: true });
 
 async function open(change: Partial<AppState> = {}, answers: Record<string, unknown> = {}) {
-  const load_state = state([task('review'), done, chat], { agents: [agent()], ...change });
+  const load_state = state([task('idle'), done, chat], { agents: [agent()], ...change });
   const rust = backend({ load_state, ...answers });
   render(<App />);
   await screen.findByRole('button', { name: /^New chat/ });
@@ -95,29 +95,16 @@ test.each([
     ],
   ],
   [
-    'an open task',
-    /^A task in review/,
-    {},
-    [
-      'Change the title',
-      'Save it to repeat it',
-      'Open in VS Code',
-      'Copy the name of the branch',
-      'Delete…Finish it or discard it first',
-      'Discard the work…',
-    ],
-  ],
-  [
-    'a closed task',
+    'a task',
     /^The filter/,
     {},
-    [
-      'Change the title',
-      'Save it to repeat it',
-      'Copy the name of the branch',
-      'Delete…',
-      'Discard the work…',
-    ],
+    ['Change the title', 'Save it to repeat it', 'Open in VS Code', 'Delete…'],
+  ],
+  [
+    'a task at work',
+    /^A task in running/,
+    { tasks: [task('running')] },
+    ['Change the title', 'Save it to repeat it', 'Open in VS Code', 'Delete…Stop it first'],
   ],
 ] as const)('what can be done with %s', async (_, name, change, expected) => {
   await open(change as Partial<AppState>);
@@ -238,12 +225,12 @@ test('what is pinned goes first in its part, says so, and can be let go', async 
   ]);
 });
 
-test('a project with open tasks is not removed: it says how many, and leads to them', async () => {
-  const { rust, person } = await open({ tasks: [task('review'), permission(), done] });
+test('a project with tasks at work is not removed: it says how many, and leads to them', async () => {
+  const { rust, person } = await open({ tasks: [task('running'), permission(), done] });
   rightClick(row(/^shop/));
   await press(person, 'Remove from Lacrax…');
   const ask = dialog(/^shop cannot be removed yet/);
-  expect(ask.getByText(/^It has 2 open tasks\./)).toBeTruthy();
+  expect(ask.getByText(/^It has 2 tasks at work\./)).toBeTruthy();
   await person.click(ask.getByRole('button', { name: 'See its tasks' }));
   expect(screen.getByRole('main', { name: 'shop' })).toBeTruthy();
   expect(rust.asked('remove_project')).toEqual([]);
@@ -255,7 +242,7 @@ test('removing a project says what stays, and leaves its page', async () => {
   await fromHeader(person, 'Remove from Lacrax…');
   const ask = () => dialog(/^Remove shop from Lacrax/);
   expect(document.activeElement).toBe(ask().getByRole('button', { name: 'Keep it' }));
-  expect(ask().getByText('Your folder and its branches stay as they are.')).toBeTruthy();
+  expect(ask().getByText('Your folder stays as it is.')).toBeTruthy();
   expect(ask().getByText(/^Its tasks are no longer seen/)).toBeTruthy();
   // Nothing was allowed for good in it: there is nothing to forget
   expect(ask().queryByText(/are forgotten/)).toBeNull();
@@ -326,19 +313,6 @@ test('a project is opened from its row, in its page, on this PC and on GitHub', 
   rightClick(row(/^shop/));
   const off = await screen.findByRole('menuitem', { name: /^See on GitHub It lives only/ });
   expect(off.getAttribute('aria-disabled')).toBe('true');
-});
-
-test('what is asked before discarding is always about the task as it is now', async () => {
-  const { rust, person } = await open({ tasks: [done] });
-  rightClick(row(/^The filter/));
-  await press(person, 'Discard the work…');
-  const ask = dialog(/^Discard the work of/);
-  expect(await ask.findByText(/12 new lines that are nowhere else/)).toBeTruthy();
-  // Its PR, which was on its way, arrives with the question open
-  const pull_request = 'https://github.com/ana/shop/pull/12';
-  rust.answer('load_state', state([{ ...done, pull_request }]));
-  await rust.tell('tasks');
-  expect(await ask.findByText(/What you uploaded stays on GitHub/)).toBeTruthy();
 });
 
 test('going to write somewhere else ends the name, and keeps what was written', async () => {

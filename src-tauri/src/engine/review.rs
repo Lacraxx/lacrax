@@ -122,8 +122,8 @@ impl Engine {
             return Err(Reason::PromptEmpty.into());
         }
         let t = self.db().task(id)?;
-        let repo = self.repo_of(&t)?;
-        if git::are_keys(&repo, path) {
+        let folder = Path::new(&t.folder);
+        if git::are_keys(folder, path) {
             return Err(Reason::KeysNotKept.with(path));
         }
         let (line, version) = self.work(id, |work, _| {
@@ -135,7 +135,7 @@ impl Engine {
             Ok((line, version))
         })?;
         // By its version: several about the same one share it, and it goes away with the task.
-        git::keep(&repo, [id, &version], &version)?;
+        git::keep(folder, [id, &version], &version)?;
         let (path, code, words) = (path.into(), code.into(), words.into());
         let one = Comment { id: Uuid::new_v4().to_string(), path, line, code, version, words };
         self.db().keep_comments(id, &[one])
@@ -165,9 +165,8 @@ impl Engine {
     }
 }
 
-/// Its copy is there: it is about to work in it.
 pub(super) fn tell(t: &Task, all: &[Comment]) -> Res<String> {
-    Ok(told(all, &follow(&Work::Copy(Path::new(&t.folder)), all)?))
+    Ok(told(all, &follow(&Work(Path::new(&t.folder)), all)?))
 }
 
 #[cfg(test)]

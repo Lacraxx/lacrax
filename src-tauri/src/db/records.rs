@@ -4,6 +4,7 @@ use super::Decision;
 use crate::{
     ai::{Ai, Attached, Comment, Doing, permissions::AUTO},
     common::{Problem, unless_blank},
+    git::Before,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -38,14 +39,11 @@ pub enum Status {
     Running,
     Permission,
     Question,
-    Review,
     Stopped,
     /// Its AI ran out of plan halfway.
     Limit,
-    /// A chat with its answer: it goes on when the person writes, and waits for nobody.
+    /// It answered: it goes on when the person writes, and waits for nobody.
     Idle,
-    Done,
-    Cancelled,
 }
 
 impl Status {
@@ -53,18 +51,13 @@ impl Status {
     pub fn is_open(self) -> bool {
         matches!(self, Self::Queued | Self::Running | Self::Permission)
     }
-
-    /// The person has nothing else to do in it.
-    pub fn is_closed(self) -> bool {
-        matches!(self, Self::Done | Self::Cancelled)
-    }
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Task {
     pub id: String,
-    /// Empty: it is a chat, with no project, no copy and no branch.
+    /// Empty: it is a chat, with no project.
     pub project: String,
     pub title: String,
     /// Its AI or the person gave it its title. Until then, it is what was asked for.
@@ -73,8 +66,10 @@ pub struct Task {
     /// What the person is asked for, depending on the status.
     #[cfg_attr(test, ts(type = "Decision | null"))]
     pub decision: Option<Decision>,
-    pub branch: String,
+    /// Where it works: the folder of its project, which is the one of the person.
     pub folder: String,
+    /// Its files as they were before it changed them, in the name that git gives to all of them.
+    #[serde(skip)]
     pub base: String,
     pub session: String,
     pub session_started: bool,
@@ -102,17 +97,6 @@ pub struct Task {
     pub is_pinned: bool,
     /// In the queue, it does not start before this moment: its AI has no plan left until then.
     pub starts_at: i64,
-    /// The branch that the person had open when it was created.
-    pub started_from: String,
-    /// The branch of the person that already has its work, if there is one.
-    pub merged_into: String,
-    /// The person threw its work away: only what was said is left.
-    pub discarded: bool,
-    /// The address of its pull request, open or not. Empty: it never had one.
-    pub pull_request: String,
-    /// The last commit of its branch that went to GitHub.
-    #[serde(skip)]
-    pub uploaded: String,
     /// Near this many tokens its AI sums it up by itself. With 0, as the settings say.
     pub compact_at: u64,
     /// The person wants it summed up as soon as its agent ends.
@@ -234,10 +218,12 @@ pub struct Turn {
     pub started_at: u64,
     pub closed: bool,
     pub asked_at: i64,
-    /// The files of its copy right before it, as git keeps them. Empty: nobody kept them.
+    /// The files of its folder right before it, as git keeps them. Empty: nobody kept them.
     pub point: String,
-    /// What the work of its task was compared with then.
+    /// The commit that the folder was on then.
     pub base: String,
+    /// Those that its agent changed, each one as it was before. Known once it is closed.
+    pub own: Vec<Before>,
     /// The time that the person went back to before it. Empty: it is part of the conversation.
     pub aside: String,
 }
@@ -265,11 +251,12 @@ pub struct Rewind {
     pub point: String,
     /// The files that it went to. If Lacrax closes halfway, any other ones are of the person.
     pub goes_to: String,
+    /// The commit that the folder was on.
     pub base: String,
     pub session: String,
     pub session_started: bool,
     pub forks_at: String,
-    /// Those that it changed in the copy.
+    /// Those that it changed in the folder.
     pub files: u32,
     pub created_at: i64,
 }
@@ -288,8 +275,6 @@ pub struct SeenFile {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum When {
-    /// It gets a new copy ready for the others.
-    Once,
     #[default]
     Always,
     /// Only if a file in one of its places changed.
@@ -303,7 +288,7 @@ pub enum When {
 #[serde(default)]
 pub struct Check {
     pub name: String,
-    /// It is run just as it is written here, at the top of the copy.
+    /// It is run just as it is written here, at the top of the project.
     pub command: String,
     pub when: When,
     /// Folders, which end in "/", or whole files.
@@ -371,8 +356,6 @@ pub enum StepState {
 #[serde(default)]
 pub struct Step {
     pub command: String,
-    /// It gets the copy ready: without it, the rest do not begin.
-    pub is_once: bool,
     pub state: StepState,
     pub started_at: i64,
     pub seconds: u32,
@@ -467,7 +450,7 @@ impl Default for Settings {
     }
 }
 
-/// The tasks that one model finished, and how many needed nothing after the first instruction.
+/// The tasks that one model did, and how many needed nothing after the first instruction.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ModelRecord {

@@ -53,22 +53,21 @@ fn it_is_summed_up_with_the_task_as_it_was() {
     m.engine.tick();
     let now = task(&m, &before);
     assert!(now.is_compacting && now.is_seen);
-    assert_eq!(
-        (now.status, now.since, asked(&now)),
-        (Status::Review, before.since, asked(&before))
-    );
+    assert_eq!((now.status, now.since, asked(&now)), (Status::Idle, before.since, asked(&before)));
     assert_eq!(m.engine.active(), 1, "quitting asks first");
     let [line] = &lines(&m, &before)[..] else { panic!("one line") };
     assert!(line.live && line.between_turns && line.asked_at > 0);
 
     put(&before, "go");
     let now = summed(&m, &before);
-    assert_eq!((now.status, now.since, now.is_seen), (Status::Review, before.since, true));
+    assert_eq!((now.status, now.since, now.is_seen), (Status::Idle, before.since, true));
     assert_eq!(m.engine.active(), 0);
     let [line] = &lines(&m, &before)[..] else { panic!("one line") };
     assert!(!line.live && !line.error && !line.unfinished && line.text.is_empty());
     assert_eq!(line.asked_at, 1_798_509_609_561, "when it did it");
-    assert_eq!(kinds(&m, &before), [MessageKind::User, MessageKind::Text, MessageKind::Compacted]);
+    let expected =
+        [MessageKind::User, MessageKind::Action, MessageKind::Text, MessageKind::Compacted];
+    assert_eq!(kinds(&m, &before), expected);
     let events = m.events.lock().unwrap();
     assert!(!events[told..].iter().any(|e| matches!(e, Event::Notice(_))), "it is no news");
     drop(events);
@@ -88,12 +87,14 @@ fn what_is_sent_meanwhile_goes_once_it_is_summed_up() {
     }
     assert_eq!(task(&m, &t).status, Status::Queued, "two of them would write the same session");
     put(&t, "go");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let expected = [
         MessageKind::User,
+        MessageKind::Action,
         MessageKind::Text,
         MessageKind::Compacted,
         MessageKind::User,
+        MessageKind::Action,
         MessageKind::Text,
     ];
     assert_eq!(kinds(&m, &t), expected);
@@ -111,12 +112,12 @@ fn asked_for_at_work_it_comes_when_its_agent_ends() {
     assert!(!task(&m, &t).compacts_next);
     m.engine.compact(&t.id, true).unwrap();
     put(&t, "go");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let now = summed(&m, &t);
-    assert!(!now.compacts_next && now.status == Status::Review);
+    assert!(!now.compacts_next && now.status == Status::Idle);
     assert_eq!(lines(&m, &t).len(), 1);
     send(&m, &t, "write a.txt one");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(lines(&m, &t).len(), 1, "only that once");
 }
 
@@ -138,7 +139,7 @@ fn one_that_cannot_be_summed_up_says_why() {
     let t = after(&m, &["write a.txt one"]);
     put(&t, "too-short");
     m.engine.compact(&t.id, true).unwrap();
-    assert_eq!(summed(&m, &t).status, Status::Review);
+    assert_eq!(summed(&m, &t).status, Status::Idle);
     let [line] = &lines(&m, &t)[..] else { panic!("one line") };
     assert!(line.error && !line.live);
     assert_eq!(line.text, "Not enough messages to compact.");
@@ -164,7 +165,7 @@ fn it_outlives_the_window_and_only_stopping_it_leaves_it_undone() {
     assert!(again.db().task(&t.id).unwrap().is_compacting);
     again.stop(&t.id).unwrap();
     let now = task(&m, &t);
-    assert_eq!((now.status, now.is_compacting), (Status::Review, false));
+    assert_eq!((now.status, now.is_compacting), (Status::Idle, false));
     let [line] = &lines(&m, &t)[..] else { panic!("one line") };
     assert!(line.unfinished && !line.live && !line.error);
 
@@ -182,14 +183,13 @@ fn open(m: &Bench) -> Bench {
 }
 
 #[test]
-fn closing_or_deleting_it_does_not_leave_its_ai_at_work() {
+fn deleting_it_does_not_leave_its_ai_at_work() {
     let m = bench();
     let t = after(&m, &["write a.txt one"]);
     put(&t, "hold");
     m.engine.compact(&t.id, true).unwrap();
-    m.engine.close(&t.id, true).unwrap();
-    assert!(!task(&m, &t).is_compacting && m.engine.active() == 0);
-    m.engine.compact(&t.id, true).unwrap_err();
+    m.engine.delete(&t.id).unwrap();
+    assert_eq!(m.engine.active(), 0);
 
     let chat = Prompt { text: "hello".into(), ..Default::default() };
     let chat = m.engine.create("", chat).unwrap();
@@ -207,7 +207,7 @@ fn going_back_past_it_puts_it_aside_and_going_back_after_it_does_not() {
     m.engine.compact(&t.id, true).unwrap();
     summed(&m, &t);
     send(&m, &t, "write a.txt three");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     // To before the third: it goes on from what was summed up, and not from all of it.
     back_to(&m, &t, 2);
     assert_eq!(lines(&m, &t).len(), 1);
@@ -233,18 +233,18 @@ fn what_its_ai_does_not_remember_is_told_before_summing_up() {
     }
     m.engine.stop(&t.id).unwrap();
     send(&m, &t, "write a.txt two");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     back_to(&m, &t, 2);
     // Summed up now, nobody would ever tell it what it was asked for and lost.
     m.engine.compact(&t.id, true).unwrap();
     let now = task(&m, &t);
     assert!(now.compacts_next && !now.is_compacting);
     send(&m, &t, "write a.txt two");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let turn = m.engine.db().last_turn(&t.id).unwrap().unwrap().id;
     let got = m.dir.join("home/runs").join(turn).join("instruction.txt");
     assert!(fs::read_to_string(got).unwrap().contains("vanishes now"));
-    assert_eq!(summed(&m, &t).status, Status::Review);
+    assert_eq!(summed(&m, &t).status, Status::Idle);
     assert_eq!(lines(&m, &t).len(), 1);
 }
 
@@ -270,11 +270,11 @@ fn how_full_it_is_and_near_where_it_is_summed_up() {
     m.engine.set_compact_at(&t.id, 200_000).unwrap();
     assert_eq!(context(&m, &t, false).limit, 200_000);
     send(&m, &t, "room");
-    let said = asked(&m.wait_for(&t.id, Status::Review))["summary"].clone();
+    let said = asked(&m.wait_for(&t.id, Status::Idle))["summary"].clone();
     assert_eq!(said, "200000");
     m.engine.set_compact_at(&t.id, 0).unwrap();
     send(&m, &t, "room");
-    assert_eq!(asked(&m.wait_for(&t.id, Status::Review))["summary"], "600000");
+    assert_eq!(asked(&m.wait_for(&t.id, Status::Idle))["summary"], "600000");
     // Never more than what its model takes.
     m.engine.set_compact_at(&t.id, 2_000_000).unwrap();
     assert_eq!(context(&m, &t, false).limit, 1_000_000);
@@ -289,7 +289,7 @@ fn how_full_it_is_and_near_where_it_is_summed_up() {
 fn it_also_sums_up_by_itself_between_two_steps() {
     let m = bench();
     let t = m.create("fills");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let told = m.engine.conversation(&t.id).unwrap();
     let kinds: Vec<_> = told.iter().map(|x| x.kind).collect();
     let expected =

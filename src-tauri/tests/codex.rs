@@ -6,7 +6,7 @@ mod bench;
 
 use bench::*;
 use lacrax_lib::{
-    ai::{Ai, MessageKind, TodoState, Verb, permissions::Denier},
+    ai::{Ai, Message, MessageKind, TodoState, Verb, permissions::Denier},
     db::{Status, Task},
     engine::{Event, ImageAttachment, Prompt, look_at},
 };
@@ -37,6 +37,11 @@ fn has_run(t: &Task) -> bool {
     Path::new(&t.folder).join("executed.txt").exists()
 }
 
+/// Nobody has run anything there yet: the one before did.
+fn forget_what_ran(t: &Task) {
+    fs::remove_file(Path::new(&t.folder).join("executed.txt")).unwrap();
+}
+
 /// What the last turn was started with.
 fn turn_of(t: &Task) -> Value {
     let file = Path::new(&t.folder).join("../turn.json");
@@ -50,15 +55,15 @@ fn without_a_session_of_codex_the_same_message_goes_again() {
     assert_eq!(asked(&t)["reason"], "codex_signed_out");
     fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
     m.engine.resume(&t.id, Prompt { ai: Ai::Codex, ..Default::default() }, "Go on").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let told: Vec<_> = m.engine.conversation(&t.id).unwrap().into_iter().map(|x| x.text).collect();
-    assert_eq!(told, ["expired one", "Got: expired one, with 0 images"]);
+    assert_eq!(told, ["expired one", "new.txt", "Got: expired one, with 0 images"]);
 }
 
 #[test]
 fn the_plan_of_codex_is_the_list_of_its_task() {
     let m = bench();
-    let t = m.wait_for(&ask(&m, "listed", "auto").id, Status::Review);
+    let t = m.wait_for(&ask(&m, "listed", "auto").id, Status::Idle);
     let all = m.engine.conversation(&t.id).unwrap();
     let list = all.iter().find(|x| x.kind == MessageKind::Todos).unwrap();
     let list: Vec<_> = list.todos.iter().map(|x| (x.text.as_str(), x.state)).collect();
@@ -70,17 +75,15 @@ fn the_plan_of_codex_is_the_list_of_its_task() {
 #[test]
 fn a_task_from_beginning_to_end_and_then_on() {
     let m = bench();
-    let t = m.wait_for(&create(&m, "fix the cart").id, Status::Review);
+    let t = m.wait_for(&create(&m, "fix the cart").id, Status::Idle);
     assert_eq!((t.ai, t.actual_model.as_str(), t.tokens), (Ai::Codex, "gpt-large", 100));
     assert!(t.session.starts_with("thread-"), "it is Codex who names it: {}", t.session);
     assert_eq!(
         (t.added, asked(&t)["summary"].as_str()),
         (2, Some("Got: fix the cart, with 0 images"))
     );
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
     m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
-    let again = m.wait_for(&t.id, Status::Review);
+    let again = m.wait_for(&t.id, Status::Idle);
     // The same conversation, although nobody said again which AI it was.
     assert_eq!((again.ai, &again.session), (Ai::Codex, &t.session));
     assert_eq!(said(&m, &t), "Got: and more, with 0 images");
@@ -91,7 +94,6 @@ fn a_task_from_beginning_to_end_and_then_on() {
 fn a_whole_task_is_the_same_with_each_ai() {
     let m = bench();
     let shop = m.dir.join("shop");
-    let into = git_says(&shop, &["branch", "--show-current"]);
     for ai in Ai::ALL {
         let name = ai.as_str();
         let prompt =
@@ -103,25 +105,20 @@ fn a_whole_task_is_the_same_with_each_ai() {
         // It is denied with words, then asked for something else, and that one is allowed.
         let asks = m.wait_for(&t.id, Status::Permission);
         m.engine.answer(&t.id, &Bench::id(&asks), false, Some("the other one"), false).unwrap();
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         assert!(!has_run(&asks), "{name}");
         send("permission npm test");
         let asks = m.wait_for(&t.id, Status::Permission);
         m.engine.answer(&t.id, &Bench::id(&asks), true, None, false).unwrap();
-        m.wait_for(&t.id, Status::Review);
-        m.engine.close(&t.id, true).unwrap();
-        m.engine.release_copies();
-        assert!(!Path::new(&t.folder).exists(), "{name} left its copy");
-        // Picked up again days later, and then it goes to the folder of the person.
+        m.wait_for(&t.id, Status::Idle);
+        // Picked up again days later.
         send("and one more thing");
-        let done = m.wait_for(&t.id, Status::Review);
+        let done = m.wait_for(&t.id, Status::Idle);
         assert!(has_run(&done) && done.files > 0, "{name}");
-        m.engine.close(&t.id, true).unwrap();
-        m.engine.merge(&t.id, &into).unwrap();
-        assert_eq!(m.engine.db().task(&t.id).unwrap().merged_into, into);
         assert!(shop.join("executed.txt").exists() && shop.join("new.txt").exists(), "{name}");
         let told = m.engine.conversation(&t.id).unwrap();
-        let actions: Vec<_> = told.iter().filter(|x| x.kind == MessageKind::Action).collect();
+        let is_command = |x: &&Message| x.denied.is_some() || x.verb == Some(Verb::Run);
+        let actions: Vec<_> = told.iter().filter(is_command).collect();
         let [denied, ran] = &actions[..] else { panic!("{name}: {told:?}") };
         let asked = if ai == Ai::Codex { shown("npm test") } else { "npm test".into() };
         assert_eq!(
@@ -132,6 +129,7 @@ fn a_whole_task_is_the_same_with_each_ai() {
         assert!(told.iter().all(|x| !x.live && !x.unfinished), "{name}");
         // The next one starts from a clean folder.
         git_in(&shop, &["reset", "-q", "--hard"]);
+        git_in(&shop, &["clean", "-qfd"]);
     }
 }
 
@@ -142,7 +140,7 @@ fn an_image_goes_with_the_message() {
     let prompt =
         Prompt { ai: Ai::Codex, text: "look".into(), images: vec![image], ..Default::default() };
     let t = m.engine.create(&m.project, prompt).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(said(&m, &t), "Got: look, with 1 images");
     let path = turn_of(&t)["input"][1]["path"].as_str().unwrap().to_owned();
     assert_eq!(fs::read(path).unwrap(), b"hola");
@@ -151,19 +149,19 @@ fn an_image_goes_with_the_message() {
 #[test]
 fn nothing_runs_until_the_person_allows_it() {
     let m = bench();
-    let (yes, no) = (create(&m, "permission npm test"), create(&m, "permission rm all"));
-    let (yes, no) =
-        (m.wait_for(&yes.id, Status::Permission), m.wait_for(&no.id, Status::Permission));
+    let no = m.wait_for(&create(&m, "permission rm all").id, Status::Permission);
+    m.engine.answer(&no.id, &Bench::id(&no), false, None, false).unwrap();
+    m.wait_for(&no.id, Status::Idle);
+    assert!(!has_run(&no));
+    let yes = m.wait_for(&create(&m, "permission npm test").id, Status::Permission);
     assert_eq!(
         (&asked(&yes)["code"], &asked(&yes)["detail"]),
         (&shown("npm test").into(), &"Test".into())
     );
-    assert!(!has_run(&yes) && !has_run(&no));
+    assert!(!has_run(&yes));
     m.engine.answer(&yes.id, &Bench::id(&yes), true, None, false).unwrap();
-    m.engine.answer(&no.id, &Bench::id(&no), false, None, false).unwrap();
-    m.wait_for(&yes.id, Status::Review);
-    m.wait_for(&no.id, Status::Review);
-    assert!(has_run(&yes) && !has_run(&no));
+    m.wait_for(&yes.id, Status::Idle);
+    assert!(has_run(&yes));
     let action = |t: &Task| m.engine.conversation(&t.id).unwrap().remove(1);
     let (ran, denied) = (action(&yes), action(&no));
     assert_eq!(
@@ -178,7 +176,7 @@ fn a_denial_takes_what_to_do_instead() {
     let m = bench();
     let t = m.wait_for(&create(&m, "permission rm all").id, Status::Permission);
     m.engine.answer(&t.id, &Bench::id(&t), false, Some("move it to old"), false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     // It gets there with the turn still open: after it, nobody would hear it.
     let heard = "I did not allow that action. Do this instead: move it to old";
     assert_eq!(said(&m, &t), heard);
@@ -201,17 +199,16 @@ fn only_plain_readings_of_the_copy_do_not_ask() {
     let m = bench();
     let t = m.wait_for(
         &create(&m, "permission Get-Content README.md; git status --short").id,
-        Status::Review,
+        Status::Idle,
     );
     assert!(has_run(&t));
-    // It is told as what it is, also once the task is done and its copy is gone.
-    let t = m.wait_for(&create(&m, "permission Get-Content README.md").id, Status::Review);
+    // It is told as what it is, also once that file is gone.
+    let t = m.wait_for(&create(&m, "permission Get-Content README.md").id, Status::Idle);
     let first = || m.engine.conversation(&t.id).unwrap().remove(1);
     assert_eq!((first().verb, first().text.as_str()), (Some(Verb::Read), "README.md"));
-    m.engine.close(&t.id, true).unwrap();
-    m.engine.release_copies();
-    assert!(!Path::new(&t.folder).exists());
+    fs::remove_file(Path::new(&t.folder).join("README.md")).unwrap();
     assert_eq!((first().verb, first().text.as_str()), (Some(Verb::Read), "README.md"));
+    forget_what_ran(&t);
     for text in [
         "permission Get-Content ../../lacrax.db",
         "elsewhere Get-Content win.ini",
@@ -219,6 +216,7 @@ fn only_plain_readings_of_the_copy_do_not_ask() {
     ] {
         let t = m.wait_for(&create(&m, text).id, Status::Permission);
         assert!(!has_run(&t), "{text}");
+        m.engine.stop(&t.id).unwrap();
     }
 }
 
@@ -244,12 +242,12 @@ fn an_edit_is_shown_before_it_is_made() {
     let file = Path::new(&t.folder).join("notes.txt");
     assert!(!file.exists());
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert!(file.exists());
     let action = m.engine.conversation(&t.id).unwrap().remove(1);
     assert_eq!((action.verb, action.text.as_str()), (Some(Verb::Write), "notes.txt"));
     // One that does not say what it changes is not for anybody to approve.
-    let blind = m.wait_for(&create(&m, "blind").id, Status::Review);
+    let blind = m.wait_for(&create(&m, "blind").id, Status::Idle);
     assert_eq!(said(&m, &blind), "\"decline\"");
 }
 
@@ -259,17 +257,18 @@ fn alone_its_reviewer_looks_at_each_step_and_the_person_at_what_it_doubts() {
     let looked = |t: &Task| Path::new(&t.folder).join("../review.json");
     let forget = |t: &Task| fs::remove_file(looked(t)).is_ok();
     // Its own files need nobody, and of the rest its reviewer hears what the person asked for.
-    let t = m.wait_for(&ask(&m, "edit notes.txt", "auto").id, Status::Review);
+    let t = m.wait_for(&ask(&m, "edit notes.txt", "auto").id, Status::Idle);
     assert!(Path::new(&t.folder).join("notes.txt").exists() && !looked(&t).exists());
     // Nobody saw what it left in the copy, and git can run it: a hook, or a filter of the project.
     for text in ["edit .gitattributes", "permission npm test", "permission git status"] {
-        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Review);
+        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Idle);
         let told = fs::read_to_string(looked(&t)).unwrap();
         let told: Value = serde_json::from_str(&told).unwrap();
         assert_eq!(told["rootEvidence"]["messages"], json!([{"role": "user", "text": text}]));
         assert_eq!(told["rootEvidence"]["missingUserInstructions"], false);
         assert!(forget(&t));
     }
+    forget_what_ran(&t);
     let outside = m.dir.join("outside.txt");
     let there = format!("edit {}", outside.display());
     for (text, why) in [("permission rm all", "It goes too far"), (&there, "outside.txt")] {
@@ -278,6 +277,7 @@ fn alone_its_reviewer_looks_at_each_step_and_the_person_at_what_it_doubts() {
         assert!(d["detail"].as_str().unwrap().contains(why), "{d}");
         assert!(!has_run(&t) && !outside.exists() && d["once"] == true, "{text}");
         assert!(forget(&t));
+        m.engine.stop(&t.id).unwrap();
     }
     // What its reviewer cannot say, and what it is never asked: that is only for the person.
     for (text, is_looked_at) in
@@ -286,6 +286,7 @@ fn alone_its_reviewer_looks_at_each_step_and_the_person_at_what_it_doubts() {
         let t = m.wait_for(&ask(&m, text, "auto").id, Status::Permission);
         assert!(!has_run(&t), "{text}");
         assert_eq!(forget(&t), is_looked_at, "{text}");
+        m.engine.stop(&t.id).unwrap();
     }
 }
 
@@ -307,6 +308,21 @@ fn a_folder_that_was_given_is_changed_only_by_the_person_who_gave_it() {
         let t = m.engine.create(&m.project, p).unwrap();
         m.wait_for(&t.id, Status::Permission);
         assert!(!Path::new(&t.folder).join("../review.json").exists(), "nobody else is asked");
+        m.engine.stop(&t.id).unwrap();
+    }
+}
+
+#[test]
+fn the_keys_of_the_person_are_asked_for_and_never_to_its_reviewer() {
+    let m = bench();
+    let shop = m.dir.join("shop");
+    fs::write(shop.join(".gitignore"), ".env\n").unwrap();
+    fs::write(shop.join(".env"), "KEY=1\n").unwrap();
+    for text in ["edit .env", "permission echo KEY=2 > .env"] {
+        let t = m.wait_for(&ask(&m, text, "auto").id, Status::Permission);
+        assert!(!m.dir.join("review.json").exists(), "nobody else is asked: {text}");
+        assert_eq!(fs::read_to_string(shop.join(".env")).unwrap(), "KEY=1\n", "{text}");
+        m.engine.stop(&t.id).unwrap();
     }
 }
 
@@ -323,7 +339,7 @@ fn always_leaves_a_codex_alone_from_that_very_moment() {
         (&shown("rm all").into(), "auto")
     );
     m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(said(&m, &t), "[true,true,false]");
 }
 
@@ -332,10 +348,10 @@ fn without_asking_everything_goes_on_and_planning_changes_nothing() {
     let m = bench();
     let there = format!("edit {}", m.dir.join("outside.txt").display());
     for text in ["several rm all ; git push", "tool", &there, "edit .gitattributes"] {
-        m.wait_for(&ask(&m, text, "bypassPermissions").id, Status::Review);
+        m.wait_for(&ask(&m, text, "bypassPermissions").id, Status::Idle);
     }
     assert!(m.dir.join("outside.txt").exists());
-    let plan = m.wait_for(&ask(&m, "edit notes.txt", "plan").id, Status::Review);
+    let plan = m.wait_for(&ask(&m, "edit notes.txt", "plan").id, Status::Idle);
     assert_eq!(said(&m, &plan), "Edited: false");
     assert!(!Path::new(&plan.folder).join("notes.txt").exists());
 }
@@ -348,7 +364,7 @@ fn a_tool_that_says_it_only_reads_asks_like_any_other() {
     assert_eq!((&d["kind"], &d["detail"]), (&"tool".into(), &"shop js".into()));
     assert!(d["code"].as_str().unwrap().contains("rm()") && !has_run(&t));
     m.engine.answer(&t.id, &Bench::id(&t), false, None, false).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!((said(&m, &t).as_str(), has_run(&t)), ("Allowed: false", false));
     let action = m.engine.conversation(&t.id).unwrap().remove(1);
     assert_eq!((action.text.as_str(), action.denied), ("shop js", Some(Denier::Person)));
@@ -396,16 +412,16 @@ fn what_it_did_before_being_cut_off_stays_in_the_conversation() {
     let t = m.wait_for(&t.id, Status::Stopped);
     assert_eq!(asked(&t)["reason"], "codex_unguarded");
     m.engine.resume(&t.id, Prompt { ai: Ai::Codex, ..Default::default() }, "Go on").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let told: Vec<_> = m.engine.conversation(&t.id).unwrap().into_iter().map(|x| x.text).collect();
     let ran = shown("npm test");
-    assert_eq!(told, ["surprise npm test", &ran, "Go on", "Got: Go on, with 0 images"]);
+    assert_eq!(told, ["surprise npm test", &ran, "Go on", "new.txt", "Got: Go on, with 0 images"]);
 }
 
 #[test]
 fn what_nobody_can_answer_is_refused() {
     let m = bench();
-    let t = m.wait_for(&create(&m, "odd").id, Status::Review);
+    let t = m.wait_for(&create(&m, "odd").id, Status::Idle);
     assert_eq!(said(&m, &t), r#"["decline",{},{},null]"#);
 }
 
@@ -420,7 +436,7 @@ fn allowed_once_it_is_not_asked_again_to_leave_the_sandbox() {
         assert!(asked(&t)["code"].as_str().unwrap().contains(what), "{}", asked(&t));
         m.engine.answer(&t.id, &Bench::id(&t), false, None, false).unwrap();
     }
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!(said(&m, &t), "[true,false,false,true]");
 }
 
@@ -437,7 +453,7 @@ fn a_request_that_codex_takes_back_stops_waiting() {
     });
     let next = next.expect("the next one stayed behind it");
     m.engine.answer(&t.id, &Bench::id(&next), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
 }
 
 #[test]
@@ -447,8 +463,9 @@ fn it_outlives_the_window_and_dies_with_the_program_that_stays() {
     // Lacrax closes and opens again.
     let second = open_engine(&m.dir, &m.events);
     second.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert!(has_run(&t));
+    forget_what_ran(&t);
 
     let t = m.wait_for(&create(&m, "permission rm all").id, Status::Permission);
     let turn = m.engine.db().turns(&t.id).unwrap().pop().unwrap();
@@ -457,7 +474,7 @@ fn it_outlives_the_window_and_dies_with_the_program_that_stays() {
     assert_eq!(asked(&t)["reason"], "process_closed");
     assert!(!has_run(&t));
     m.engine.resume(&t.id, Prompt::default(), "go on").unwrap();
-    assert_eq!(m.wait_for(&t.id, Status::Review).session, t.session, "the conversation was lost");
+    assert_eq!(m.wait_for(&t.id, Status::Idle).session, t.session, "the conversation was lost");
 }
 
 #[test]
@@ -492,13 +509,13 @@ fn going_back_to_the_normal_effort_is_said_by_its_name() {
         ..Default::default()
     };
     let t = m.engine.create(&m.project, with("high", "one")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     assert_eq!(
         (&turn_of(&t)["effort"], &turn_of(&t)["model"]),
         (&"high".into(), &"gpt-large".into())
     );
     m.engine.send(&t.id, with("", "two")).unwrap();
-    let t = m.wait_for(&t.id, Status::Review);
+    let t = m.wait_for(&t.id, Status::Idle);
     // Codex keeps the one of before: saying nothing would leave it high.
     assert_eq!(turn_of(&t)["effort"], "low");
 }
@@ -543,7 +560,7 @@ fn without_plan_left_it_is_one_more_decision_and_it_can_wait_for_it() {
         // Its time comes.
         second.db().set_start(&t.id, 1).unwrap();
         drop(second);
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         assert!(said(&m, &t).starts_with("Got: go on"));
         let gone = m.engine.wait_for_limit(&t.id, Prompt::default(), "go on");
         assert!(gone.is_err(), "there is nothing to wait for");
@@ -572,7 +589,7 @@ fn a_task_waits_for_its_plan_until_the_person_says_otherwise() {
     // Whoever does not want to wait can stop it, or send it something right now.
     m.engine.stop(&t.id).unwrap();
     m.engine.resume(&t.id, Prompt::default(), "now").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
 }
 
 #[test]
@@ -584,7 +601,7 @@ fn what_was_written_to_wait_is_read_also_if_the_person_stops_waiting() {
     m.engine.wait_for_limit(&t.id, more, "go on").unwrap();
     m.engine.stop(&t.id).unwrap();
     m.engine.resume(&t.id, Prompt::default(), "go on").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let heard = said(&m, &t);
     assert!(heard.starts_with("Got: use the test database"), "{heard}");
 }
@@ -602,13 +619,13 @@ fn codex_reads_the_folder_it_was_given_without_asking_and_nothing_next_to_it() {
     let read = |file: &str| format!("permission Get-Content '{}'", m.dir.join(file).display());
     let p = Prompt { ai: Ai::Codex, text: read("brand/logo.txt"), attached, ..Default::default() };
     let t = m.engine.create(&m.project, p).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let send = |text: String| {
         m.engine.send(&t.id, Prompt { ai: Ai::Codex, text, ..Default::default() }).unwrap()
     };
     // Also with the next message, that brings nothing.
     send(read("brand/logo.txt"));
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     send(read("secret.txt"));
     m.wait_for(&t.id, Status::Permission);
 }
@@ -617,18 +634,18 @@ fn codex_reads_the_folder_it_was_given_without_asking_and_nothing_next_to_it() {
 fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn() {
     let m = bench();
     let t = create(&m, "first thing");
-    let session = m.wait_for(&t.id, Status::Review).session;
+    let session = m.wait_for(&t.id, Status::Idle).session;
     let send = |text: &str| {
         let prompt = Prompt { ai: Ai::Codex, text: text.into(), ..Default::default() };
         m.engine.send(&t.id, prompt).unwrap();
     };
     let remembers = || {
         send("remember");
-        m.wait_for(&t.id, Status::Review);
+        m.wait_for(&t.id, Status::Idle);
         said(&m, &t)
     };
     send("second thing");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let turns = || m.engine.db().turns(&t.id).unwrap();
     m.engine.rewind(&t.id, &turns()[1].id).unwrap();
     assert_eq!(remembers(), "first thing");
@@ -644,7 +661,7 @@ fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn()
     }
     m.engine.stop(&t.id).unwrap();
     send("third thing");
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     m.engine.rewind(&t.id, &turns()[3].id).unwrap();
     let told = remembers();
     assert!(told.contains("slow thing") && told.contains("remember"), "it is told again: {told}");
@@ -656,9 +673,20 @@ fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn()
 }
 
 #[test]
+fn a_file_that_it_moves_is_its_own_by_both_names() {
+    let m = bench();
+    let shop = m.dir.join("shop");
+    let t = m.wait_for(&create(&m, "move README.md GUIDE.md").id, Status::Idle);
+    assert_eq!(t.files, 2);
+    let first = m.engine.db().turns(&t.id).unwrap()[0].id.clone();
+    m.engine.rewind(&t.id, &first).unwrap();
+    assert!(shop.join("README.md").exists() && !shop.join("GUIDE.md").exists());
+}
+
+#[test]
 fn a_conversation_of_codex_is_summed_up_out_of_any_turn() {
     let m = bench();
-    let t = m.wait_for(&create(&m, "write one").id, Status::Review);
+    let t = m.wait_for(&create(&m, "write one").id, Status::Idle);
     let full = || {
         let c = m.engine.context(&t.id, false).unwrap().unwrap();
         (c.used, c.limit, c.most)
@@ -672,7 +700,7 @@ fn a_conversation_of_codex_is_summed_up_out_of_any_turn() {
     let now = m.engine.db().task(&t.id).unwrap();
     assert!(now.is_compacting && now.status == Status::Queued);
     fs::write(Path::new(&t.folder).join("go"), "").unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     let told = m.engine.conversation(&t.id).unwrap();
     let line = told.iter().find(|x| x.kind == MessageKind::Compacted).unwrap();
     assert!(line.between_turns && !line.live && !line.error && !line.unfinished);
@@ -682,7 +710,7 @@ fn a_conversation_of_codex_is_summed_up_out_of_any_turn() {
     // The place that the person chose goes with each turn.
     m.engine.set_compact_at(&t.id, 200_000).unwrap();
     m.engine.send(&t.id, Prompt { text: "room".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Review);
+    m.wait_for(&t.id, Status::Idle);
     assert_eq!((said(&m, &t).as_str(), full()), ("200000", (5100, 200_000, 258_400)));
     m.engine.compact(&t.id, true).unwrap();
     while m.engine.db().task(&t.id).unwrap().is_compacting {

@@ -56,7 +56,7 @@ test('each AI has its place, with what is used of it', async () => {
 
 test('without Codex there is nothing to choose, and its card says how to add it', async () => {
   const { person, rust } = await open(
-    [task('review')],
+    [task('idle')],
     { program_info: programs() },
     {
       accounts: [claude()],
@@ -84,7 +84,7 @@ test('without Codex there is nothing to choose, and its card says how to add it'
 
 test('a session of Codex is opened by Codex', async () => {
   const accounts = [claude(), codex({ signed_in: false, email: '', plan: '' })];
-  const { person, rust } = await open([task('review')], {}, { accounts });
+  const { person, rust } = await open([task('idle')], {}, { accounts });
   await person.click(sidebar().getByRole('button', { name: /Codex.*Sign in/ }));
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   expect(card.getByText(/on the page of OpenAI/)).toBeTruthy();
@@ -94,7 +94,7 @@ test('a session of Codex is opened by Codex', async () => {
 
 test('where nobody knows when that window closes, the account waits for the person', async () => {
   const accounts = [claude(), codex({ signed_in: false, email: '', plan: '' })];
-  const { person, rust } = await open([task('review')], { sign_in: false }, { accounts });
+  const { person, rust } = await open([task('idle')], { sign_in: false }, { accounts });
   await person.click(sidebar().getByRole('button', { name: /Codex.*Sign in/ }));
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   const asked = () => rust.asked('refresh_account').length;
@@ -122,7 +122,7 @@ test('a session that expired is told in its task, and signing in is right there'
 
 test('an old Claude Code says so, and brings the newest one without leaving Lacrax', async () => {
   const old = { ...program('2.1.288'), days: 83 };
-  const { person, rust } = await open([task('review')], {
+  const { person, rust } = await open([task('idle')], {
     program_info: programs({ claude: old }),
   });
   await person.click(sidebar().getByRole('button'));
@@ -142,7 +142,7 @@ test('an old Claude Code says so, and brings the newest one without leaving Lacr
 
 test('when there is nothing newer, it stops offering it, and a failure says why', async () => {
   const old = { ...program('2.1.288'), days: 83 };
-  const { person, rust } = await open([task('review')], {
+  const { person, rust } = await open([task('idle')], {
     program_info: programs({ claude: old }),
     update_program: failure('claude_not_updated', 'no space left'),
   });
@@ -157,7 +157,7 @@ test('when there is nothing newer, it stops offering it, and a failure says why'
 });
 
 test('who does a new task is chosen, with a model of its own', async () => {
-  const { person, rust } = await open([task('review')], {
+  const { person, rust } = await open([task('idle')], {
     create_task: { id: 'new' },
   });
   await person.click(screen.getByRole('button', { name: 'New chat' }));
@@ -181,7 +181,7 @@ test('who does a new task is chosen, with a model of its own', async () => {
 });
 
 test('a task goes on with the AI that started it', async () => {
-  const { rust, person } = await open([task('review', { ai: 'codex', model: 'gpt-6-luna' })]);
+  const { rust, person } = await open([task('idle', { ai: 'codex', model: 'gpt-6-luna' })]);
   const models = within(screen.getByRole('menu', { name: 'Model' }));
   const names = models.getAllByRole('menuitemradio').map((x) => x.querySelector('b')!.textContent);
   expect(names).toEqual(['GPT-6-Luna', 'GPT-7']);
@@ -191,7 +191,7 @@ test('a task goes on with the AI that started it', async () => {
 
 test('if the AI of the settings cannot work, a new task is offered to the other', async () => {
   const program_info = programs({ claude: missing('claude_missing'), codex: program('0.180.0') });
-  const { person } = await open([task('review')], { program_info });
+  const { person } = await open([task('idle')], { program_info });
   await waitFor(() => expect(sidebar().getAllByRole('button')).toHaveLength(1));
   await person.click(screen.getByRole('button', { name: 'New chat' }));
   const dialog = within(screen.getByRole('main', { name: 'Start' }));

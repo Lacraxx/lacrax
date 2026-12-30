@@ -186,7 +186,7 @@ fn finish(r: &mut EventReader, e: &Value) {
     r.finish = Some(Finish { error, text, limit, reason });
 }
 
-/// In its copy, or in the skills of its own agent, which is next to the copies.
+/// In its folder, or in the skills of its own agent, which is in the one of Lacrax.
 fn place(folder: &str, path: &str) -> String {
     let home = Path::new(folder).ancestors().nth(3).unwrap_or(Path::new(""));
     let own = relative_path(&home.join("crew").to_string_lossy(), path);

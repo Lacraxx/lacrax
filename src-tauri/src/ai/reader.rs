@@ -30,6 +30,8 @@ pub struct EventReader {
     /// Where the files of its agent are, when it reads them with commands.
     pub agent: String,
     pub messages: Vec<Message>,
+    /// The new names of the files that it moved. What it did is told by the ones of before.
+    pub(crate) moved_to: Vec<String>,
     pub(crate) todos: Todos,
     pub partial: String,
     pub model: String,

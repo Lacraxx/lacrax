@@ -5,9 +5,9 @@ use crate::common::{Reason, Res, now};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TASKS: &str = "select id, project, title, is_named, status, decision, branch, folder, base, session, session_started, forks_at, \
+const TASKS: &str = "select id, project, title, is_named, status, decision, folder, base, session, session_started, forks_at, \
 ai, agent, model, actual_model, effort, permissions, (select coalesce(sum(tokens), 0) from turns where task = tasks.id) as tokens, \
-files, added, removed, created_at, since, is_seen, is_pinned, starts_at, started_from, merged_into, discarded, pull_request, uploaded, \
+files, added, removed, created_at, since, is_seen, is_pinned, starts_at, \
 compact_at, compacts_next, exists (select 1 from compactions where task = tasks.id and closed = 0) as is_compacting from tasks";
 
 fn status_text(s: Status) -> String {
@@ -23,7 +23,6 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         is_named: r.get("is_named")?,
         status: serde_json::from_value(status.into()).unwrap_or(Status::Stopped),
         decision: from_json(r, "decision")?,
-        branch: r.get("branch")?,
         folder: r.get("folder")?,
         base: r.get("base")?,
         session: r.get("session")?,
@@ -44,11 +43,6 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         is_seen: r.get("is_seen")?,
         is_pinned: r.get("is_pinned")?,
         starts_at: r.get("starts_at")?,
-        started_from: r.get("started_from")?,
-        merged_into: r.get("merged_into")?,
-        discarded: r.get("discarded")?,
-        pull_request: r.get("pull_request")?,
-        uploaded: r.get("uploaded")?,
         compact_at: r.get::<_, i64>("compact_at")? as u64,
         compacts_next: r.get("compacts_next")?,
         is_compacting: r.get("is_compacting")?,
@@ -72,17 +66,17 @@ impl Db {
         task.ok_or(Reason::TaskMissing.into())
     }
 
-    /// Whether some work of it is not in its branch yet, or waits for something.
-    pub fn has_unfinished(&self, project: &str) -> Res<bool> {
-        let ask = "select 1 from tasks where project = ?1 and status not in ('done', 'cancelled')";
+    /// Whether an agent is at work in it, or about to.
+    pub fn has_open(&self, project: &str) -> Res<bool> {
+        let ask = "select 1 from tasks where project = ?1 and status in ('queued', 'running', 'permission')";
         self.exists(ask, [project])
     }
 
     pub fn create_task(&self, t: &Task) -> Res<()> {
         self.change(
-            "insert into tasks (id, project, title, status, branch, folder, base, session, model, effort, permissions, created_at, since, started_from, ai, agent, is_named)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16)",
-            params![t.id, t.project, t.title, status_text(t.status), t.branch, t.folder, t.base, t.session, t.model, t.effort, t.permissions, t.created_at, t.started_from, t.ai.as_str(), t.agent, t.is_named],
+            "insert into tasks (id, project, title, status, folder, base, session, model, effort, permissions, created_at, since, ai, agent, is_named)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14)",
+            params![t.id, t.project, t.title, status_text(t.status), t.folder, t.base, t.session, t.model, t.effort, t.permissions, t.created_at, t.ai.as_str(), t.agent, t.is_named],
         )
     }
 
@@ -124,25 +118,9 @@ impl Db {
         self.did_change("update tasks set is_seen = 1 where id = ?1 and is_seen = 0", [id])
     }
 
-    /// Where its work is now, besides its branch. Empty when it is nowhere else.
-    pub fn set_merged(&self, id: &str, into: &str) -> Res<()> {
-        self.change("update tasks set merged_into = ?2 where id = ?1", [id, into])
-    }
-
-    /// Where its pull request is, and how far its branch was uploaded.
-    pub fn set_pull(&self, id: &str, url: &str, uploaded: &str) -> Res<()> {
-        self.change(
-            "update tasks set pull_request = ?2, uploaded = ?3 where id = ?1",
-            [id, url, uploaded],
-        )
-    }
-
-    /// It stays in the history, to read what was said.
-    pub fn discard(&self, id: &str) -> Res<()> {
-        self.change(
-            "update tasks set discarded = 1, status = ?2, decision = 'null', files = 0, added = 0, removed = 0, since = ?3 where id = ?1",
-            params![id, status_text(Status::Cancelled), now()],
-        )
+    /// Its project is in another place, or the copy where it worked before is not there any more.
+    pub fn set_folder(&self, id: &str, folder: &str) -> Res<()> {
+        self.change("update tasks set folder = ?2 where id = ?1", [id, folder])
     }
 
     /// Until when it waits in the queue. With 0, only for its turn.
@@ -195,10 +173,10 @@ impl Db {
         self.change("update tasks set plugin = ?2 where id = ?1", [task, plugin])
     }
 
-    /// How each model has done with the tasks the person marked as done.
+    /// How each model has done with the tasks that it ended.
     pub fn model_records(&self) -> Res<Vec<ModelRecord>> {
         let ask = "select actual_model as model, count(*) as tasks, sum(1 = (select count(*) from turns where task = tasks.id)) as first_try
-             from tasks where status = 'done' and actual_model <> '' and project <> '' group by actual_model";
+             from tasks where status = 'idle' and actual_model <> '' and project <> '' group by actual_model";
         self.all(ask, [], |r| {
             Ok(ModelRecord {
                 model: r.get("model")?,
@@ -215,17 +193,14 @@ mod tests {
     use crate::db::Project;
     use std::path::Path;
 
-    const EVERY_STATUS: [Status; 10] = [
+    const EVERY_STATUS: [Status; 7] = [
         Status::Queued,
         Status::Running,
         Status::Permission,
         Status::Question,
-        Status::Review,
         Status::Stopped,
         Status::Limit,
         Status::Idle,
-        Status::Done,
-        Status::Cancelled,
     ];
 
     fn with_a_task() -> Db {
@@ -257,12 +232,12 @@ mod tests {
     }
 
     #[test]
-    fn a_project_has_something_unfinished_until_its_tasks_are_closed() {
+    fn a_project_is_in_use_only_while_an_agent_is_at_work_in_it() {
         let db = with_a_task();
         for status in EVERY_STATUS {
             db.set_status("t1", status, None).unwrap();
-            assert_eq!(db.has_unfinished("p1").unwrap(), !status.is_closed(), "{status:?}");
-            assert!(!db.has_unfinished("another").unwrap());
+            assert_eq!(db.has_open("p1").unwrap(), status.is_open(), "{status:?}");
+            assert!(!db.has_open("another").unwrap());
         }
     }
 }

@@ -42,6 +42,7 @@ impl Engine {
                     rules,
                     plugin: None,
                     reads: &[],
+                    keys: &[],
                     only_answers: true,
                     compact_at: 0,
                     compacts: false,

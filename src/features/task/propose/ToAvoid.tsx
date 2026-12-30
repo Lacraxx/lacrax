@@ -6,7 +6,7 @@ import type { ToAvoid as Avoided } from '@lacrax/lib/api';
 import { hasPhrase, withoutPhrase, withPhrase } from '@lacrax/utils/phrases';
 import { Working } from '@lacrax/components/talk/Working';
 import { AskIcon } from './AskIcon';
-import { useWords } from './useWords';
+import { useToAvoid } from './useToAvoid';
 import { WordsNote } from './WordsNote';
 import styles from './ToAvoid.module.css';
 
@@ -28,15 +28,10 @@ export function ToAvoid({
   const [all, keep] = useDraft<Avoided[] | null>(`avoid ${aside}`, null);
   const row = useRef<HTMLDivElement>(null);
   const hadFocus = useRef(false);
-  const writing = useWords(
-    task,
-    'avoid',
-    (words) => {
-      hadFocus.current = !!row.current?.contains(document.activeElement);
-      keep(words.avoid);
-    },
-    aside,
-  );
+  const writing = useToAvoid(task, aside, (all) => {
+    hadFocus.current = !!row.current?.contains(document.activeElement);
+    keep(all);
+  });
   // What was pressed is gone. Whoever went on writing in the box is not taken out of it.
   useEffect(() => {
     if (!hadFocus.current) return;

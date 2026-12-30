@@ -16,7 +16,7 @@
   margin-right: -6px;
 }
 .output {
-  flex: 1 0 100%;
+  flex: 1 0 calc(100% - 19px);
   max-height: min(320px, 40vh);
   margin: 0 0 6px 19px;
   overflow: auto;

@@ -58,22 +58,11 @@ impl Db {
         self.change("update turns set aside = ?2 where id = ?1", [turn, aside])
     }
 
-    /// What is compared with one commit is compared from now on with another.
-    pub fn settle_base(&self, task: &str, before: &str, now: &str) -> Res<()> {
-        self.together(|| {
-            ["turns", "rewinds"].iter().try_for_each(|table| {
-                let sql = format!("update {table} set base = ?3 where task = ?1 and base = ?2");
-                self.change(&sql, [task, before, now])
-            })?;
-            self.set_base(task, now)
-        })
-    }
-
-    /// Where its conversation goes on from, and what its work is compared with.
+    /// Where its conversation goes on from.
     pub fn set_session(&self, task: &str, now: &Task) -> Res<()> {
         self.change(
-            "update tasks set session = ?2, session_started = ?3, forks_at = ?4, base = ?5 where id = ?1",
-            params![task, now.session, now.session_started, now.forks_at, now.base],
+            "update tasks set session = ?2, session_started = ?3, forks_at = ?4 where id = ?1",
+            params![task, now.session, now.session_started, now.forks_at],
         )
     }
 }

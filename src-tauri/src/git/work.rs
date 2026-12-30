@@ -1,7 +1,7 @@
-//! What an agent did, as the window shows it: from the copy of its task or from its branch.
+//! What an agent did, as the window shows it: the files of the folder where it works.
 
-use super::{ask, git, output};
-use crate::common::{Problem, Reason, Res};
+use super::{Own, ask, git};
+use crate::common::{Reason, Res};
 use serde::Serialize;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -84,42 +84,33 @@ impl Moves {
     }
 }
 
-/// Where the work of a task is: in its copy while it has one, and after that in its branch.
-pub enum Work<'a> {
-    Copy(&'a Path),
-    Branch(&'a Path, String),
-}
+/// The folder where an agent works, which is the one of the person.
+pub struct Work<'a>(pub &'a Path);
 
-impl<'a> Work<'a> {
-    pub fn branch(repo: &'a Path, name: &str) -> Self {
-        Self::Branch(repo, format!("refs/heads/{name}"))
-    }
-
-    /// What a new copy begins with: neither what is not committed, nor what git ignores.
-    pub fn last_commit(repo: &'a Path) -> Self {
-        Self::Branch(repo, "HEAD".into())
-    }
-
-    /// Compares the start with the files as they are, or with how the branch ended.
+impl Work<'_> {
+    /// Compares how some files were with how they are.
     fn compare(&self, base: &str, how: &[&str], paths: &[&str]) -> Res<String> {
-        let end = match self {
-            Self::Copy(_) => None,
-            Self::Branch(_, end) => Some(end.as_str()),
-        };
         // By their very names: one like "[id].ts" would bring others that match it.
-        let mut args = vec!["--literal-pathspecs", "diff", "--no-renames"];
-        args.extend(how);
-        args.push(base);
-        args.extend(end);
-        args.push("--");
-        args.extend(paths);
-        git(self.folder(), &args)
+        let args = ["--literal-pathspecs", "diff", "--no-renames"];
+        git(self.0, &[&args[..], how, &[base, "--"], paths].concat())
     }
 
-    pub fn changes(&self, base: &str) -> Res<Vec<FileChange>> {
+    /// Only of its own files: the person goes on with theirs in the same folder.
+    pub fn changes(&self, own: &Own) -> Res<Vec<FileChange>> {
+        let mut all = Vec::new();
+        let paths: Vec<&str> = own.files.iter().map(String::as_str).collect();
+        // Fewer than fit in a command line.
+        for some in paths.chunks(100) {
+            all.extend(self.changes_of(&own.base, some)?);
+        }
+        all.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(all)
+    }
+
+    fn changes_of(&self, base: &str, paths: &[&str]) -> Res<Vec<FileChange>> {
         const HOW: [&str; 4] = ["--raw", "--numstat", "--no-abbrev", "-z"];
-        let mut v = read_changes(&self.compare(base, &HOW, &[])?);
-        for path in self.untracked()? {
+        let mut v = read_changes(&self.compare(base, &HOW, paths)?);
+        for path in self.untracked(paths)? {
             if let Some(i) = v.iter().position(|c| c.path == path) {
                 v.remove(i);
                 v.extend(read_changes(&self.again(base, &HOW, &path)?));
@@ -135,39 +126,33 @@ impl<'a> Work<'a> {
                 version: String::new(),
             });
         }
-        v.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(v)
     }
 
     /// The same, each one with its version. Apart: git has to read those that it did not keep.
-    pub fn named_changes(&self, base: &str) -> Res<Vec<FileChange>> {
-        let mut v = self.changes(base)?;
-        if let Self::Copy(folder) = self {
-            let unnamed = |c: &&mut FileChange| c.version.is_empty() && is_file(folder, &c.path);
-            let mut unnamed: Vec<_> = v.iter_mut().filter(unnamed).collect();
-            for some in unnamed.chunks_mut(50) {
-                let paths: Vec<_> = some.iter().map(|c| c.path.as_str()).collect();
-                let names = versions(folder, &paths);
-                some.iter_mut().zip(names).for_each(|(c, name)| c.version = name);
-            }
+    pub fn named_changes(&self, own: &Own) -> Res<Vec<FileChange>> {
+        let mut v = self.changes(own)?;
+        let unnamed = |c: &&mut FileChange| c.version.is_empty() && is_file(self.0, &c.path);
+        let mut unnamed: Vec<_> = v.iter_mut().filter(unnamed).collect();
+        for some in unnamed.chunks_mut(50) {
+            let paths: Vec<_> = some.iter().map(|c| c.path.as_str()).collect();
+            let names = versions(self.0, &paths);
+            some.iter_mut().zip(names).for_each(|(c, name)| c.version = name);
         }
         Ok(v)
     }
 
     /// The file as it is now, for git to have it whatever comes after.
     pub fn version(&self, path: &str) -> Res<String> {
-        match self {
-            // Through a link it would keep what is out of the copy.
-            Self::Copy(folder) if !is_file(folder, path) => Err(Reason::FileUnreadable.with(path)),
-            Self::Copy(folder) => ask(folder, &["hash-object", "-w", "--", path]),
-            Self::Branch(repo, end) => {
-                ask(repo, &["rev-parse", "--verify", &format!("{end}:{path}")])
-            }
+        // Through a link it would keep what is out of the folder.
+        if !is_file(self.0, path) {
+            return Err(Reason::FileUnreadable.with(path));
         }
+        ask(self.0, &["hash-object", "-w", "--", path])
     }
 
     pub fn lines_of(&self, version: &str) -> Res<Vec<String>> {
-        let text = git(self.folder(), &["cat-file", "blob", version])?;
+        let text = git(self.0, &["cat-file", "blob", version])?;
         Ok(text.lines().map(str::to_owned).collect())
     }
 
@@ -175,24 +160,18 @@ impl<'a> Work<'a> {
     pub fn moves(&self, path: &str, version: &str) -> Res<Option<Moves>> {
         const HOW: [&str; 4] =
             ["--unified=0", "--inter-hunk-context=0", "--no-color", "--no-ext-diff"];
-        let now;
-        let to = match self {
-            Self::Copy(folder) if is_file(folder, path) => vec![version, "--", path],
-            Self::Branch(repo, end) if was_there(repo, end, path) => {
-                now = format!("{end}:{path}");
-                vec![version, &now]
-            }
-            _ => return Ok(None),
-        };
-        let said = git(self.folder(), &[&["diff"], &HOW[..], &to].concat())?;
+        if !is_file(self.0, path) {
+            return Ok(None);
+        }
+        let said = git(self.0, &[&["diff"], &HOW[..], &[version, "--", path]].concat())?;
         Ok(Some(Moves(said.lines().filter_map(read_hunk).collect())))
     }
 
     pub fn diff(&self, base: &str, path: &str) -> Res<Vec<DiffLine>> {
-        let is_new = self.untracked()?.iter().any(|r| r == path);
+        let is_new = !self.untracked(&[path])?.is_empty();
         let around = if self.is_large(path) { "--unified=3" } else { ALL_AROUND };
         let how = ["--no-color", "--no-ext-diff", around];
-        let s = if is_new && was_there(self.folder(), base, path) {
+        let s = if is_new && was_there(self.0, base, path) {
             self.again(base, &how, path)?
         } else if is_new {
             let t = self.read(path)?;
@@ -211,85 +190,49 @@ impl<'a> Work<'a> {
         Ok(v)
     }
 
-    /// What changed in those files, as git writes it: a text for each one.
-    pub fn patches(&self, base: &str, paths: &[&str]) -> Res<Vec<String>> {
-        if paths.is_empty() {
-            // Without any, git would take all of them.
-            return Ok(Vec::new());
-        }
-        let said = self.compare(base, &["--unified=2", "--no-color", "--no-ext-diff"], paths)?;
-        // No line of a file begins like this: it has a sign before.
-        let each = format!("\n{said}");
-        Ok(each.split("\ndiff --git ").skip(1).map(str::to_owned).collect())
-    }
-
-    /// The branch deleted it in a commit, and it is here again: git would tell it as two files.
+    /// It was deleted in a commit, and it is here again: git would tell it as two files.
     fn again(&self, base: &str, how: &[&str], path: &str) -> Res<String> {
         let was = format!("{base}:{path}");
-        git(self.folder(), &[&["diff"], how, &[&was, "--", path]].concat())
+        git(self.0, &[&["diff"], how, &[&was, "--", path]].concat())
     }
 
     /// Of one that is gone, or cannot be looked at, the changes are all there is.
     fn is_large(&self, path: &str) -> bool {
-        let size = match self {
-            Self::Copy(folder) => folder.join(path).metadata().ok().map(|m| m.len()),
-            Self::Branch(repo, end) => ask(repo, &["cat-file", "-s", &format!("{end}:{path}")])
-                .ok()
-                .and_then(|size| size.parse().ok()),
-        };
-        size.is_some_and(|size| size > MAX_BYTES)
+        self.0.join(path).metadata().is_ok_and(|m| m.len() > MAX_BYTES)
     }
 
-    fn folder(&self) -> &Path {
-        match self {
-            Self::Copy(folder) | Self::Branch(folder, _) => folder,
-        }
-    }
-
-    /// What the agent made and git does not know yet. In a branch, git knows everything.
-    fn untracked(&self) -> Res<Vec<String>> {
-        let Self::Copy(folder) = self else { return Ok(Vec::new()) };
-        let s = git(folder, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    /// Those of them that are there and git does not know yet.
+    fn untracked(&self, paths: &[&str]) -> Res<Vec<String>> {
+        let args =
+            ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--"];
+        let s = git(self.0, &[&args[..], paths].concat())?;
         Ok(s.split('\0').filter(|r| !r.is_empty()).map(str::to_owned).collect())
     }
 
     pub fn files(&self) -> Res<Vec<String>> {
-        let s = match self {
-            Self::Copy(folder) => {
-                git(folder, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?
-            }
-            Self::Branch(repo, end) => git(repo, &["ls-tree", "-r", "--name-only", "-z", end])?,
-        };
+        let s = git(self.0, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
         let all: BTreeSet<&str> = s.split('\0').filter(|r| !r.is_empty()).collect();
-        let is_there = |r: &&str| !matches!(self, Self::Copy(f) if !f.join(r).is_file());
+        let is_there = |r: &&str| self.0.join(r).is_file();
         Ok(all.into_iter().filter(is_there).take(20_000).map(str::to_owned).collect())
     }
 
     pub fn read(&self, path: &str) -> Res<String> {
         let failed = |e: std::io::Error| Reason::FileUnreadable.with(e);
-        let bytes = match self {
-            Self::Copy(folder) => {
-                let p = folder.join(path).canonicalize().map_err(failed)?;
-                if !p.starts_with(folder.canonicalize().map_err(failed)?) {
-                    return Err(Reason::FileOutside.into());
-                }
-                if p.metadata().map_err(failed)?.len() > MAX_BYTES {
-                    return Err(Reason::FileTooBig.into());
-                }
-                fs::read(p).map_err(failed)?
-            }
-            Self::Branch(repo, end) => {
-                let file = format!("{end}:{path}");
-                let failed = |e: Problem| Reason::FileUnreadable.with(e.detail);
-                let size = git(repo, &["cat-file", "-s", &file]).map_err(failed)?;
-                if size.trim().parse::<u64>().is_ok_and(|n| n > MAX_BYTES) {
-                    return Err(Reason::FileTooBig.into());
-                }
-                output(repo, &["cat-file", "blob", &file]).map_err(failed)?
-            }
-        };
+        let p = self.0.join(path).canonicalize().map_err(failed)?;
+        if !p.starts_with(self.0.canonicalize().map_err(failed)?) {
+            return Err(Reason::FileOutside.into());
+        }
+        if p.metadata().map_err(failed)?.len() > MAX_BYTES {
+            return Err(Reason::FileTooBig.into());
+        }
+        let bytes = fs::read(p).map_err(failed)?;
         String::from_utf8(bytes).map_err(|_| Reason::FileBinary.into())
     }
+}
+
+/// What a file said before its agent changed it. Nothing: it was not there, or is not text.
+pub fn read_before(folder: &Path, base: &str, path: &str) -> Option<String> {
+    git(folder, &["cat-file", "blob", &format!("{base}:{path}")]).ok()
 }
 
 fn was_there(folder: &Path, base: &str, path: &str) -> bool {

@@ -40,7 +40,7 @@ const FIXED = [
 ];
 
 test('the work of a turn that ended is one line, with its files and commands in it', async () => {
-  const { person } = await open('review', FIXED);
+  const { person } = await open('idle', FIXED);
   const panel = whole();
   expect(panel.textContent).toContain('Edited pages.ts, ran npm test, and read list.ts');
   expect(thread().getByText('It is kept now.')).toBeTruthy();
@@ -56,11 +56,11 @@ test('what it does is in sight while it works, and does not fold when it ends', 
   expect(thread().getByText('Let me look')).toBeTruthy();
   expect(thread().getByText('Thinking…')).toBeTruthy();
   rust.answer('conversation', FIXED);
-  rust.answer('load_state', state([task('review', { id: 'one' })]));
+  rust.answer('load_state', state([task('idle', { id: 'one' })]));
   await rust.tell('conversation', 'one');
   await rust.tell('tasks');
-  await screen.findByText('It finished. Do you take it as good?');
-  expect(thread().getByText('It is kept now.')).toBeTruthy();
+  expect(await thread().findByText('It is kept now.')).toBeTruthy();
+  expect(thread().queryByText('Thinking…')).toBeNull();
   expect(thread().getByText('Let me look')).toBeTruthy();
 });
 
@@ -187,7 +187,7 @@ test('a file it changed leads to its changes', async () => {
 });
 
 test('on its own, what changed starts in the first file', async () => {
-  const { person } = await open('review', [you('Do it'), did('edit', 'b.txt'), says('Done')], {
+  const { person } = await open('idle', [you('Do it'), did('edit', 'b.txt'), says('Done')], {
     list_changes: ['a.txt', 'b.txt'].map((path) => fileChange(path)),
     file_diff: ({ path }: { path: string }) => [{ sign: '+', n: 1, text: `inside ${path}` }],
     list_files: ['a.txt'],
@@ -209,7 +209,7 @@ test('on its own, what changed starts in the first file', async () => {
 
 test('a very long message is cut, and read whole when asked for', async () => {
   const long = Array.from({ length: 14 }, (_, i) => `line ${i}`).join('\n');
-  const { person } = await open('review', [you(long), says('Done'), you('Thanks'), says('Sure')]);
+  const { person } = await open('idle', [you(long), says('Done'), you('Thanks'), says('Sure')]);
   await person.click(thread().getByRole('button', { name: 'See the whole message' }));
   expect(thread().getByRole('button', { name: 'See less', expanded: true })).toBeTruthy();
   expect(thread().getAllByRole('button', { name: /See / })).toHaveLength(1);
@@ -217,7 +217,7 @@ test('a very long message is cut, and read whole when asked for', async () => {
 
 test('an answer and its code are copied as they were written', async () => {
   const code = 'const go = 1;\nstart();';
-  const { person } = await open('review', [
+  const { person } = await open('idle', [
     you('How?'),
     says(`Like **this**:\n\n\`\`\`ts\n${code}\n\`\`\``),
   ]);
@@ -229,13 +229,13 @@ test('an answer and its code are copied as they were written', async () => {
 
 test('code in a language nobody knows is shown as it is', async () => {
   const block = (language: string) => `\`\`\`${language}\n<b>in ${language}</b>\n\`\`\``;
-  await open('review', [you('How?'), says(['constructor', 'klingon'].map(block).join('\n\n'))]);
+  await open('idle', [you('How?'), says(['constructor', 'klingon'].map(block).join('\n\n'))]);
   expect(thread().getByText('<b>in constructor</b>')).toBeTruthy();
   expect(thread().getByText('<b>in klingon</b>')).toBeTruthy();
 });
 
 test('from above, a button goes back to the end', async () => {
-  const { person } = await open('review', FIXED);
+  const { person } = await open('idle', FIXED);
   expect(screen.queryByRole('button', { name: 'Go to the end' })).toBeNull();
   const scroll = screen.getByText('It is kept now.').closest<HTMLElement>('[tabindex="-1"]')!;
   Object.defineProperties(scroll, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
@@ -324,10 +324,10 @@ test('the images of the person are seen, also those that nobody has read yet', a
 });
 
 test('a conversation is told apart without seeing it', async () => {
-  await open('review', FIXED);
+  await open('idle', FIXED);
   const headings = thread()
     .getAllByRole('heading')
     .map((h) => h.textContent);
-  expect(headings).toEqual(['You', 'Claude', 'It finished. Do you take it as good?']);
+  expect(headings).toEqual(['You', 'Claude']);
   expect(work()).toBeTruthy();
 });

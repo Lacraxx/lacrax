@@ -33,7 +33,7 @@ impl Engine {
         if t.status.is_open() || t.status == Status::Limit {
             return self.compact_later(id, true);
         }
-        if !t.session_started || t.status.is_closed() {
+        if !t.session_started {
             return Err(Reason::RequestGone.into());
         }
         let turns = self.db().turns(id)?;

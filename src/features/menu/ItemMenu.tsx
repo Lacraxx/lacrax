@@ -3,14 +3,13 @@ import { useEffect, useState } from 'react';
 import { type OpenMenu, useApp } from '@lacrax/state/context';
 import { ContextMenu } from '@lacrax/components/ui/ContextMenu';
 import { DeleteAgentDialog } from '@lacrax/features/agents/page/DeleteAgentDialog';
-import { DeleteDialog } from '@lacrax/features/task/finish/DeleteDialog';
-import { DiscardDialog } from '@lacrax/features/task/finish/DiscardDialog';
 import { TaskFacts } from '@lacrax/features/task/TaskFacts';
 import { agentName } from '@lacrax/utils/agents';
 import { moveFocus } from '@lacrax/utils/focus';
 import { isChat, titleOf } from '@lacrax/utils/tasks';
 import { AgentLines } from './AgentLines';
 import { ChatLines } from './ChatLines';
+import { DeleteTaskDialog } from './DeleteTaskDialog';
 import { ProjectLines } from './ProjectLines';
 import { RemoveProjectDialog } from './RemoveProjectDialog';
 import { TaskLines } from './TaskLines';
@@ -18,7 +17,7 @@ import styles from './ItemMenu.module.css';
 
 // What is asked before losing something, once the menu is gone. Of what, by its id: it may change.
 interface Question {
-  about: 'delete' | 'discard' | 'agent' | 'project';
+  about: 'delete' | 'agent' | 'project';
   id: string;
 }
 
@@ -45,8 +44,7 @@ export function ItemMenu() {
   return (
     <>
       {menu && <Menu key={menu.key} menu={menu} ask={ask} />}
-      {task && about === 'delete' && <DeleteDialog task={task} onClose={end} />}
-      {task && about === 'discard' && <DiscardDialog task={task} onClose={end} />}
+      {task && about === 'delete' && <DeleteTaskDialog task={task} onClose={end} />}
       {agent && <DeleteAgentDialog agent={agent} onClose={end} />}
       {project && <RemoveProjectDialog project={project} onClose={end} />}
     </>
@@ -73,7 +71,7 @@ function Menu({ menu, ask }: { menu: OpenMenu; ask: (question: Question) => void
     if (project) return <ProjectLines {...own} project={project} onRemove={asks('project')} />;
     if (!task) return null;
     if (isChat(task)) return <ChatLines {...own} chat={task} onDelete={asks('delete')} />;
-    return <TaskLines {...own} task={task} onDelete={asks('delete')} onDiscard={asks('discard')} />;
+    return <TaskLines {...own} task={task} onDelete={asks('delete')} />;
   };
   return (
     <ContextMenu
