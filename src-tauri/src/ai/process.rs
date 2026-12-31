@@ -6,11 +6,11 @@ use crate::common::{own_session, see_off};
 use std::{
     fs::{File, OpenOptions},
     io,
+    iter::successors,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-#[cfg(not(target_os = "linux"))]
-use sysinfo::{Pid, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub struct Launch<'a> {
     pub run: &'a Run,
@@ -99,11 +99,17 @@ pub fn stop(pid: u32, since: u64) {
     }
 }
 
+/// Who opened another one ends first: if its command ends, a shell goes on with its line.
+fn generation(s: &System, pid: Pid, is_family: impl Fn(&Pid) -> bool) -> usize {
+    let parent = |pid: &Pid| s.process(*pid)?.parent().filter(&is_family);
+    // With an end: a pid that is used again could name its own child.
+    successors(Some(pid), parent).take(100).count()
+}
+
 /// Its children and those of each one, also of one that is gone: they go on naming it.
 #[cfg(windows)]
 fn stop_family(pid: u32, since: u64) {
     use std::{collections::HashMap, thread::sleep, time::Duration};
-    use sysinfo::ProcessRefreshKind;
     // With when each one began: a pid is used again, and somebody older can name it too.
     let mut family = HashMap::from([(Pid::from_u32(pid), since)]);
     // More than once: `taskkill /T` looks only once, and what opens right after that goes on.
@@ -122,10 +128,11 @@ fn stop_family(pid: u32, since: u64) {
         }
         let is_left =
             |pid: &Pid, since: u64| s.process(*pid).is_some_and(|p| p.start_time() == since);
-        let left: Vec<_> = family.iter().filter(|(pid, since)| is_left(pid, **since)).collect();
+        let mut left: Vec<_> = family.iter().filter(|(pid, since)| is_left(pid, **since)).collect();
         if left.is_empty() {
             return;
         }
+        left.sort_by_key(|(pid, _)| generation(&s, **pid, |of| family.contains_key(of)));
         for (pid, _) in left {
             end(pid.as_u32());
         }
@@ -153,7 +160,7 @@ fn end(pid: u32) {
 #[cfg(unix)]
 fn stop_family(pid: u32) {
     use std::{collections::HashSet, thread::sleep, time::Duration};
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+    use sysinfo::ProcessStatus;
     let mut family = HashSet::from([Pid::from_u32(pid)]);
     // More than once: whoever is not stopped yet can open another one, and nobody ends at once.
     for _ in 0..200 {
@@ -170,14 +177,71 @@ fn stop_family(pid: u32) {
             }
         }
         let is_over = |p: &sysinfo::Process| p.status() == ProcessStatus::Zombie;
-        let left: Vec<_> = family.iter().filter_map(|id| s.process(*id)).collect();
+        let mut left: Vec<_> = family.iter().filter_map(|id| s.process(*id)).collect();
         if left.iter().all(|p| is_over(p)) {
             return;
         }
+        left.sort_by_key(|p| generation(&s, p.pid(), |of| family.contains(of)));
         for p in left {
             p.kill();
         }
         sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(test)]
+mod tests_of_a_line {
+    use super::*;
+    use crate::common::TestFolder;
+    use std::{
+        fs,
+        thread::sleep,
+        time::{Duration, Instant},
+    };
+
+    /// Many lines at once, each one with something that waits and what goes after it.
+    #[cfg(windows)]
+    fn many_lines(folder: &Path) -> Command {
+        let line = "@echo.>began%1\r\n@ping -n 60 127.0.0.1 >nul & echo.>next%1\r\n";
+        fs::write(folder.join("line.cmd"), line).unwrap();
+        let mut c = Command::new("cmd.exe");
+        let each = "(for /l %i in (1,1,20) do @start /b cmd /d /c .\\line.cmd %i)";
+        c.args(["/d", "/c", &format!("{each} & ping -n 60 127.0.0.1 >nul")]);
+        crate::common::no_window(&mut c);
+        c
+    }
+
+    #[cfg(unix)]
+    fn many_lines(folder: &Path) -> Command {
+        fs::write(folder.join("line"), "echo > began$1; sleep 60; echo > next$1").unwrap();
+        let mut c = Command::new("sh");
+        c.args(["-c", "for i in $(seq 20); do sh line $i & done; wait"]);
+        c
+    }
+
+    fn how_many(folder: &Path, name: &str) -> usize {
+        (1..=20).filter(|i| folder.join(format!("{name}{i}")).exists()).count()
+    }
+
+    #[test]
+    fn stopping_a_line_of_commands_never_begins_the_next_one() {
+        let went_on = [(); 3].map(|()| {
+            let folder = TestFolder::new();
+            let mut c = many_lines(&folder);
+            c.current_dir(&*folder);
+            c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            let (pid, since) = open(&mut c).unwrap();
+            let start = Instant::now();
+            while how_many(&folder, "began") < 20 && start.elapsed() < Duration::from_secs(20) {
+                sleep(Duration::from_millis(10));
+            }
+            // What each one waits for opens right after.
+            sleep(Duration::from_millis(200));
+            stop(pid, since);
+            assert_eq!(how_many(&folder, "began"), 20);
+            how_many(&folder, "next")
+        });
+        assert_eq!(went_on, [0; 3], "in each round, they went on with the rest of their line");
     }
 }
 
