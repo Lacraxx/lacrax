@@ -148,7 +148,11 @@ impl Codex {
     }
 
     fn turn(&mut self, input: &Value) {
-        let prompt = input[0]["text"].as_str().unwrap().to_owned();
+        let prompt = input[0]["text"].as_str().unwrap();
+        // Only where it is: what it is asked for comes after.
+        let is_told = prompt.starts_with("[You work");
+        let prompt = if is_told { prompt.split_once("]\n\n").unwrap().1 } else { prompt };
+        let prompt = prompt.to_owned();
         self.say("turn/started", json!({"turn": {"id": self.turn}}));
         if self.rules.starts_with("You name conversations") {
             assert!(!self.run("1", "Get-Content lacrax.db", json!({})), "it only answers");

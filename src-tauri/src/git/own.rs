@@ -39,13 +39,13 @@ pub fn first_of(all: impl IntoIterator<Item = Before>) -> Vec<Before> {
 }
 
 /// A file in two moments: how it was, and the name of what it says later.
-struct Step {
-    before: Before,
-    after: String,
+pub(super) struct Step {
+    pub(super) before: Before,
+    pub(super) after: String,
 }
 
 /// ":100644 100644 1f3a… 9b2c… M" and its path, for each one.
-fn between(folder: &Path, from: &str, to: &str) -> Res<Vec<Step>> {
+pub(super) fn between(folder: &Path, from: &str, to: &str) -> Res<Vec<Step>> {
     let all = git(folder, &["diff", "--raw", "--no-renames", "--no-abbrev", "-z", from, to])?;
     let mut parts = all.split('\0');
     let mut steps = Vec::new();

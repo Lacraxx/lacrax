@@ -1,6 +1,6 @@
 //! The files of a folder as they were at one moment, and going back to them. No branch moves.
 
-use super::{Before, Index, git};
+use super::{Before, Index, git, own, said, tell, work};
 use crate::common::{Reason, Res};
 use std::{fs, path::Path};
 
@@ -46,9 +46,9 @@ impl<'a> Now<'a> {
         index.ask(&["write-tree"])
     }
 
-    /// With those that git ignores now and did not then: the point would write over them.
+    /// With those that git does not look at now: the point would write over them.
     pub fn covering(mut self, point: &str) -> Res<Self> {
-        let back = way(self.folder, &self.tree, point)?.back;
+        let Way { gone, back } = way(self.folder, &self.tree, point)?;
         let is_there = |p: &&String| self.folder.join(p).symlink_metadata().is_ok();
         let known = self.index.ask(&["ls-files", "-z"])?;
         let known: std::collections::HashSet<&str> = known.split('\0').collect();
@@ -59,30 +59,14 @@ impl<'a> Now<'a> {
             add.extend(some.iter().map(|p| p.as_str()));
             self.index.ask(&add)?;
         }
-        if !hidden.is_empty() {
-            self.tree = self.index.ask(&["write-tree"])?;
-        }
+        self.index.look_at_hidden(&gone.iter().chain(&back).collect::<Vec<_>>())?;
+        self.tree = self.index.ask(&["write-tree"])?;
         Ok(self)
     }
 
     /// The files go to that point, all of them or none.
     pub fn go_to(self, point: &str) -> Res<()> {
-        let way = way(self.folder, &self.tree, point)?;
-        let was: Vec<&String> = way.back.iter().filter(|p| !self.folder.join(p).exists()).collect();
-        if let Err(e) = self.index.ask(&["read-tree", "-m", "-u", &self.tree, point]) {
-            // Something had a file open: git leaves those it had already written.
-            for new in was {
-                let _ = fs::remove_file(self.folder.join(new));
-            }
-            let undone = self.index.ask(&["checkout-index", "--force", "--all"]);
-            let left = undone.err().map_or(String::new(), |e| format!(" {}", e.detail));
-            let held = way.gone.iter().chain(&way.back).find(|p| e.detail.contains(p.as_str()));
-            let is_held = left.is_empty() && e.detail.contains("unable to");
-            return Err(match held.filter(|_| is_held) {
-                Some(path) => Reason::FileInUse.with(path),
-                None => Reason::NotGoneBack.with(format!("{}{left}", e.detail)),
-            });
-        }
+        let way = self.write(point)?;
         // What was ready for a commit of these files is of the ones that went away: only of these.
         let moved: Vec<&str> = way.gone.iter().chain(&way.back).map(String::as_str).collect();
         for some in moved.chunks(50) {
@@ -90,6 +74,53 @@ impl<'a> Now<'a> {
         }
         let _ = git(self.folder, &["update-index", "-q", "--refresh"]);
         Ok(())
+    }
+
+    /// The same with somebody at work there: what is ready for a commit is not even looked at.
+    pub fn bring(self, point: &str) -> Res<()> {
+        self.write(point).map(drop)
+    }
+
+    fn write(&self, point: &str) -> Res<Way> {
+        let way = way(self.folder, &self.tree, point)?;
+        let Err(e) = self.index.ask(&["read-tree", "-m", "-u", &self.tree, point]) else {
+            return Ok(way);
+        };
+        // Something had a file open: git leaves those it had already written.
+        let left = self.undo(point).err().map_or(String::new(), |e| format!(" {}", e.detail));
+        let held = way.gone.iter().chain(&way.back).find(|p| e.detail.contains(p.as_str()));
+        let is_held = left.is_empty() && e.detail.contains("unable to");
+        Err(match held.filter(|_| is_held) {
+            Some(path) => Reason::FileInUse.with(path),
+            None => Reason::NotGoneBack.with(format!("{}{left}", e.detail)),
+        })
+    }
+
+    /// Takes back what git wrote before it failed, and only that: somebody may be at work here.
+    fn undo(&self, point: &str) -> Res<()> {
+        let steps = own::between(self.folder, &self.tree, point)?;
+        let (mut back, mut new) = (Vec::new(), Vec::new());
+        for some in steps.chunks(50) {
+            let paths: Vec<_> = some.iter().map(|s| s.before.path.as_str()).collect();
+            let there: Vec<_> =
+                paths.iter().copied().filter(|p| work::is_file(self.folder, p)).collect();
+            let names = work::versions(self.folder, &there);
+            for step in some {
+                let path = step.before.path.as_str();
+                let at = there.iter().position(|p| *p == path);
+                let now = at.and_then(|i| names.get(i)).map_or("", String::as_str);
+                if now != step.after {
+                    continue;
+                }
+                if step.before.version.is_empty() { new.push(path) } else { back.push(path) }
+            }
+        }
+        for path in new {
+            fs::remove_file(self.folder.join(path)).map_err(|e| Reason::FileNotSaved.with(e))?;
+        }
+        let put = ["checkout-index", "--force", "-z", "--stdin"];
+        let back: String = back.iter().map(|path| format!("{path}\0")).collect();
+        said(tell(self.index.command(&put), &back)?).map(drop)
     }
 }
 

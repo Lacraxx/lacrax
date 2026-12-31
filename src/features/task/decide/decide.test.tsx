@@ -266,13 +266,15 @@ test('what ended asks for nothing, and its changes are one press away', async ()
 });
 
 test('one that waits for another in the same folder says for which', async () => {
-  const waits = task('queued', { title: 'The header', created_at: 9 });
+  const waits = task('queued', { title: 'The header', created_at: 9, behind: 'running' });
   const load_state = state([task('running', { title: 'The cart', created_at: 1 }), waits]);
   const { rust, person } = await open({ load_state, conversation: [message({ kind: 'user' })] });
   await choose(person, 'The header');
   const line = 'It starts when “The cart” ends';
   expect(await chat().findByText(line)).toBeTruthy();
-  rust.answer('load_state', state([waits]));
+  // With a copy to work in, it waits for nobody, and the other one goes on
+  const begins = { ...waits, behind: '' };
+  rust.answer('load_state', state([task('running', { title: 'The cart', created_at: 1 }), begins]));
   await rust.tell('tasks');
   await waitFor(() => expect(chat().queryByText(line)).toBeNull());
 });

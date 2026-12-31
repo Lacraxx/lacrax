@@ -5,10 +5,7 @@ use crate::{
     common::{Reason, Res, truncate_text},
     git,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::PathBuf};
 
 const LONGEST: usize = 90;
 /// To name a conversation, how it begins is enough.
@@ -80,6 +77,10 @@ impl Engine {
             if t.is_chat() {
                 self.throw(&self.chat_folder(id), &gone)?;
             }
+            let folder = self.own_folder(&t);
+            if self.is_in_copy(&t) {
+                self.take_away(id)?;
+            }
             let checked = self.db().check_runs(id)?;
             let runs = turns.iter().map(|x| &x.id).chain(summed.iter().map(|c| &c.id));
             for run in runs.chain(checked.iter().map(|r| &r.id)) {
@@ -88,7 +89,7 @@ impl Engine {
             let _ = fs::remove_dir_all(self.crew_folder(id));
             if !t.is_chat() {
                 // Of a project that is not there any more, there is nothing to take away.
-                let _ = git::forget_all(Path::new(&t.folder), id);
+                let _ = git::forget_all(&folder, id);
             }
             self.db().delete_task(id)?;
             self.readers().tasks.remove(id);

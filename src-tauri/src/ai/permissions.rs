@@ -47,6 +47,8 @@ pub enum RequestKind {
 pub enum Denier {
     Person,
     Time,
+    /// Lacrax: it was of the folder of the person, and its agent works in a copy.
+    Place,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -98,11 +100,16 @@ impl PermissionRequest {
 pub const DENIED: &str = "The person denied this permission.";
 const ASKS: &str = " They ask you to do this instead: ";
 pub const EXPIRED: &str = "Nobody answered in time, so the permission was denied.";
+const ELSEWHERE: &str =
+    "That is in the folder where another agent is at work now, and you work in a copy of it.";
 
 /// Who denied an action, and what the person asked for instead.
 pub fn denial(result: &str) -> Option<(Denier, &str)> {
     if result.starts_with(EXPIRED) {
         return Some((Denier::Time, ""));
+    }
+    if result.starts_with(ELSEWHERE) {
+        return Some((Denier::Place, ""));
     }
     let rest = result.strip_prefix(DENIED)?;
     Some((Denier::Person, rest.strip_prefix(ASKS).unwrap_or_default()))
@@ -193,6 +200,18 @@ pub fn pending(run: &Run) -> Option<(String, Value)> {
 
 /// `always` only counts with a yes.
 pub fn answer(run: &Run, id: &str, allow: bool, message: Option<&str>, always: bool) -> Res<()> {
+    let message = message.map(str::trim).filter(|m| !m.is_empty());
+    let text = message.map(|m| format!("{DENIED}{ASKS}{m}"));
+    give(run, id, &json!({"allow": allow, "message": text, "always": allow && always}))
+}
+
+/// A no that is of nobody: what it asked for is in its copy too, and there it can do it.
+pub fn turn_back(run: &Run, id: &str, copy: &str) -> Res<()> {
+    let text = format!("{ELSEWHERE} Do the same with its path in {copy}, which has all the files.");
+    give(run, id, &json!({"allow": false, "message": text}))
+}
+
+fn give(run: &Run, id: &str, answer: &Value) -> Res<()> {
     let id = Uuid::parse_str(id).map_err(|_| Reason::RequestGone)?;
     let dir = run.permissions();
     let response = dir.join(format!("{id}.response.json"));
@@ -200,9 +219,6 @@ pub fn answer(run: &Run, id: &str, allow: bool, message: Option<&str>, always: b
     if !dir.join(format!("{id}.request.json")).exists() || response.exists() {
         return Err(Reason::RequestGone.into());
     }
-    let message = message.map(str::trim).filter(|m| !m.is_empty());
-    let text = message.map(|m| format!("{DENIED}{ASKS}{m}"));
-    let answer = json!({"allow": allow, "message": text, "always": allow && always});
     write_whole(&response, answer.to_string().as_bytes())
 }
 
@@ -217,6 +233,7 @@ mod tests {
         assert_eq!(denial(&asked), Some((Denier::Person, "No")));
         assert_eq!(denial(DENIED), Some((Denier::Person, "")));
         assert_eq!(denial(EXPIRED), Some((Denier::Time, "")));
+        assert_eq!(denial(&format!("{ELSEWHERE} More")), Some((Denier::Place, "")));
         assert_eq!(denial("Exit code 1"), None);
     }
 

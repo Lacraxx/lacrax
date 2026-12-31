@@ -1,5 +1,6 @@
 //! What every part uses: how a failure is told, the log, the clock and the programs of others.
 
+mod copy;
 mod files;
 mod json;
 mod log;
@@ -15,6 +16,7 @@ mod text;
 mod unix;
 pub(crate) mod winget;
 
+pub(crate) use copy::{copy_whole, free_room, weight};
 pub(crate) use files::{is_inside, unreadable, write_whole};
 pub(crate) use json::{as_list, as_moment, as_text};
 pub(crate) use log::Log;

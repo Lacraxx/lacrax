@@ -179,10 +179,15 @@ export function summaryOf(t: T, work: Message[]): Words[] {
 
   // Nothing has ended yet: it says what it is on, or what it was not allowed.
   const last = work.findLast((m) => m.kind === 'action');
-  if (!parts.length)
-    return last
-      ? [{ text: `${verbFor(t, last)} ` }, { text: shorten(last.text, LONGEST), isName: true }]
-      : [];
+  if (!parts.length) {
+    if (last)
+      return [
+        { text: `${verbFor(t, last)} ` },
+        { text: shorten(last.text, LONGEST), isName: true },
+      ];
+    const clash = work.findLast((m) => m.kind === 'clash');
+    return clash ? [{ text: clashLine(t, clash) }] : [];
+  }
   return inOrder()
     .formatToParts(parts.map((_, i) => String(i)))
     .flatMap(({ type, value }): Words[] => {
@@ -195,6 +200,12 @@ export function summaryOf(t: T, work: Message[]): Words[] {
       ];
     });
 }
+
+// Two agents, or one and the person, changed the same: its AI puts both together from there on.
+export const clashLine = (t: T, { text }: Message) => {
+  const files = named(t, text.split('\n').map(fileName));
+  return t`Another change touched the same part of ${files}`;
+};
 
 // What the person has to know of a turn that is folded.
 export function marksOf(t: T, work: Message[]) {

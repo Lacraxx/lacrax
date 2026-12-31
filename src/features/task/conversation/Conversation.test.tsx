@@ -331,3 +331,20 @@ test('a conversation is told apart without seeing it', async () => {
   expect(headings).toEqual(['You', 'Claude']);
   expect(work()).toBeTruthy();
 });
+
+test('where two changes met is one more step of its work, and its answer is one', async () => {
+  const { person } = await open('idle', [
+    you('Add dates'),
+    did('edit', 'src/cart.ts'),
+    says('Dates are there'),
+    message({ kind: 'clash', text: 'src/cart.ts\nsrc/a/header.ts' }),
+    did('edit', 'src/cart.ts'),
+    says('Dates are there, with the new prices'),
+  ]);
+  const answer = await thread().findByText('Dates are there, with the new prices');
+  expect(answer.closest('details')).toBeNull();
+  await person.click(whole().querySelector('summary')!);
+  const line = 'Another change touched the same part of cart.ts and header.ts';
+  const box = (await thread().findByText(line)).closest('details')!;
+  expect(box.contains(thread().getByText('Dates are there'))).toBe(true);
+});

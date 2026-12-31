@@ -35,6 +35,7 @@ export function DeleteTaskDialog({ task, onClose }: { task: Task; onClose: () =>
           ? t`What was said, what was attached and the files it wrote are deleted from Lacrax.`
           : t`What was said and what was attached are deleted from Lacrax. Your project stays as it is.`}
       </p>
+      {task.is_apart && <p>{t`What it did is not in your project yet, and it is lost too.`}</p>}
       {hasAside && <p>{t`What you put aside on going back is lost too: it is nowhere else.`}</p>}
       <p className="muted">
         {t`It cannot be undone. ${program} keeps its own history, which Lacrax does not touch.`}

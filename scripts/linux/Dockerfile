@@ -2,7 +2,10 @@
 FROM ubuntu:24.04
 COPY packages.txt /
 RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates curl git nodejs $(cat /packages.txt) \
+  && apt-get install --yes --no-install-recommends ca-certificates curl nodejs software-properties-common $(cat /packages.txt) \
+  # The newest Git, as GitHub has it: that of Ubuntu is too old to put two changes together
+  && add-apt-repository --yes ppa:git-core/ppa \
+  && apt-get install --yes --no-install-recommends git \
   && rm -rf /var/lib/apt/lists/*
 
 # Not as root: for it no file is closed, and the tests that close one would prove nothing

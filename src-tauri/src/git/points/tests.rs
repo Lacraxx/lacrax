@@ -218,3 +218,37 @@ fn what_weighs_too_much_is_in_no_point() {
     let names = ask(&p.folder(), &["ls-tree", "-r", "--name-only", &p.now().tree]).unwrap();
     assert!(names.contains("small.txt") && !names.contains("video.mp4"), "{names}");
 }
+
+#[test]
+fn if_it_fails_halfway_only_what_was_written_goes_back() {
+    let p = Place::new();
+    for path in ["a.txt", "open/b.txt"] {
+        p.write(path, "first\n");
+    }
+    let point = p.point("1");
+    for path in ["a.txt", "open/b.txt"] {
+        p.write(path, "second\n");
+    }
+    let now = p.now();
+    // Another agent goes on in the same folder, in a file that does not move.
+    p.write("old.txt", "third\n");
+    let open = system::in_use(&p.folder().join("open/b.txt"));
+    assert_eq!(now.bring(&point).unwrap_err().reason, Reason::FileInUse);
+    drop(open);
+    let now = ["a.txt", "open/b.txt", "old.txt"].map(|path| p.read(path));
+    assert_eq!(now, ["second\n", "second\n", "third\n"]);
+}
+
+#[test]
+fn what_git_was_told_not_to_look_at_is_not_written_over() {
+    let p = Place::new();
+    let point = p.point("1");
+    p.write("a.txt", "second\n");
+    run(&p.folder(), &["add", "a.txt"]);
+    run(&p.folder(), &["update-index", "--assume-unchanged", "a.txt"]);
+    p.write("a.txt", "only here\n");
+    let was = p.go(&point).unwrap();
+    assert_eq!(p.read("a.txt"), "a\n");
+    p.go(&was).unwrap();
+    assert_eq!(p.read("a.txt"), "only here\n", "it can be recovered");
+}

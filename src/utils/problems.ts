@@ -52,6 +52,7 @@ const texts = (t: T, detail: string): Record<Reason, string> => ({
   folder_busy: t`“${detail}” is at work in the same folder. Wait for it to end, or stop it.`,
   file_in_use: t`${detail} is open in another program. Nothing changed: close it and try again.`,
   not_gone_back: t`Nothing changed, because git could not write in the folder: ${detail}`,
+  clash_left: t`Another change touched the same part of ${detail}, and the two are not together yet. What this task did is safe, and is not in your folder. Say what to keep, or let it try again.`,
   github_missing: t`GitHub CLI is not on this PC. Install it from Settings, Connections.`,
   github_signed_out: t`GitHub CLI has no session. Sign in from Settings, Connections.`,
   github_silent: t`GitHub did not answer. Check your connection and try again. ${detail}`,

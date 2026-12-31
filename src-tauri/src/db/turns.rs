@@ -5,7 +5,7 @@ use crate::{common::Res, git::Before};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, own, aside \
+const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, own, aside, copy, clash \
 from turns where task = ?1";
 
 /// What the person put aside is out of the conversation until they bring it back.
@@ -28,6 +28,8 @@ fn read_turn(r: &Row) -> rusqlite::Result<Turn> {
         base: r.get("base")?,
         own: from_json(r, "own")?,
         aside: r.get("aside")?,
+        copy: r.get("copy")?,
+        clash: from_json(r, "clash")?,
     })
 }
 
@@ -48,8 +50,8 @@ impl Db {
 
     pub fn create_turn(&self, task: &str, t: &Turn) -> Res<()> {
         self.change(
-            "insert into turns (id, task, instruction, images, attached, asked_at, point, base, comments)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "insert into turns (id, task, instruction, images, attached, asked_at, point, base, comments, copy, clash)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 t.id,
                 task,
@@ -59,7 +61,9 @@ impl Db {
                 t.asked_at,
                 t.point,
                 t.base,
-                json!(t.comments).to_string()
+                json!(t.comments).to_string(),
+                t.copy,
+                json!(t.clash).to_string()
             ],
         )
     }

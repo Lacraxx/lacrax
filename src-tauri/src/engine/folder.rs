@@ -75,6 +75,18 @@ impl Engine {
             return Ok(t);
         }
         let project = self.db().project(&t.project)?;
+        if self.is_in_copy(&t) {
+            // Not asked to git, which is the one of the project: that may be what is not there.
+            if !Path::new(&project.path).is_dir() {
+                return Err(Reason::FolderGone.with(&project.path));
+            }
+            if Path::new(&t.folder).is_dir() {
+                self.mend_task(&t.id)?;
+                return Ok(t);
+            }
+            // Somebody took it away, and with it what was not in the folder.
+            self.db().forget_copy(&t.id)?;
+        }
         if t.folder != project.path && git::is_worktree(Path::new(&t.folder)) {
             self.mend_task(&t.id)?;
             return Ok(t);
@@ -134,7 +146,7 @@ impl Engine {
     }
 
     /// The other task that is at work in the same folder, if there is one.
-    fn other_in(&self, t: &Task) -> Res<Option<Task>> {
+    pub(super) fn other_in(&self, t: &Task) -> Res<Option<Task>> {
         let open = self.db().open_tasks()?;
         let is_there =
             |x: &Task| x.id != t.id && x.folder == t.folder && x.status != Status::Queued;
@@ -151,7 +163,8 @@ impl Engine {
 
     /// The turn that is about to begin, with how everything was right before it.
     pub(super) fn at_point(&self, t: &Task, turn: Turn) -> Turn {
-        if t.is_chat() {
+        // In a copy there is none: nothing of it is in the folder yet.
+        if t.is_chat() || self.is_in_copy(t) {
             return turn;
         }
         let folder = Path::new(&t.folder);
@@ -176,6 +189,16 @@ impl Engine {
 
     /// The files that the agent of a turn changed, up to now.
     pub(super) fn own_in(&self, t: &Task, turn: &Turn) -> Res<Vec<Before>> {
+        if self.is_in_copy(t) {
+            // Nobody else works there: it is all its own, from its first turn in it.
+            let Some(c) = self.db().copy_of(&t.id)? else { return Ok(Vec::new()) };
+            let copy = Path::new(&t.folder);
+            return git::own_between(copy, &c.base, &Now::of(copy)?.tree, None);
+        }
+        if !turn.copy.is_empty() {
+            // Known since it got to the folder.
+            return Ok(turn.own.clone());
+        }
         if turn.point.is_empty() {
             return Ok(Vec::new());
         }

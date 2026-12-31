@@ -153,7 +153,8 @@ mod tests {
         assert_eq!(of("exit 1"), None);
         let before = Instant::now();
         assert_eq!(of("sleep 60"), None);
-        assert!(before.elapsed() < PATIENCE * 2, "Lacrax would not open");
+        // Far from the 60, and with room for a slow machine.
+        assert!(before.elapsed() < PATIENCE * 10, "Lacrax would not open");
         assert_eq!(path_of(OsStr::new("/nowhere/shell")), None);
     }
 

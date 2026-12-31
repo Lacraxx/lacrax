@@ -8,6 +8,7 @@ mod accounts;
 mod chats;
 mod checks;
 mod compact;
+mod copies;
 mod folder;
 mod github;
 mod halfway;
@@ -21,9 +22,9 @@ use bench::*;
 use lacrax_lib::{
     ai::{Ai, Context, ContextKind, Message, MessageKind, TodoState, Verb, permissions::Denier},
     common::{Reason, Res},
-    db::{Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
+    db::{Arrival, Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
     engine::{CheckRow, Engine, Event, ImageAttachment, Prompt, TaskChecks, ToAvoid, look_at},
-    git::Work,
+    git::{Now, Work},
     github::{Connection, Github},
 };
 use serde_json::{Value, json};

@@ -1,6 +1,6 @@
 //! What the person writes while an agent works: it reads it between two steps, or when it ends.
 
-use super::{Engine, ImageAttachment, Prompt, attached, turns::valid_mode};
+use super::{Engine, ImageAttachment, Prompt, attached, copies::names_git, turns::valid_mode};
 use crate::{
     ai::{Attached, Comment, Run, permissions::AUTO, said},
     common::{Reason, Res, write_whole},
@@ -51,6 +51,9 @@ pub(super) struct Waiting {
     /// Nothing: as its task is.
     #[serde(default)]
     how: Option<How>,
+    /// Its agent is in a copy, and this only makes sense in the folder.
+    #[serde(default)]
+    needs_folder: bool,
 }
 
 /// Where what goes with a message waits.
@@ -126,7 +129,8 @@ impl Engine {
         attached::keep_images(&beside(&run, &said), &p.images)?;
         let attached = attached::keep_files(&beside(&run, &said).join("files"), &p.attached)?;
         let images = p.images.len() as u32;
-        let one = Waiting { text: text.into(), images, attached, comments, how };
+        let needs_folder = self.is_in_copy(&t) && names_git(text);
+        let one = Waiting { text: text.into(), images, attached, comments, how, needs_folder };
         write_whole(&said::path(&run, &said), json!(one).to_string().as_bytes())?;
         // Now that they wait there: the same as when they are taken back.
         self.db().forget_comments(id, &p.comments)?;
@@ -190,23 +194,35 @@ impl Engine {
         }
         let all = Said::join(left);
         let next = self.prepare_turn(t, &all)?;
+        self.begin_next(t, turn, &next, all.how.as_ref())?;
+        // Now that they are in the history: closing Lacrax in between loses none.
+        self.forget_unsaid(turn);
+        Ok(true)
+    }
+
+    /// One more turn right after another, which ends here with nobody told.
+    pub(super) fn begin_next(
+        &self,
+        t: &Task,
+        turn: &Turn,
+        next: &Turn,
+        how: Option<&How>,
+    ) -> Res<()> {
         self.end_turn(t, turn)?;
-        let next = self.at_point(t, next);
+        let next = self.at_point(t, next.clone());
         {
             let db = self.db();
             db.together(|| {
                 db.create_turn(&t.id, &next)?;
-                if let Some(How { model, effort, permissions }) = &all.how {
+                if let Some(How { model, effort, permissions }) = how {
                     db.set_options(&t.id, model, effort, permissions)?;
                 }
                 db.set_start(&t.id, 0)?;
                 db.set_status(&t.id, Status::Queued, None).map(drop)
             })?;
         }
-        // Now that they are in the history: closing Lacrax in between loses none.
-        self.forget_unsaid(turn);
         self.tasks_changed();
         self.conversation_changed(&t.id);
-        Ok(true)
+        Ok(())
     }
 }

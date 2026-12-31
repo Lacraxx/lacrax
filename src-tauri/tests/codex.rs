@@ -719,3 +719,22 @@ fn a_conversation_of_codex_is_summed_up_out_of_any_turn() {
     }
     assert_eq!(full().0, 1300);
 }
+
+#[test]
+fn the_second_one_in_a_folder_works_in_a_copy_and_goes_on_later_in_the_folder() {
+    let m = bench();
+    let first = create(&m, "slow one");
+    m.wait_for(&first.id, Status::Running);
+    let second = m.wait_for(&ask(&m, "anything", "auto").id, Status::Idle);
+    assert_eq!(said(&m, &second), "Got: anything, with 0 images");
+    let shop = m.dir.join("shop");
+    assert_eq!(Path::new(&second.folder).canonicalize().unwrap(), shop.canonicalize().unwrap());
+    assert!(shop.join("new.txt").exists());
+    assert_eq!(second.files, 1);
+    assert_eq!(m.engine.db().task(&first.id).unwrap().status, Status::Running);
+    m.engine.stop(&first.id).unwrap();
+    let ask = Prompt { ai: Ai::Codex, text: "remember".into(), ..Default::default() };
+    m.engine.send(&second.id, ask).unwrap();
+    m.wait_for(&second.id, Status::Idle);
+    assert!(said(&m, &second).contains("anything"), "it is the same conversation");
+}

@@ -57,6 +57,8 @@ pub enum Reason {
     /// Another program has it open.
     FileInUse,
     NotGoneBack,
+    /// What it did in a copy and what others did in the folder are not together yet.
+    ClashLeft,
     GithubMissing,
     GithubSignedOut,
     GithubSilent,

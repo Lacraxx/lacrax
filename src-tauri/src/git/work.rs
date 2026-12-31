@@ -239,12 +239,12 @@ fn was_there(folder: &Path, base: &str, path: &str) -> bool {
     git(folder, &["cat-file", "-e", &format!("{base}:{path}")]).is_ok()
 }
 
-fn is_file(folder: &Path, path: &str) -> bool {
+pub(super) fn is_file(folder: &Path, path: &str) -> bool {
     folder.join(path).symlink_metadata().is_ok_and(|m| m.is_file())
 }
 
 /// Each file by the name that git would give to it. One that cannot be read has none.
-fn versions(folder: &Path, paths: &[&str]) -> Vec<String> {
+pub(super) fn versions(folder: &Path, paths: &[&str]) -> Vec<String> {
     let names = git(folder, &[&["hash-object", "--"], paths].concat()).unwrap_or_default();
     let names: Vec<_> = names.lines().map(str::to_owned).collect();
     match paths {

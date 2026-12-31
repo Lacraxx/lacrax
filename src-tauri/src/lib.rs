@@ -78,6 +78,16 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     thread::sleep(Duration::from_millis(400));
                 }
             });
+            // Each one in its own thread: none of the two keeps the other, nor the agents, waiting.
+            for round in [Engine::make_copies, Engine::bring_copies] {
+                let copies = engine.clone();
+                thread::spawn(move || {
+                    loop {
+                        round(&copies);
+                        thread::sleep(Duration::from_millis(400));
+                    }
+                });
+            }
             thread::spawn(move || {
                 loop {
                     engine.tick();

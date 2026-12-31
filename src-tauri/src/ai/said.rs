@@ -50,7 +50,9 @@ pub fn goes_next(said: &Value) -> bool {
     // Another model, or another mode, only begins with another turn.
     let is_changed = !said["how"].is_null();
     let is_long = as_text(&said["text"]).chars().count() > MOST;
-    said["images"].as_u64() > Some(0) || has_more || is_changed || is_long
+    // What is asked of git, to an agent that is not in the folder of the person right now.
+    let is_for_the_folder = said["needs_folder"] == true;
+    said["images"].as_u64() > Some(0) || has_more || is_changed || is_long || is_for_the_folder
 }
 
 /// What its agent can be told right now. It is theirs: the person can no longer take it back.
@@ -137,6 +139,7 @@ mod tests {
             json!({"text": "look", "images": 1}),
             json!({"attached": [{"name": "a.pdf"}]}),
             json!({"text": "look", "how": {"model": "opus"}}),
+            json!({"text": "commit it", "needs_folder": true}),
         ] {
             say(&run, "1", more);
             assert!(take(&run).is_empty());

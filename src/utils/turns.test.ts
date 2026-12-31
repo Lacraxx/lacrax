@@ -15,6 +15,14 @@ const summary = (...work: Message[]) =>
     .map(({ text }) => text)
     .join('');
 
+test('where two changes met and nothing was done, that is what its work says', () => {
+  const clash = message({ kind: 'clash', text: 'src/cart.ts' });
+  const line = 'Another change touched the same part of cart.ts';
+  expect(summary(you('Add dates'), says('Done'), clash, says('Both are there'))).toBe(line);
+  const work = [you('Add dates'), clash, did('edit', 'src/cart.ts'), says('Both are there')];
+  expect(summary(...work)).toBe('Edited cart.ts');
+});
+
 test('a turn goes from what was asked to what the agent says at the end', () => {
   const said = [
     you('Fix it'),

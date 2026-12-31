@@ -2,7 +2,9 @@
 
 use super::{Engine, said::Waiting};
 use crate::{
-    ai::{self, Aside, Doing, EventReader, Message, MessageKind, Run, Todo, said},
+    ai::{
+        self, Aside, Doing, EventReader, Message, MessageKind, Run, Todo, permissions::Denier, said,
+    },
     common::{Res, lock},
     db::{Compaction, Rewind, Task, Turn},
 };
@@ -28,8 +30,13 @@ struct Whole {
 }
 
 fn asked_in(t: &Task, turn: &Turn) -> Message {
-    // A chat has no files to go back to.
-    let has_way_back = !t.is_chat() && turn.aside.is_empty();
+    if !turn.clash.is_empty() {
+        let (text, asked_at) = (turn.clash.join("\n"), turn.asked_at);
+        return Message { kind: MessageKind::Clash, text, asked_at, ..Default::default() };
+    }
+    // A chat has no files to go back to. Of what began in a copy, only its first message does.
+    let is_moment = turn.copy.is_empty() || !turn.point.is_empty();
+    let has_way_back = !t.is_chat() && turn.aside.is_empty() && is_moment;
     Message {
         kind: MessageKind::User,
         text: turn.instruction.clone(),
@@ -45,6 +52,10 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
 
 /// As the window has it. What it asks goes in its card and not here: nothing may be left.
 fn for_window(mut m: Message, is_chat: bool, is_over: bool) -> Option<Message> {
+    if m.denied == Some(Denier::Place) {
+        // Nobody was asked, and it did it again where it had to.
+        return None;
+    }
     if m.kind == MessageKind::Text {
         m.text = ai::split_question(&m.text).0;
         if !is_chat {
@@ -175,9 +186,13 @@ impl Engine {
         turn: &str,
         f: impl FnOnce(&mut EventReader) -> T,
     ) -> T {
+        let is_known = |r: &Readers| r.tasks.get(&t.id).is_some_and(|x| x.contains_key(turn));
+        // Asked for before taking the readers: whoever has the history may wait for them.
+        let place = if is_known(&self.readers()) { None } else { Some(self.place_of(t, turn)) };
         let mut r = self.readers();
         let turns = r.tasks.entry(t.id.clone()).or_default();
-        f(turns.entry(turn.into()).or_insert_with(|| EventReader::new(t.ai, &t.folder)))
+        let new = || EventReader::new(t.ai, place.as_deref().unwrap_or(&t.folder));
+        f(turns.entry(turn.into()).or_insert_with(new))
     }
 
     /// What it said, unless it is on the window: whoever wants it later reads it again.

@@ -11,6 +11,7 @@ mod agents;
 mod checks;
 mod comments;
 mod compactions;
+mod copies;
 mod decision;
 mod history;
 mod key;
@@ -22,6 +23,7 @@ mod seen;
 mod tasks;
 mod turns;
 
+pub use copies::{Arrival, TaskCopy};
 pub use decision::{Decision, Review, SpentLimit};
 pub use key::Key;
 pub use records::*;

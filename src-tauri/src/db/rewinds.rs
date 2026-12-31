@@ -1,10 +1,11 @@
 //! Each time that the person went back in a task, and what they left aside.
 
-use super::{Db, Rewind, Task};
+use super::{Db, Rewind, Task, from_json};
 use crate::common::Res;
 use rusqlite::{Row, params};
+use serde_json::json;
 
-const REWINDS: &str = "select id, task, place, point, goes_to, base, session, session_started, forks_at, files, created_at from rewinds";
+const REWINDS: &str = "select id, task, place, point, goes_to, base, session, session_started, forks_at, files, created_at, apart from rewinds";
 
 fn read_rewind(r: &Row) -> rusqlite::Result<Rewind> {
     Ok(Rewind {
@@ -19,6 +20,7 @@ fn read_rewind(r: &Row) -> rusqlite::Result<Rewind> {
         forks_at: r.get("forks_at")?,
         files: r.get("files")?,
         created_at: r.get("created_at")?,
+        apart: from_json(r, "apart")?,
     })
 }
 
@@ -36,9 +38,9 @@ impl Db {
     /// Noted before any file moves. Until it is done, nothing was put aside.
     pub fn begin_rewind(&self, r: &Rewind) -> Res<()> {
         self.change(
-            "insert into rewinds (id, task, place, point, base, session, session_started, forks_at, files, created_at, goes_to)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![r.id, r.task, r.place, r.point, r.base, r.session, r.session_started, r.forks_at, r.files, r.created_at, r.goes_to],
+            "insert into rewinds (id, task, place, point, base, session, session_started, forks_at, files, created_at, goes_to, apart)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![r.id, r.task, r.place, r.point, r.base, r.session, r.session_started, r.forks_at, r.files, r.created_at, r.goes_to, json!(r.apart).to_string()],
         )
     }
 

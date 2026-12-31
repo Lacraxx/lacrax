@@ -23,6 +23,8 @@ pub enum MessageKind {
     Todos,
     /// Its AI summed up all that came before, to go on with more room.
     Compacted,
+    /// Somebody else changed the same in these files, one in each line: it puts both together.
+    Clash,
 }
 
 /// What an action does. The window says it in the present or in the past.

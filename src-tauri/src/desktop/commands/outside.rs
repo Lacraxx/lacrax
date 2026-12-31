@@ -12,15 +12,15 @@ use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command(async)]
 pub(crate) fn open_editor(engine: Backend, task: String) -> Res<()> {
-    let folder = engine.db().task(&task)?.folder;
-    open_in_editor(&engine, &folder)
+    let t = engine.db().task(&task)?;
+    open_in_editor(&engine, &engine.own_folder(&t).to_string_lossy())
 }
 
 /// Where a chat leaves the files that it writes.
 #[tauri::command(async)]
 pub(crate) fn open_folder(app: AppHandle, engine: Backend, task: String) -> Res<()> {
-    let folder = engine.db().task(&task)?.folder;
-    open_in_the_system(&app, folder)
+    let t = engine.db().task(&task)?;
+    open_in_the_system(&app, engine.own_folder(&t).to_string_lossy().into_owned())
 }
 
 /// The folder of a project.

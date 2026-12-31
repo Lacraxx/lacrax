@@ -47,6 +47,8 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         compacts_next: r.get("compacts_next")?,
         is_compacting: r.get("is_compacting")?,
         doing: None,
+        behind: String::new(),
+        is_apart: false,
     })
 }
 
@@ -95,8 +97,16 @@ impl Db {
     /// With all that was said in it, or nothing at all.
     pub fn delete_task(&self, id: &str) -> Res<()> {
         self.together(|| {
-            for table in ["turns", "rewinds", "compactions", "check_runs", "comments", "seen_files"]
-            {
+            for table in [
+                "turns",
+                "rewinds",
+                "compactions",
+                "check_runs",
+                "comments",
+                "seen_files",
+                "copies",
+                "arrivals",
+            ] {
                 self.change(&format!("delete from {table} where task = ?1"), [id])?;
             }
             self.change("delete from tasks where id = ?1", [id])
@@ -175,7 +185,7 @@ impl Db {
 
     /// How each model has done with the tasks that it ended.
     pub fn model_records(&self) -> Res<Vec<ModelRecord>> {
-        let ask = "select actual_model as model, count(*) as tasks, sum(1 = (select count(*) from turns where task = tasks.id)) as first_try
+        let ask = "select actual_model as model, count(*) as tasks, sum(1 = (select count(*) from turns where task = tasks.id and clash = '[]')) as first_try
              from tasks where status = 'idle' and actual_model <> '' and project <> '' group by actual_model";
         self.all(ask, [], |r| {
             Ok(ModelRecord {

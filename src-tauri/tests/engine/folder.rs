@@ -90,12 +90,12 @@ fn going_back_leaves_what_is_of_the_person_as_it_is() {
 }
 
 #[test]
-fn in_the_same_folder_they_work_one_after_another() {
+fn those_that_need_the_same_folder_work_one_after_another() {
     let m = bench();
     let first = m.create("later npm test");
     m.wait_for(&first.id, Status::Running);
-    let second = m.create("write b.txt second");
-    let third = m.create("write c.txt third");
+    let second = m.create("write b.txt second commit");
+    let third = m.create("write c.txt third commit");
     // In another project nobody has to wait.
     let apart = Prompt { text: "write b.txt apart".into(), ..Default::default() };
     let apart = m.engine.create(&m.other_project(), apart).unwrap();
@@ -113,12 +113,13 @@ fn in_the_same_folder_they_work_one_after_another() {
     for t in [&first, &second, &third] {
         m.wait_for(&t.id, Status::Idle);
     }
-    assert_eq!((read(&m, "b.txt"), read(&m, "c.txt")), ("second".into(), "third".into()));
+    let of = |file: &str| read(&m, file).replace(" commit", "");
+    assert_eq!((of("b.txt"), of("c.txt")), ("second".into(), "third".into()));
     assert_eq!(work(&m, &second), ["b.txt"]);
     // It began from what the first one had left, and going back leaves it there.
     back_to(&m, &second, 0);
     assert_eq!((read(&m, "a.txt"), read(&m, "b.txt")), ("of the first".into(), "nothing".into()));
-    assert_eq!(read(&m, "c.txt"), "third");
+    assert_eq!(of("c.txt"), "third");
 }
 
 #[test]

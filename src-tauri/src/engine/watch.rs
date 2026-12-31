@@ -1,6 +1,6 @@
 //! The watcher: looks at the agents, rebuilds every status from disk and starts what waits.
 
-use super::{Engine, Event, Notice, STOPPED};
+use super::{Engine, Event, Notice, STOPPED, copies::names_folder};
 use crate::{
     ai::{self, Ai, Finish, Launch, Limit, Run, permissions},
     common::{Reason, Res, now, truncate_text},
@@ -11,7 +11,7 @@ use std::{collections::HashSet, fs, path::Path, sync::TryLockError};
 
 /// How far what an AI was opened for has come.
 pub(super) struct Progress {
-    initialized: bool,
+    pub(super) initialized: bool,
     pub(super) finish: Option<Finish>,
 }
 
@@ -131,8 +131,11 @@ impl Engine {
         let progress = self.progress(t, &turn.id)?;
         if live {
             self.check_permission(t, &run)
+        } else if self.is_in_copy(t) {
+            // First what it did has to get to the folder, which nobody waits for here.
+            Ok(())
         } else {
-            self.conclude(t, &turn, progress.finish.as_ref(), progress.initialized)
+            self.conclude(t, &turn, &progress)
         }
     }
 
@@ -141,6 +144,9 @@ impl Engine {
         let Some(asked) = t.ai.pending(run, Path::new(&t.folder)) else {
             return self.change_status(t, Status::Running, None);
         };
+        if self.is_in_copy(t) && names_folder(&asked, &self.own_folder(t)) {
+            return permissions::turn_back(run, &asked.id, &t.folder);
+        }
         // What cannot be read is not allowed: it is asked for.
         let is_allowed = |c: &String| self.db().is_allowed(&t.project, c).unwrap_or(false);
         if asked.command.as_ref().is_some_and(is_allowed) {
@@ -154,20 +160,10 @@ impl Engine {
     }
 
     /// Its agent is gone: it goes on with what is left to read, or it ends for the person.
-    fn conclude(
-        &self,
-        t: &Task,
-        turn: &Turn,
-        finish: Option<&Finish>,
-        initialized: bool,
-    ) -> Res<()> {
-        if let Some(f) = finish {
-            self.learn_session(t.ai, f)?;
-        }
-        let spent = finish.and_then(ran_out).map(|l| self.spent(t.ai, l)).transpose()?;
-        let (status, decision) = outcome(t, &self.run(&turn.id), finish, initialized, spent);
+    fn conclude(&self, t: &Task, turn: &Turn, progress: &Progress) -> Res<()> {
+        let (status, decision) = self.how_it_ended(t, turn, progress)?;
         // Whatever it left unread is next. If that cannot go, it is told as ended all the same.
-        let is_done = status == Status::Idle;
+        let is_done = status == Status::Idle && !self.was_stopped(turn);
         let went_on = if is_done { self.go_on(t, turn) } else { Ok(false) };
         if matches!(went_on, Ok(true)) {
             return Ok(());
@@ -183,10 +179,27 @@ impl Engine {
         went_on.map(drop)
     }
 
+    /// What it leaves its task waiting for, and what it said of its plan.
+    pub(super) fn how_it_ended(
+        &self,
+        t: &Task,
+        turn: &Turn,
+        progress: &Progress,
+    ) -> Res<(Status, Decision)> {
+        let finish = progress.finish.as_ref();
+        if let Some(f) = finish {
+            self.learn_session(t.ai, f)?;
+        }
+        let spent = finish.and_then(ran_out).map(|l| self.spent(t.ai, l)).transpose()?;
+        Ok(outcome(t, &self.run(&turn.id), finish, progress.initialized, spent))
+    }
+
     /// Its figures and its changes, once its agent is gone.
     pub(super) fn end_turn(&self, t: &Task, turn: &Turn) -> Res<()> {
         let run = self.run(&turn.id);
-        let _ = fs::write(run.done(), "");
+        if !self.was_stopped(turn) {
+            let _ = fs::write(run.done(), "");
+        }
         let tokens = self.with_reader(t, &turn.id, |l| {
             l.read(&run.events());
             l.tokens
@@ -215,7 +228,12 @@ impl Engine {
         Ok(())
     }
 
-    fn change_status(&self, t: &Task, status: Status, decision: Option<Decision>) -> Res<()> {
+    pub(super) fn change_status(
+        &self,
+        t: &Task,
+        status: Status,
+        decision: Option<Decision>,
+    ) -> Res<()> {
         if !self.db().set_status(&t.id, status, decision.as_ref())? {
             return Ok(());
         }
@@ -268,12 +286,19 @@ impl Engine {
         });
     }
 
-    fn start(&self, t: &Task) -> Res<()> {
+    pub(super) fn start(&self, t: &Task) -> Res<()> {
         let mut turn = self.last_turn(&t.id)?;
-        if turn.point.is_empty() && !t.is_chat() {
+        if self.is_in_copy(t) {
+            self.db().set_copy(&turn.id, &t.folder)?;
+        } else if turn.point.is_empty() && !t.is_chat() {
             turn = self.at_point(t, turn);
             self.db().set_point(&turn.id, &turn.point, &turn.base)?;
         }
+        // Whoever looked at it while it waited read it as of another folder.
+        if let Some(known) = self.readers().tasks.get_mut(&t.id) {
+            known.remove(&turn.id);
+        }
+        self.tell_place(t, &turn)?;
         self.drop_checks_in(&t.folder)?;
         self.db().set_status(&t.id, Status::Running, None)?;
         let (pid, started_at) = self.launch(t, &self.run(&turn.id), false)?;
@@ -290,7 +315,11 @@ impl Engine {
     /// Opens its AI for a turn, or only to sum up the conversation.
     pub(super) fn launch(&self, t: &Task, run: &Run, compacts: bool) -> Res<(u32, u64)> {
         let (rules, plugin) = self.crew_of(t)?;
-        let reads = self.given_to(&t.id)?;
+        let mut reads = self.given_to(&t.id)?;
+        if self.is_in_copy(t) {
+            // It may remember it from before, and somebody else is at work there.
+            reads.push(self.own_folder(t));
+        }
         let folder = Path::new(&t.folder);
         let keys = if t.is_chat() { Vec::new() } else { git::keys_in(folder)? };
         let settings = self.db().settings();

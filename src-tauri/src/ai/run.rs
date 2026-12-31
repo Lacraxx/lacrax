@@ -66,6 +66,11 @@ impl Run {
         self.0.join("files")
     }
 
+    /// What it left in a copy where git does not look, while that is put aside.
+    pub fn apart(&self) -> PathBuf {
+        self.0.join("apart")
+    }
+
     /// Each permission that it asked for, next to its answer.
     pub fn permissions(&self) -> PathBuf {
         self.0.join("permissions")

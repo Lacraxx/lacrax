@@ -43,6 +43,8 @@ impl Engine {
         let proj = proj.map(|p| self.db().project(&p.id)).transpose()?;
         let title = first_line(text, 90);
         let id = Uuid::new_v4().to_string();
+        // The files that it begins with are the ones that are there when it is written down.
+        let folders = self.lock_folders();
         let folder = match &proj {
             Some(proj) => {
                 self.get_ready(proj)?;
@@ -75,6 +77,7 @@ impl Engine {
                 db.create_turn(&id, &turn)
             })?;
         }
+        drop(folders);
         drop(creating);
         self.dispatch();
         self.tasks_changed();
@@ -196,12 +199,17 @@ impl Engine {
         if untold.is_empty() {
             return Ok(());
         }
+        let before: Vec<_> =
+            untold.iter().filter(|x| x.clash.is_empty()).map(review::asked_in).collect();
+        self.tell_first(turn, &format!("{AGAIN}\n\n{}\n\n{NOW}", before.join("\n\n")))
+    }
+
+    /// Its AI reads it before what the person wrote, which stays as it is in the conversation.
+    pub(super) fn tell_first(&self, turn: &Turn, text: &str) -> Res<()> {
         let file = self.run(&turn.id).instruction();
         let failed = |e: std::io::Error| Reason::PromptNotSaved.with(e);
         let now = fs::read_to_string(&file).map_err(failed)?;
-        let before: Vec<_> = untold.iter().map(review::asked_in).collect();
-        let all = format!("{AGAIN}\n\n{}\n\n{NOW}\n\n{now}", before.join("\n\n"));
-        fs::write(file, all).map_err(failed)
+        fs::write(file, format!("{text}\n\n{now}")).map_err(failed)
     }
 
     pub fn resume(&self, id: &str, p: Prompt, otherwise: &str) -> Res<()> {
@@ -219,7 +227,8 @@ impl Engine {
 
     /// The last message, if nobody read it: its agent never opened, or failed before anything else.
     fn unread<'a>(&self, t: &Task, last: Option<&'a Turn>) -> Res<Option<&'a Turn>> {
-        let Some(last) = last else { return Ok(None) };
+        // One that only put two changes together says nothing of the person.
+        let Some(last) = last.filter(|x| x.clash.is_empty()) else { return Ok(None) };
         // Something came after it, and the person went back: it was read then.
         if self.db().rewinds(&t.id)?.iter().any(|r| r.place == last.id) {
             return Ok(None);

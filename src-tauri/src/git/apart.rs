@@ -1,4 +1,4 @@
-//! The git of a folder that has none: it lives with Lacrax, and nothing of it is in the folder.
+//! The git that knows a folder and is not in it: of one that has none, or of a copy of another.
 
 use super::{alone, git, index::HEAVY, is_none, points::POINTS};
 use crate::common::{Reason, Res};
@@ -26,7 +26,15 @@ const LARGEST: &str = "lacrax-largest";
 #[derive(Clone, Debug)]
 pub(super) struct Apart {
     pub(super) git: PathBuf,
+    /// The list of its files, which is only of Lacrax.
+    pub(super) index: PathBuf,
     pub(super) largest: u64,
+}
+
+impl Apart {
+    fn alone(at: &Path, largest: u64) -> Self {
+        Self { git: at.into(), index: at.join("index"), largest }
+    }
 }
 
 /// Each folder that has one.
@@ -42,6 +50,20 @@ fn know(folder: &Path, apart: Option<Apart>) {
         Some(apart) => known.insert(folder.to_owned(), apart),
         None => known.remove(folder),
     };
+}
+
+/// The list of the files of a copy, next to it: its agent can write in all that is inside.
+pub fn beside(copy: &Path) -> PathBuf {
+    copy.with_extension("index")
+}
+
+/// From now on a copy is looked at with the git of the folder that it is of.
+pub fn remember_copy(copy: &Path, git: &Path) {
+    know(copy, Some(Apart { git: git.into(), index: beside(copy), largest: HEAVY }));
+}
+
+pub fn forget_copy(copy: &Path) {
+    know(copy, None);
 }
 
 /// It has a git of its own, and that one tells what changes in it.
@@ -62,7 +84,7 @@ fn has_its_own(folder: &Path) -> Res<bool> {
 pub fn remember(folder: &Path, at: &Path) -> bool {
     let largest = fs::read_to_string(at.join(LARGEST)).ok().and_then(|n| n.trim().parse().ok());
     if let Some(largest) = largest {
-        know(folder, Some(Apart { git: at.into(), largest }));
+        know(folder, Some(Apart::alone(at, largest)));
     }
     largest.is_some()
 }
@@ -98,10 +120,10 @@ fn make(folder: &Path, at: &Path) -> Res<()> {
     }
     fs::write(at.join("info/exclude"), LEFT_OUT).map_err(failed)?;
     fs::write(at.join("info/attributes"), AS_THEY_ARE).map_err(failed)?;
-    know(folder, Some(Apart { git: at.into(), largest: HEAVY }));
+    know(folder, Some(Apart::alone(at, HEAVY)));
     let done = largest_in(folder).and_then(|largest| {
         fs::write(at.join(LARGEST), largest.to_string()).map_err(failed)?;
-        know(folder, Some(Apart { git: at.into(), largest }));
+        know(folder, Some(Apart::alone(at, largest)));
         Ok(())
     });
     // The next time it begins again.

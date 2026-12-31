@@ -142,22 +142,44 @@ impl Bench {
             .create(&self.project, Prompt { text: text.into(), ..Default::default() })
             .unwrap()
     }
+    /// One round of each of the threads that the app has.
+    pub(crate) fn round(&self) {
+        self.engine.tick();
+        self.engine.make_copies();
+        self.engine.bring_copies();
+    }
     pub(crate) fn wait_for(&self, id: &str, e: Status) -> Task {
-        let t0 = Instant::now();
+        let (mut t0, mut last) = (Instant::now(), String::new());
         loop {
-            self.engine.tick();
+            self.round();
             let t = self.engine.db().task(id).unwrap();
             if t.status == e {
                 return t;
             }
+            // One after another, each of its turns has all the time.
+            let turn = self.engine.db().last_turn(id).unwrap().map(|x| x.id).unwrap_or_default();
+            if turn != last {
+                (t0, last) = (Instant::now(), turn);
+            }
             assert!(
                 t0.elapsed() < Duration::from_secs(20),
-                "expected {e:?}, got {:?}: {}",
+                "expected {e:?}, got {:?}: {}\n{}",
                 t.status,
-                asked(&t)
+                asked(&t),
+                self.told_of(id)
             );
             sleep(Duration::from_millis(50));
         }
+    }
+    /// All that there is to know of a task that does not end: its agent, and what went wrong.
+    fn told_of(&self, id: &str) -> String {
+        let log = fs::read_to_string(self.dir.join("home/logs/lacrax.log")).unwrap_or_default();
+        let Some(turn) = self.engine.db().last_turn(id).unwrap() else { return log };
+        let run = self.dir.join("home/runs").join(&turn.id);
+        let said = |file: &str| fs::read_to_string(run.join(file)).unwrap_or_default();
+        let is_alive = lacrax_lib::ai::is_alive(turn.pid, turn.started_at);
+        let (copy, events) = (&turn.copy, said("events.jsonl"));
+        format!("agent {} alive: {is_alive}, in {copy:?}\n{events}\n{log}", turn.pid)
     }
     /// Another project of the person, apart from the first one.
     pub(crate) fn other_project(&self) -> String {

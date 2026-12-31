@@ -87,11 +87,8 @@ export const waitsForLimit = (t: Task) => t.status === 'queued' && t.starts_at >
 // Its agent is alive: at work, or waiting for a permission.
 export const hasAgent = (t: Task) => t.status === 'running' || t.status === 'permission';
 
-// Whose agent is at work in the same folder. Until it ends, this one waits in the queue.
-export const aheadOf = (task: Task, all: Task[]) =>
-  task.status === 'queued' && !waitsForLimit(task)
-    ? all.find((x) => x.folder === task.folder && x.id !== task.id && hasAgent(x))
-    : undefined;
+// The one that has its folder, for a task that cannot work meanwhile in a copy of it.
+export const aheadOf = (task: Task, all: Task[]) => all.find((x) => x.id === task.behind);
 
 export const emptyPrompt = (
   o: Pick<Prompt, 'ai' | 'model' | 'effort' | 'permissions'>,
@@ -174,7 +171,7 @@ export const subjectOf = ({ verb, text }: { verb: Verb | null; text: string }) =
 const doingLine = (t: T, doing: NonNullable<Task['doing']>) =>
   `${verbs(t)[doing.verb][0]} ${subjectOf(doing)}`.trim();
 
-// Two at once in a folder would write over each other.
+// What is asked of git needs the folder itself, and there one goes after the other.
 export function startsAfter(t: T, ahead: Task) {
   const title = titleOf(t, ahead);
   return t`It starts when “${title}” ends`;

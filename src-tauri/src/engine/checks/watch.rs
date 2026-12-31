@@ -262,6 +262,11 @@ impl Engine {
     }
 
     fn checked_by_agent(&self, t: &Task, last: &Turn, list: &[Check]) -> Res<(String, Vec<Step>)> {
+        // It checked its copy: with what others had done meanwhile, these are other files.
+        let arrival = self.db().arrival(&last.id)?;
+        if !last.copy.is_empty() && !arrival.is_some_and(|a| a.after == a.copy) {
+            return Ok(Default::default());
+        }
         let mut reader = EventReader::new(t.ai, &t.folder);
         reader.read(&self.run(&last.id).events());
         let passed = passed_in(list, &reader.messages);

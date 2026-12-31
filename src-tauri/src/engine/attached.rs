@@ -21,6 +21,11 @@ const IMAGES: [(&str, &str); 4] =
 const MOST_OF_AN_IMAGE: u64 = 10 * 1024 * 1024;
 const MOST_OF_A_FILE: u64 = 100 * 1024 * 1024;
 
+/// Nobody asked for this turn, and what it says takes the place of the answer before it.
+const AS_BEFORE: &str = "[Then end with the answer that you gave before, brought up to date, and with its last line. The person \
+reads only that one, and knows nothing of this.]";
+const AND_NOW: &str = "[Do that first, and then what the person asks for now:]\n\n";
+
 /// What the person chose or dropped, told apart: an image is seen, and the rest is named.
 #[derive(Serialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -99,6 +104,10 @@ impl Engine {
         let failed = |e: io::Error| Reason::PromptNotSaved.with(e);
         fs::create_dir_all(run.folder()).map_err(failed)?;
         let mut full = format!("{text}\n\n{about}").trim().to_owned();
+        if let Some(clash) = self.told_of_clash(t)? {
+            let then = if full.is_empty() { AS_BEFORE } else { AND_NOW };
+            full = format!("{clash}\n\n{then}{full}");
+        }
         let mut tell = |what: &str, paths: &[PathBuf]| {
             if !paths.is_empty() {
                 full.push_str(&format!("\n\n{what}:"));

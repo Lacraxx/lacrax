@@ -1,17 +1,23 @@
 //! The folder where an agent works, through the machine's own `git` and nothing else.
 
 mod apart;
+mod copy;
 mod index;
+mod join;
 mod keys;
+mod loose;
 mod own;
 mod points;
 mod remote;
 mod work;
 
 use crate::common::{Problem, Reason, Res, no_window};
-pub use apart::{get_ready, is_too_wide, remember, tidy};
+pub use apart::{beside, forget_copy, get_ready, is_too_wide, remember, remember_copy, tidy};
+pub use copy::*;
 use index::Index;
+pub use join::*;
 pub use keys::*;
+pub use loose::*;
 pub use own::*;
 pub use points::*;
 pub use remote::github_repo;
@@ -32,6 +38,7 @@ fn command(folder: &Path) -> Command {
     let mut c = plain(folder);
     if let Some(apart) = apart::of(folder) {
         c.env("GIT_DIR", apart.git).env("GIT_WORK_TREE", folder);
+        c.env("GIT_INDEX_FILE", apart.index);
     }
     c
 }

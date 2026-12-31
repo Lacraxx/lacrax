@@ -143,18 +143,27 @@ describe.for([
     expect(ran(await ended('permission two'))).toBe('two');
   });
 
-  walk('two in the same folder work one after the other, and the second says so', async () => {
+  walk('two work in the same folder at once, and what is asked of git waits', async () => {
+    const wrote = (file) => {
+      const path = join(place.repo, file);
+      return existsSync(path) ? readFileSync(path, 'utf8') : null;
+    };
     await create('permission first');
     await app.see('wants to run a command');
+    // The first one still waits for its yes, and what the second did is in the folder already
     await create('write second.txt two');
+    await ended('write second.txt two');
+    expect(wrote('second.txt')).toBe('two');
+    await create('write third.txt commit');
     await app.see('It starts when “permission first” ends');
-    expect(existsSync(join(place.repo, 'second.txt'))).toBe(false);
+    expect(wrote('third.txt')).toBeNull();
     await goTo('permission first');
     await app.decide('Allow');
-    await ended('write second.txt two');
-    expect(readFileSync(join(place.repo, 'second.txt'), 'utf8')).toBe('two');
+    await ended('write third.txt commit');
+    expect(wrote('third.txt')).toBe('commit');
     // What ended is news until somebody opens it
     await goTo('write second.txt two');
+    await goTo('write third.txt commit');
   });
 
   walk('what is of the person stays theirs, also when they go back', async () => {

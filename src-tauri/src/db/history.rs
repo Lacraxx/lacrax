@@ -118,6 +118,15 @@ const MIGRATIONS: &[&str] = &[
      alter table tasks drop column uploaded;
      update checks set proposal = 'null', list =
        (select json_group_array(json(value)) from json_each(list) where json_extract(value, '$.when') <> 'once');",
+    "alter table turns add column copy text not null default '';
+     alter table turns add column clash text not null default '[]';
+     alter table rewinds add column apart text not null default 'null';
+     create table copies (
+       task text primary key references tasks (id), git text not null, base text not null, turn text not null,
+       own text not null default '', own_base text not null default '', clash text not null default '[]', loose text not null default '[]');
+     create table arrivals (
+       turn text primary key, task text not null references tasks (id), folder text not null, before text not null, after text not null,
+       copy text not null, is_done integer not null default 0);",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

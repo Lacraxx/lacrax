@@ -25,7 +25,7 @@ export type Task = {
   status: Status;
   // What the person is asked for, depending on the status.
   decision: Decision | null;
-  // Where it works: the folder of its project, which is the one of the person.
+  // Where it works: the folder of its project, or a copy while another agent is at work there.
   folder: string;
   session: string;
   session_started: boolean;
@@ -58,6 +58,10 @@ export type Task = {
   is_compacting: boolean;
   // The last thing its agent did, while it works. It is not in the history.
   doing: Doing | null;
+  // The task that has its folder, when it has to wait for that one to end. Nor is this one.
+  behind: string;
+  // It ended, and what it did is still in its copy: somebody else changed the same.
+  is_apart: boolean;
 };
 
 export type Agent = {
@@ -225,7 +229,7 @@ export type PermissionRequest = {
   once?: boolean;
 };
 
-export type Denier = 'person' | 'time';
+export type Denier = 'person' | 'time' | 'place';
 
 export type Question = { question: string; options: Array<string> };
 
@@ -268,7 +272,8 @@ export type ModelRecord = {
   first_try: number;
 };
 
-export type MessageKind = 'user' | 'text' | 'action' | 'said' | 'aside' | 'todos' | 'compacted';
+export type MessageKind =
+  'user' | 'text' | 'action' | 'said' | 'aside' | 'todos' | 'compacted' | 'clash';
 
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
@@ -485,6 +490,7 @@ export type Reason =
   | 'branch_moved_on'
   | 'file_in_use'
   | 'not_gone_back'
+  | 'clash_left'
   | 'github_missing'
   | 'github_signed_out'
   | 'github_silent'

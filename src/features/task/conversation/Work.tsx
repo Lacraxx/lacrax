@@ -1,12 +1,12 @@
 import { useT } from '@verbaly/react';
-import { ArrowsToAxisDashedHorizontal, ChevronRight, MessageCircle } from 'lucide-react';
+import { ArrowsToAxisDashedHorizontal, ChevronRight, Merge, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { type OpenFile, Words } from '@lacrax/components/talk/Words';
 import type { FileChange, Todo } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { compactedLine } from '@lacrax/utils/context';
-import { blocksOf, listedOf, marksOf, type Step, summaryOf } from '@lacrax/utils/turns';
+import { blocksOf, clashLine, listedOf, marksOf, type Step, summaryOf } from '@lacrax/utils/turns';
 import { ConversationAction, LookedAt, Summary } from './ConversationAction';
 import { TodoRow } from './TodoRow';
 import styles from './Work.module.css';
@@ -94,6 +94,15 @@ function Steps({ of: steps, ...around }: { of: Step[] } & Around) {
           <p className={classes(styles.read, 'muted')}>
             <ArrowsToAxisDashedHorizontal size={15} aria-hidden />
             {compactedLine(t, who, step)}
+          </p>
+        </div>
+      );
+    if (step.kind === 'clash')
+      return (
+        <div key={step.at} className={styles.heard}>
+          <p className={classes(styles.read, 'muted')}>
+            <Merge size={15} aria-hidden />
+            {clashLine(t, step)}
           </p>
         </div>
       );

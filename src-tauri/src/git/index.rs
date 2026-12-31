@@ -52,9 +52,9 @@ impl<'a> Index<'a> {
     /// What git read of each file is there for the next time. Only where the index is of Lacrax.
     pub(super) fn keep(&self) {
         if let (Some(file), Some(apart)) = (&self.file, apart::of(self.folder)) {
-            let new = apart.git.join(format!("index-{}", uuid::Uuid::new_v4()));
+            let new = apart.index.with_file_name(format!("index-{}", uuid::Uuid::new_v4()));
             // Without it, the next time takes longer and nothing else.
-            if copy(file, &new).and_then(|()| fs::rename(&new, apart.git.join("index"))).is_err() {
+            if copy(file, &new).and_then(|()| fs::rename(&new, &apart.index)).is_err() {
                 let _ = fs::remove_file(new);
             }
         }
@@ -64,7 +64,7 @@ impl<'a> Index<'a> {
         Ok(String::from_utf8_lossy(&said(s)?).trim_end_matches(['\r', '\n']).to_owned())
     }
 
-    fn command(&self, args: &[&str]) -> std::process::Command {
+    pub(super) fn command(&self, args: &[&str]) -> std::process::Command {
         let mut c = command(self.folder);
         if let Some(file) = &self.file {
             c.env("GIT_INDEX_FILE", file);
@@ -77,17 +77,23 @@ impl<'a> Index<'a> {
         Self::told(self.command(args).output().map_err(|e| not_opened(self.folder, &e))?)
     }
 
-    /// Every file of the folder that git does not ignore.
-    pub(super) fn add_all(&self) -> Res<()> {
-        let new = git(self.folder, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-        let apart = apart::of(self.folder);
-        let largest = apart.as_ref().map_or(HEAVY, |apart| apart.largest);
+    /// What is new in the folder and stays out: another repository, with "/" at its end, or heavy.
+    pub(super) fn left_out(folder: &Path) -> Res<Vec<String>> {
+        let new = git(folder, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        let largest = apart::of(folder).map_or(HEAVY, |apart| apart.largest);
         let is_heavy = |p: &str| {
-            self.folder.join(p).symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > largest)
+            folder.join(p).symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > largest)
         };
         // Git names another repository inside without keeping it, or refuses: it stays out too.
         let left = new.split('\0').filter(|p| p.ends_with('/') || is_heavy(p));
-        let left = left.map(|p| format!(":(top,exclude,literal){}", p.trim_end_matches('/')));
+        Ok(left.map(str::to_owned).collect())
+    }
+
+    /// Every file of the folder that git does not ignore.
+    pub(super) fn add_all(&self) -> Res<()> {
+        let left = Self::left_out(self.folder)?;
+        let left =
+            left.iter().map(|p| format!(":(top,exclude,literal){}", p.trim_end_matches('/')));
         let whole: Vec<_> = std::iter::once(".".to_owned()).chain(left).collect();
         if whole.len() > MOST_OUT {
             return Err(Reason::GitFailed.with("There are too many large files"));
@@ -101,7 +107,7 @@ impl<'a> Index<'a> {
             "--pathspec-file-nul",
         ];
         // The first look keeps all of them in one file: one by one it takes six times as long.
-        let is_first = apart.is_some_and(|apart| !apart.git.join("index").exists());
+        let is_first = apart::of(self.folder).is_some_and(|apart| !apart.index.exists());
         let how = if is_first { &["-c", "core.bigFileThreshold=1"][..] } else { &[] };
         Self::told(tell(self.command(&[how, &add].concat()), &whole.join("\0"))?).map(drop)
     }
@@ -112,6 +118,25 @@ impl<'a> Index<'a> {
             ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", from];
         for path in self.ask(&new)?.split('\0').filter(|p| keys::has_keys(p)) {
             self.ask(&["rm", "--cached", "--quiet", "--", path])?;
+        }
+        Ok(())
+    }
+
+    /// The person told git not to look at some of them: here it does, or it would write over them.
+    pub(super) fn look_at_hidden(&self, paths: &[&String]) -> Res<()> {
+        let all = self.ask(&["ls-files", "-v", "-z"])?;
+        // "H" is a normal one. In small letters, or with an "S", it is not looked at.
+        let is_hidden = |l: &&str| l.starts_with(|c: char| c.is_ascii_lowercase() || c == 'S');
+        let hidden: std::collections::HashSet<&str> =
+            all.split('\0').filter(is_hidden).filter_map(|l| l.get(2..)).collect();
+        let is_there = |p: &&&String| self.folder.join(p).symlink_metadata().is_ok();
+        let found = paths.iter().filter(|p| hidden.contains(p.as_str())).filter(is_there);
+        let found: Vec<&str> = found.map(|p| p.as_str()).collect();
+        for some in found.chunks(50) {
+            for how in ["--no-assume-unchanged", "--no-skip-worktree"] {
+                self.ask(&[&["update-index", how, "--"], some].concat())?;
+            }
+            self.ask(&[&["add", "--force", "--"], some].concat())?;
         }
         Ok(())
     }

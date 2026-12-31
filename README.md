@@ -25,7 +25,7 @@
 
 1. **You ask.** Write what you need, attach files or a folder, and pick an AI and a model, or an agent of your own. With no project it is a chat. With one, it is a task.
    - An agent is your AI, working your way: you say what you want it for, your AI builds it, and nothing of it is created or changed until you say yes.
-2. **A task works in your folder,** as it is right now and on the branch you have open. In another project, another agent can work at the same time. In the same one, the next task waits its turn.
+2. **A task works in your folder,** as it is right now and on the branch you have open. Another agent can work at the same time, also in the same project: your folder ends with what both did, and if they changed the same lines, the AI of the second one puts them together.
 3. **It waits for you.** When it needs something, its task is marked wherever you are in Lacrax. The others keep going.
 4. **You decide.** Approve, answer or correct in the chat itself, also while it works, and the next one that waits is one press away.
 5. **You keep it or not.** See each line it changed, and only those. Ask it to commit, push or open a pull request, or go back to before any message.

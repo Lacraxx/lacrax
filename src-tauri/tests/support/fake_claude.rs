@@ -80,8 +80,10 @@ fn text(t: &str) {
 /// Writes a file, or takes it away, and says it as Claude does.
 fn change(file: &str, now: Option<&str>) {
     let id = format!("f-{}", uuid::Uuid::new_v4());
+    // The real one names it whole.
+    let whole = env::current_dir().unwrap().join(file);
     let (name, input) = match now {
-        Some(text) => ("Write", json!({"file_path": file, "content": text})),
+        Some(text) => ("Write", json!({"file_path": whole, "content": text})),
         None => ("Bash", json!({"command": format!("rm {file}")})),
     };
     say(json!({"type": "assistant", "message": {"content": [
@@ -92,6 +94,20 @@ fn change(file: &str, now: Option<&str>) {
     }
     say(json!({"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": id, "content": "Done"}]}}));
+}
+
+/// Of each file with marks it keeps what the two did, unless it is told that it cannot.
+fn put_together(prompt: &str) {
+    let list = prompt.split("\n- ").skip(1).map(|l| l.lines().next().unwrap());
+    for file in list.filter(|_| !Path::new("stubborn").exists()) {
+        let marked = fs::read_to_string(file).unwrap_or_default();
+        let is_mark = |l: &&str| ["<<<<<<<", "=======", ">>>>>>>"].iter().any(|m| l.starts_with(m));
+        let both: String =
+            marked.lines().filter(|l| !is_mark(l)).map(|l| format!("{l}\n")).collect();
+        if both.lines().count() < marked.lines().count() {
+            change(file, Some(&both));
+        }
+    }
 }
 
 /// As the real one, that says how it went and not only that it ended.
@@ -377,7 +393,22 @@ fn main() {
         assert!(!before.is_empty(), "there is nothing to sum up");
         return sum_up();
     }
+    if prompt.starts_with("[You work") {
+        // Only where it is: what it is asked for comes after.
+        prompt = prompt.split_once("]\n\n").unwrap().1.to_owned();
+    }
     keep("asked", prompt.trim());
+    if prompt.starts_with("[While you worked in your copy") {
+        put_together(&prompt);
+        // Alone, or before what the person asks for now.
+        match prompt.split_once("now:]\n\n") {
+            Some((_, now)) => prompt = now.to_owned(),
+            None => {
+                text("Both are there");
+                return finish("Both are there", false);
+            }
+        }
+    }
     let word = prompt.split_whitespace().next().unwrap_or_default();
     match word {
         "permission" | "draft" | "later" => {

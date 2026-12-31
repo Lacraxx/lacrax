@@ -87,6 +87,8 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   compact_at: 0,
   compacts_next: false,
   is_compacting: false,
+  behind: '',
+  is_apart: false,
   doing: null,
   ...change,
 });

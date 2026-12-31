@@ -18,6 +18,7 @@ use std::{
 
 mod accounts;
 mod agents;
+mod arrivals;
 mod asked;
 mod attached;
 mod chats;
@@ -25,6 +26,7 @@ mod checks;
 mod compact;
 mod context;
 mod conversation;
+mod copies;
 mod folder;
 mod github;
 mod helper;
@@ -34,6 +36,7 @@ mod review;
 mod rewind;
 mod said;
 mod turns;
+mod unkept;
 mod watch;
 mod words;
 
@@ -165,6 +168,8 @@ pub struct Engine {
     creating: Mutex<()>,
     /// The files where the tasks work: taken before `step`, never after.
     folders: Mutex<()>,
+    /// Which tasks cannot work in a copy. Taken for a moment, with nothing else inside.
+    copying: Mutex<copies::Copying>,
     /// Who writes something for the person right now. Taken after `step`.
     writing: words::Writing,
     /// What winget is bringing, by its name there, each with its pid and when it began.
@@ -200,12 +205,19 @@ impl Engine {
             step: Mutex::default(),
             creating: Mutex::default(),
             folders: Mutex::default(),
+            copying: Mutex::default(),
             writing: Mutex::default(),
             installing: Mutex::default(),
             leaving: AtomicBool::default(),
             notify: Box::new(notify),
         };
         engine.know_gits()?;
+        engine.know_copies()?;
+        // Before anybody looks at those folders.
+        let halfway = engine.db().halfway_arrivals()?;
+        for a in &halfway {
+            engine.guard("putting files back", || engine.undo_arrival(a));
+        }
         Ok(engine)
     }
 
@@ -227,6 +239,11 @@ impl Engine {
 
     pub fn load_state(&self) -> Res<AppState> {
         let mut tasks = self.db().tasks()?;
+        let behind: Vec<_> = tasks.iter().map(|t| self.behind(t, &tasks)).collect();
+        for (t, behind) in tasks.iter_mut().zip(behind) {
+            t.behind = behind;
+            t.is_apart = self.is_in_copy(t) && !t.status.is_open();
+        }
         for t in tasks.iter_mut().filter(|t| t.status == Status::Running) {
             t.doing = self.doing(&t.id);
         }
@@ -305,8 +322,25 @@ impl Engine {
     }
 
     pub fn stop(&self, id: &str) -> Res<()> {
-        let _step = self.lock_step();
-        self.stop_now(id)
+        {
+            let _step = self.lock_step();
+            if !self.cut(id)? {
+                return self.stop_now(id);
+            }
+        }
+        self.end_in_copy(id)
+    }
+
+    /// Only the agent of one that works in a copy: what it did still has to get to the folder.
+    fn cut(&self, id: &str) -> Res<bool> {
+        let t = self.db().task(id)?;
+        if !self.is_in_copy(&t) || !t.status.is_open() || t.status == Status::Queued {
+            return Ok(false);
+        }
+        let turn = self.last_turn(id)?;
+        ai::stop(turn.pid, turn.started_at);
+        fs::write(self.run(&turn.id).done(), STOPPED).map_err(|e| Reason::FileNotSaved.with(e))?;
+        Ok(true)
     }
 
     /// The agents that are alive: at work, or waiting for a permission.
@@ -320,13 +354,18 @@ impl Engine {
 
     /// Before Lacrax closes for good: no agent goes on where nobody would see it.
     pub fn stop_all(&self) {
-        let _step = self.lock_step();
+        let step = self.lock_step();
         // Each one that stops leaves room, and a task that waits its turn would take it.
         self.leaving.store(true, Ordering::Relaxed);
+        let mut in_copies = Vec::new();
         self.guard("stopping everything", || {
             let open = self.db().open_tasks()?;
             for t in open.iter().filter(|t| t.status != Status::Queued) {
                 self.guard(&format!("task {}", t.id), || {
+                    if self.cut(&t.id)? {
+                        in_copies.push(t.id.clone());
+                        return Ok(());
+                    }
                     // One that has just ended keeps its ending. If it cannot be read, it stops too.
                     let read = self.check(t);
                     self.stop_now(&t.id).and(read)
@@ -340,6 +379,11 @@ impl Engine {
         self.guard("stopping the checks", || self.stop_all_checks());
         self.guard("stopping who proposes checks", || self.stop_all_proposing());
         self.stop_all_words();
+        drop(step);
+        // What they did gets to the folder now, and not the next time that Lacrax opens.
+        for id in &in_copies {
+            self.guard(&format!("the work of {id}"), || self.end_in_copy(id));
+        }
     }
 
     /// When and what, the oldest first: never the detail, which can name what is private.

@@ -1,5 +1,9 @@
 use super::*;
-use crate::{ai::Ai, common::TestFolder, db::Status};
+use crate::{
+    ai::Ai,
+    common::TestFolder,
+    db::{Status, TaskCopy},
+};
 use std::path::PathBuf;
 
 /// Version 1 as it was published, written out: it must not follow the code of today.
@@ -266,6 +270,32 @@ fn what_worked_in_a_copy_goes_on_in_its_project() {
     // Their folder is ready already, and installing again would undo it.
     let commands: Vec<_> = db.checks("p1").unwrap().list.into_iter().map(|c| c.command).collect();
     assert_eq!(commands, ["npm test"]);
+}
+
+#[test]
+fn what_worked_in_the_folder_before_has_no_copy_and_can_have_one() {
+    let h = History::version_1(1);
+    drop(h.open(&MIGRATIONS[..18]).unwrap());
+    let c = Connection::open(h.path()).unwrap();
+    c.execute_batch(
+        "update turns set point = 'abc', base = 'abc';
+         insert into rewinds (id, task, place, point, goes_to, base, session, session_started, forks_at, created_at, is_done)
+           values ('w1', 't1', '', 'abc', 'def', 'abc', 's1', 1, '', 1, 1), ('w2', 't1', '', 'abc', 'def', 'abc', 's1', 1, '', 1, 0);",
+    )
+    .unwrap();
+    drop(c);
+    let db = Db::open(&h.path()).unwrap();
+    assert_nothing_lost(&db);
+    let turn = &db.turns("t1").unwrap()[0];
+    assert_eq!((turn.point.as_str(), turn.copy.as_str(), turn.clash.len()), ("abc", "", 0));
+    // One that was halfway when it was updated goes back in the folder, as it began.
+    let (whole, halfway) = (db.rewinds("t1").unwrap(), db.halfway().unwrap());
+    assert_eq!((whole[0].id.as_str(), halfway[0].id.as_str()), ("w1", "w2"));
+    assert_eq!((&whole[0].apart, &halfway[0].apart), (&None, &None));
+    assert!(db.copies().unwrap().is_empty() && db.halfway_arrivals().unwrap().is_empty());
+    let copy = TaskCopy { task: "t1".into(), base: "abc".into(), ..Default::default() };
+    db.keep_copy(&copy).unwrap();
+    assert_eq!(db.copy_of("t1").unwrap().unwrap().base, "abc");
 }
 
 #[test]

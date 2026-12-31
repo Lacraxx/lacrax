@@ -1,7 +1,7 @@
 //! Who does a task, and what it is told: its agent goes on as it was when the task was asked.
 
 use crate::{
-    ai::{CHAT, RULES},
+    ai::{self, CHAT, RULES},
     claude::{plugin, plugin::Files},
     common::{Reason, Res},
     db::Task,
@@ -52,7 +52,12 @@ impl Engine {
         let general = if t.is_chat() {
             CHAT.to_owned()
         } else {
-            format!("{RULES}{}", self.told_of_checks(&t.project)?)
+            let there = if self.is_in_copy(t) {
+                ai::in_a_copy(&t.folder, &self.own_folder(t).to_string_lossy())
+            } else {
+                String::new()
+            };
+            format!("{RULES}{there}{}", self.told_of_checks(&t.project)?)
         };
         if t.agent.is_empty() {
             return Ok((general, None));

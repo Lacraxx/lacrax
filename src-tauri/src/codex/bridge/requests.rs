@@ -266,7 +266,7 @@ fn answer_to(asked: &Value, is_allowed: bool) -> Value {
 /// Codex only takes a yes or a no: the reason of a no goes as one more message of the person.
 fn said(why: &str) -> Option<String> {
     match denial(why)? {
-        (Denier::Time, _) => Some(why.to_owned()),
+        (Denier::Time | Denier::Place, _) => Some(why.to_owned()),
         (Denier::Person, "") => None,
         (_, instead) => Some(format!("I did not allow that action. Do this instead: {instead}")),
     }

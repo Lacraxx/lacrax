@@ -28,4 +28,16 @@ test('what is at work cannot be deleted, and what was done in a project stays th
   await choose(person, 'A task that is done');
   await fromHeader(person, 'Delete…');
   expect(screen.getByText(/Your project stays as it is\.$/)).toBeTruthy();
+  expect(screen.queryByText(/is not in your project yet/)).toBeNull();
+});
+
+test('what never got to the project is lost with its task, and that is said first', async () => {
+  const left = task('stopped', {
+    is_apart: true,
+    decision: { reason: 'clash_left', detail: 'cart.ts' },
+  });
+  const { person } = await open({ load_state: state([left]) });
+  expect(await screen.findByText(/touched the same part of cart\.ts/)).toBeTruthy();
+  await fromHeader(person, 'Delete…');
+  expect(screen.getByText(/^What it did is not in your project yet/)).toBeTruthy();
 });

@@ -23,6 +23,18 @@ Leave it out if you changed nothing, or if you end with a QUESTION. \
 Answer what the person writes, and only that: a greeting or a question gets its answer, without looking in the project \
 for work that nobody asked for.";
 
+/// What is told besides to whoever works in a copy, since another agent has the folder.
+pub fn in_a_copy(copy: &str, folder: &str) -> String {
+    format!(
+        "\n\nThis time you do not work in the folder of the person, because another agent is at work there. You are in a copy \
+of it, {copy}, with everything as it was a moment ago, and what you change is brought to their folder as soon as you end. So use \
+only paths of this copy, also for the files that you opened before in {folder}. Its git is only for you to look at: a commit \
+or a branch made here gets nowhere, and there is no remote. If you are asked for any of that, do the rest, and say at the end \
+that they can ask you for it now. What git ignores stays here and is lost, but for the files that you write with your own file \
+tools and the .env files. Do not tell the person about the copy."
+    )
+}
+
 /// The same, in a chat: the person is there, and there is no project.
 pub const CHAT: &str = "You are in a conversation with a person, who reads your answers in an app, as in any chat. Answer what \
 they write, in their language, and only that. If something is not clear, ask them in plain text. There is no project here: \

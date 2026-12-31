@@ -4,7 +4,7 @@ use super::Decision;
 use crate::{
     ai::{Ai, Attached, Comment, Doing, permissions::AUTO},
     common::{Problem, unless_blank},
-    git::Before,
+    git::{Before, Loose},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,7 +66,7 @@ pub struct Task {
     /// What the person is asked for, depending on the status.
     #[cfg_attr(test, ts(type = "Decision | null"))]
     pub decision: Option<Decision>,
-    /// Where it works: the folder of its project, which is the one of the person.
+    /// Where it works: the folder of its project, or a copy while another agent is at work there.
     pub folder: String,
     /// Its files as they were before it changed them, in the name that git gives to all of them.
     #[serde(skip)]
@@ -105,6 +105,10 @@ pub struct Task {
     pub is_compacting: bool,
     /// The last thing its agent did, while it works. It is not in the history.
     pub doing: Option<Doing>,
+    /// The task that has its folder, when it has to wait for that one to end. Nor is this one.
+    pub behind: String,
+    /// It ended, and what it did is still in its copy: somebody else changed the same.
+    pub is_apart: bool,
 }
 
 impl Task {
@@ -226,6 +230,10 @@ pub struct Turn {
     pub own: Vec<Before>,
     /// The time that the person went back to before it. Empty: it is part of the conversation.
     pub aside: String,
+    /// Where its agent worked, if it was not in the folder of the project.
+    pub copy: String,
+    /// The files where two changes met: nobody asked for this turn, which puts them together.
+    pub clash: Vec<String>,
 }
 
 /// An AI that was opened only to sum up a conversation.
@@ -259,6 +267,19 @@ pub struct Rewind {
     /// Those that it changed in the folder.
     pub files: u32,
     pub created_at: i64,
+    /// What its agent had in a copy, that never got to the folder.
+    pub apart: Option<Apart>,
+}
+
+/// The files of a copy, what they came from and the first turn that worked in it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Apart {
+    pub tree: String,
+    pub base: String,
+    pub turn: String,
+    /// What git does not keep, which waits in the folder of that turn: how it was, and how it is.
+    #[serde(default)]
+    pub loose: Vec<Loose>,
 }
 
 /// A file that the person has seen in the changes of a task, and which version of it.

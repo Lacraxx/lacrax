@@ -89,13 +89,12 @@ test('a task says in its line what it needs and where, or what its agent is on',
 });
 
 test('one that waits for another in the same folder says for which', () => {
-  const [first, next] = [task('permission', { title: 'The cart' }), task('queued')];
+  const first = task('permission', { id: 'first', title: 'The cart' });
+  const next = task('queued', { behind: 'first' });
   expect(aheadOf(next, [next, first])).toBe(first);
   expect(taskLine(t, next, 'shop', first)).toBe('It starts when “The cart” ends');
-  // Neither one of another folder, nor one that only waits too, nor what it waits for by itself
-  expect(aheadOf(next, [task('running', { folder: 'C:/blog' })])).toBeUndefined();
-  expect(aheadOf(next, [next, task('queued', { id: 'other' })])).toBeUndefined();
-  expect(aheadOf(task('queued', { starts_at: 1 }), [first])).toBeUndefined();
+  // With a copy of its own on the way, it waits for nobody
+  expect(aheadOf(task('queued'), [first])).toBeUndefined();
 });
 
 test('an action that was denied is never told as done', () => {

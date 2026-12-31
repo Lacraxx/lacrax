@@ -55,6 +55,8 @@ const task = (id, project, title, status, model, minutes, counts, decision = nul
   compacts_next: false,
   is_compacting: false,
   doing: DOING[id] ?? null,
+  behind: '',
+  is_apart: false,
 });
 const OPUS = 'claude-opus-5-6';
 const SONNET = 'claude-sonnet-5-6';
