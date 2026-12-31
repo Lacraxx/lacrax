@@ -97,14 +97,26 @@ impl Engine {
         Ok(copy)
     }
 
-    /// How the person sees it: what it is called, what it is for and its face.
-    pub fn set_agent_look(&self, id: &str, name: &str, job: &str, face: &str) -> Res<()> {
+    /// What it is called, what it is for and its face. Nothing: the person did not touch that one.
+    pub fn set_agent_look(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        job: Option<&str>,
+        face: Option<&str>,
+    ) -> Res<()> {
         let _step = self.lock_step();
         let mut agent = self.live_agent(id)?;
         let before = (agent.name.clone(), agent.job.clone());
-        (agent.name, agent.job) =
-            (first_line(unless_blank(name, &before.0), LONGEST), first_line(job, LONGEST));
-        agent.face = truncate_text(unless_blank(face, &agent.face), 200);
+        if let Some(name) = name {
+            agent.name = first_line(unless_blank(name, &before.0), LONGEST);
+        }
+        if let Some(job) = job {
+            agent.job = first_line(job, LONGEST);
+        }
+        if let Some(face) = face {
+            agent.face = truncate_text(unless_blank(face, &agent.face), 200);
+        }
         agent.is_named |= before != (agent.name.clone(), agent.job.clone());
         if !agent.is_draft && before.0 != agent.name {
             // Its skills are called after it.

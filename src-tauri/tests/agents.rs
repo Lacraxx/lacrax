@@ -168,11 +168,11 @@ fn the_name_that_the_person_gives_is_not_changed_by_any_ai() {
     let own = |s: &str| s.to_owned();
     // Before it is created, it is called already as its AI proposes.
     assert_eq!(look(agent(&m, &id)), (own("Mara"), own("Texts"), id.clone()));
-    m.engine.set_agent_look(&id, "", "Texts", "a face").unwrap();
+    m.engine.set_agent_look(&id, None, None, Some("a face")).unwrap();
     m.engine.tell_agent(&id, prompt(Ai::Claude, "named Lola")).unwrap();
     built(&m, &id);
     assert_eq!(agent(&m, &id).name, "Lola", "only its face was chosen");
-    m.engine.set_agent_look(&id, "Vera\nand more", " Shop ", "a face").unwrap();
+    m.engine.set_agent_look(&id, Some("Vera\nand more"), Some(" Shop "), None).unwrap();
     m.engine.tell_agent(&id, prompt(Ai::Claude, "named Lola")).unwrap();
     built(&m, &id);
     say_yes(&m, &id);
@@ -182,7 +182,11 @@ fn the_name_that_the_person_gives_is_not_changed_by_any_ai() {
     m.engine.tell_agent(&id, prompt(Ai::Claude, "named Lola")).unwrap();
     assert!(built(&m, &id).suggestion.is_none());
     assert_eq!(look(agent(&m, &id)), chosen);
-    m.engine.set_agent_look(&id, "Nora", "Shop", "").unwrap();
+    // Left blank, a name and a face are as they were.
+    m.engine.set_agent_look(&id, Some(" "), None, Some("")).unwrap();
+    assert_eq!(look(agent(&m, &id)), chosen);
+    // One at a time, each one stays with what the one before left.
+    m.engine.set_agent_look(&id, Some("Nora"), None, None).unwrap();
     assert_eq!(look(agent(&m, &id)), (own("Nora"), own("Shop"), own("a face")));
     let told = who(&m, &ask(&m, &id, "who are you"));
     assert!(told["rules"].as_str().unwrap().contains("nora:post"), "{told}");
@@ -194,7 +198,7 @@ fn what_the_person_leaves_blank_is_still_up_to_its_ai() {
     let m = bench();
     let id = build(&m, Ai::Claude, "Writes for the shop");
     // Said while it is being built, when there is no name yet.
-    m.engine.set_agent_look(&id, "", "Shop", "").unwrap();
+    m.engine.set_agent_look(&id, None, Some("Shop"), None).unwrap();
     assert!(built(&m, &id).problem.is_none());
     let a = agent(&m, &id);
     assert_eq!((a.name.as_str(), a.job.as_str()), ("Mara", "Shop"));
@@ -462,7 +466,7 @@ fn an_agent_comes_whole_and_goes_whole_or_stays_as_it_was() {
 fn choosing_a_face_does_not_choose_its_name() {
     let m = bench();
     let id = build(&m, Ai::Claude, "Writes for the shop");
-    m.engine.set_agent_look(&id, "", "", "another").unwrap();
+    m.engine.set_agent_look(&id, None, None, Some("another")).unwrap();
     built(&m, &id);
     m.engine.tell_agent(&id, prompt(Ai::Claude, "named Vera")).unwrap();
     assert_eq!(built(&m, &id).name, "Vera");

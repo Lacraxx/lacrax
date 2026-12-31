@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  Agent,
   AgentPage,
   NewAgent,
   Ai,
@@ -107,8 +108,9 @@ export const api = {
   duplicateAgent: (agent: string) => invoke<string>('duplicate_agent', { agent }),
   setAgentOptions: (agent: string, ai: Ai, model: string, effort: string, permissions: string) =>
     invoke<void>('set_agent_options', { agent, ai, model, effort, permissions }),
-  setAgentLook: (agent: string, name: string, job: string, face: string) =>
-    invoke<void>('set_agent_look', { agent, name, job, face }),
+  // Only what the person changed: the rest may be on its way, and the window not know it yet.
+  setAgentLook: (agent: string, change: Partial<Pick<Agent, 'name' | 'job' | 'face'>>) =>
+    invoke<void>('set_agent_look', { agent, ...change }),
   turnHook: (agent: string, hook: string, on: boolean) =>
     invoke<void>('turn_hook', { agent, hook, on }),
   openAgentFile: (agent: string, file: string) => invoke<void>('open_agent_file', { agent, file }),

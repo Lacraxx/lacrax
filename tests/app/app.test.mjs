@@ -455,12 +455,12 @@ describe.for([
     await app.press('Name', 3);
     await app.write('Name', 'Vera');
     await app.key('Enter');
-    await expect
-      .poll(async () => (await app.ask('load_state')).agents[0].name, { timeout: 20000 })
-      .toMatch(/Vera/);
-    const [agent] = (await app.ask('load_state')).agents;
-    expect(agent.name).toMatch(/Vera/);
-    expect(agent.face).toMatch(/^\S+-3 hair=\d+ glasses=\d beard=1$/);
+    // One right after the other, and neither takes away what the other left
+    const look = async () => {
+      const [{ name, face }] = (await app.ask('load_state')).agents;
+      return `${name} ${face}`;
+    };
+    await expect.poll(look, { timeout: 20000 }).toMatch(/Vera \S+-3 hair=\d+ glasses=\d beard=1$/);
   });
 
   walk('a copy of an agent does its tasks at once, and goes without taking the first', async () => {

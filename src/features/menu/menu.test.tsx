@@ -154,9 +154,7 @@ test('a name is changed in its own row: Enter keeps it, and Escape does not', as
   // Of an agent only its name: what it is for and its face stay
   await rename(/^Mara/, 'Change its name');
   await person.keyboard('Noa{Enter}');
-  expect(rust.asked('set_agent_look')).toEqual([
-    { agent: 'mara', name: 'Noa', job: 'Texts', face: 'mara' },
-  ]);
+  expect(rust.asked('set_agent_look')).toEqual([{ agent: 'mara', name: 'Noa' }]);
   // Going somewhere else keeps it, once
   await rename(/^About dates/, 'Change the title');
   await person.keyboard('Dates');

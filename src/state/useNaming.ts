@@ -8,8 +8,7 @@ export function useNaming(item: ItemAt, name: string) {
   const keep = (next: string) => {
     if (kind === 'project') return api.renameProject(id, next);
     if (kind === 'task') return api.rename(id, next);
-    const { job = '', face = '' } = app.agent(id) ?? {};
-    return api.setAgentLook(id, next, job, face);
+    return api.setAgentLook(id, { name: next });
   };
   return {
     isNaming: isSame(app.naming, item),

@@ -69,11 +69,11 @@ pub(crate) fn duplicate_agent(engine: Backend, agent: String) -> Res<String> {
 pub(crate) fn set_agent_look(
     engine: Backend,
     agent: String,
-    name: String,
-    job: String,
-    face: String,
+    name: Option<String>,
+    job: Option<String>,
+    face: Option<String>,
 ) -> Res<()> {
-    engine.set_agent_look(&agent, &name, &job, &face)
+    engine.set_agent_look(&agent, name.as_deref(), job.as_deref(), face.as_deref())
 }
 
 #[tauri::command(async)]

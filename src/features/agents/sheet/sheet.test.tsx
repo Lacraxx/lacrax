@@ -185,8 +185,8 @@ test('its name, its job and its face are of the person, also before it is create
   expect(name.value).toBe('Mara');
   await person.clear(name);
   await person.type(name, 'Vera{Enter}');
-  const kept = { agent: 'mara', job: 'Texts', face: 'mara' };
-  await waitFor(() => expect(rust.asked('set_agent_look')).toEqual([{ ...kept, name: 'Vera' }]));
+  const first = [{ agent: 'mara', name: 'Vera' }];
+  await waitFor(() => expect(rust.asked('set_agent_look')).toEqual(first));
   await person.click(its.getByRole('button', { name: 'Change its face' }));
   const look = dialog('Change its face');
   const faces = within(look.getByRole('group', { name: 'Faces' }));
@@ -203,7 +203,8 @@ test('its name, its job and its face are of the person, also before it is create
   await person.click(look.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(rust.asked('set_agent_look')).toHaveLength(2));
   const saved = rust.asked('set_agent_look')[1]!;
-  expect(saved).toMatchObject({ name: 'Mara', job: 'Texts' });
+  // Only its face: the window does not know yet of the name it was given a moment ago
+  expect(Object.keys(saved).filter((x) => saved[x] !== undefined)).toEqual(['agent', 'face']);
   expect(saved.face).toMatch(/^mara-2 hair=\d+ glasses=2 beard=0$/);
   expect(screen.queryByRole('dialog', { name: 'Change its face' })).toBeNull();
 });
@@ -223,6 +224,6 @@ test('what is being written stays while its AI gives it a name', async () => {
   await person.keyboard('{Enter}');
   await waitFor(() =>
     // The name is still of its AI: nobody chose it
-    expect(rust.asked('set_agent_look')).toMatchObject([{ name: '', job: 'News' }]),
+    expect(rust.asked('set_agent_look')).toEqual([{ agent: 'mara', job: 'News' }]),
   );
 });
