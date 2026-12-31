@@ -37,7 +37,7 @@ export function useData(run: AppValue['run'], onProblem: (problem: Problem) => v
     [data, run, reload],
   );
   const addProject = useCallback(async () => {
-    const path = await open({ directory: true, title: t`Choose the folder of the repository` });
+    const path = await open({ directory: true, title: t`Choose a folder` });
     if (!path) return undefined;
     let added: Project | undefined;
     await run(async () => (added = await api.addProject(path)));

@@ -58,6 +58,17 @@ pub(crate) fn find(names: &[&str], places: impl IntoIterator<Item = PathBuf>) ->
         .find(|p| p.is_file())
 }
 
+/// From now on Lacrax finds what is in that folder, and so does all that it opens.
+#[cfg(windows)]
+pub(crate) fn add_to_path(folder: PathBuf) {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let all = env::split_paths(&path).chain([folder]);
+    if let Ok(path) = env::join_paths(all) {
+        // SAFETY: on Windows the variables of a process can change while others read them.
+        unsafe { env::set_var("PATH", path) };
+    }
+}
+
 /// Lacrax can be opened from a session of the same program, whose variables are not for this one.
 pub(crate) fn drop_variables(c: &mut Command, is_of_a_session: impl Fn(&str) -> bool) {
     for (name, _) in env::vars_os() {

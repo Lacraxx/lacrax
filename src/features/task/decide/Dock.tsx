@@ -2,6 +2,7 @@ import { useT } from '@verbaly/react';
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useApp } from '@lacrax/state/context';
+import { MissingGit } from '@lacrax/components/page/MissingGit';
 import { Composer } from '@lacrax/components/write/Composer';
 import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
@@ -61,6 +62,7 @@ export function Dock({
   return (
     <div ref={dock} className={styles.dock}>
       <Next task={task} isOffered={answer.hasDecided} />
+      {!isChat(task) && <MissingGit />}
       <section className="panel" aria-label={t`Write to the agent`} aria-busy={busy}>
         <Composer
           prompt={prompt}

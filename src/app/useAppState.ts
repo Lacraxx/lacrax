@@ -6,6 +6,7 @@ import { api, type Notice } from '@lacrax/lib/api';
 import { noticeWords } from '@lacrax/utils/notices';
 import { useAis } from './useAis';
 import { useData } from './useData';
+import { useGit } from './useGit';
 import { useGithub } from './useGithub';
 import { useMenu } from './useMenu';
 import { useNavigation } from './useNavigation';
@@ -27,6 +28,7 @@ export function useAppState() {
   const sidebar = useSidebar(updateSettings, data?.settings.folded);
   const theme = useTheme(data?.settings.theme);
   const ais = useAis(data?.accounts);
+  const git = useGit();
   const github = useGithub();
   const update = useUpdate(!!data?.settings.check_updates, navigation.selected?.id);
   const [dialog, setDialog] = useState<DialogName>('');
@@ -43,6 +45,7 @@ export function useAppState() {
       ...menu,
       ...sidebar,
       ais,
+      git,
       github,
       update,
       theme,
@@ -60,6 +63,7 @@ export function useAppState() {
     menu,
     sidebar,
     ais,
+    git,
     github,
     update,
     theme,

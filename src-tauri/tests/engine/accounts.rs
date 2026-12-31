@@ -230,3 +230,25 @@ fn one_that_was_halfway_does_not_keep_the_others_from_being_sent_again() {
     assert_eq!(m.engine.db().task(&half.id).unwrap().status, Status::Stopped);
     assert_eq!(told(&m, &half.id).len(), 2);
 }
+
+#[test]
+fn git_is_brought_for_this_person_alone_and_what_counts_is_that_it_is_there() {
+    let m = bench();
+    let install = |does: &str| m.engine.install_git_with(&winget(&m, does));
+    let asked = m.dir.join("asked");
+    let all = if cfg!(windows) { "%*" } else { "$*" };
+    let says = format!("echo {all} > \"{}\"\nexit 1", asked.display());
+    assert_eq!(install(&says), Ok(()), "it was here, whatever winget said");
+    let asked = fs::read_to_string(asked).unwrap();
+    assert!(asked.contains("--id Git.Git") && asked.contains("--scope user"), "{asked}");
+    let slow = winget(&m, LONG);
+    let said = std::thread::scope(|s| {
+        let coming = s.spawn(|| m.engine.install_git_with(&slow));
+        while !coming.is_finished() {
+            sleep(Duration::from_millis(200));
+            m.engine.stop_installing_git();
+        }
+        coming.join().unwrap()
+    });
+    assert_eq!(said, Err(Reason::StoppedByPerson.into()));
+}

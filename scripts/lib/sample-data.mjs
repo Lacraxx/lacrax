@@ -319,6 +319,7 @@ export const sampleAnswers = {
     rows: [checked(0, 'passed', 12), checked(1, 'passed', 41), checked(2, null, 0)],
     moved: [],
   },
+  git_info: { version: '2.56.0', installs: null },
   github_info: { state: 'ready', login: 'someone' },
   project_repos: [
     { project: 'l', repo: '' },

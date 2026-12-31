@@ -71,6 +71,7 @@ fn types() -> String {
         common::Reason,
         common::Problem,
         commands::ProgramInfo,
+        commands::GitInfo,
         claude::PieceKind,
         claude::Doc,
         claude::Piece,

@@ -4,7 +4,7 @@ use super::Engine;
 use crate::{
     ai::{self, Message, MessageKind, Run, Verb},
     common::{Reason, Res, is_inside, lock, relative_path},
-    db::{Status, Task, Turn},
+    db::{Project, Status, Task, Turn},
     git::{self, Before, Now, Own, Work},
 };
 use std::{
@@ -74,16 +74,63 @@ impl Engine {
             fs::create_dir_all(&t.folder).map_err(|e| Reason::TaskNotPrepared.with(e))?;
             return Ok(t);
         }
-        if git::is_worktree(Path::new(&t.folder)) {
+        let project = self.db().project(&t.project)?;
+        if t.folder != project.path && git::is_worktree(Path::new(&t.folder)) {
             self.mend_task(&t.id)?;
             return Ok(t);
         }
-        let folder = self.db().project(&t.project)?.path;
-        if !git::is_worktree(Path::new(&folder)) {
-            return Err(Reason::NotARepo.with(folder));
+        self.get_ready(&project)?;
+        self.mend_task(&t.id)?;
+        if t.folder != project.path {
+            self.db().set_folder(&t.id, &project.path)?;
         }
-        self.db().set_folder(&t.id, &folder)?;
-        Ok(Task { folder, ..t })
+        Ok(Task { folder: project.path, ..t })
+    }
+
+    /// Some git knows how the folder of a project is: its own, or one that Lacrax has apart.
+    pub(super) fn get_ready(&self, project: &Project) -> Res<()> {
+        let (folder, at) = (Path::new(&project.path), self.git_of(&project.id));
+        // The two do not call a file the same: a turn ends in the git where it began.
+        let is_there = |t: &Task| t.project == project.id && t.status != Status::Queued;
+        if at.exists() && self.db().open_tasks()?.iter().any(is_there) {
+            return Ok(());
+        }
+        let ready = git::get_ready(folder, &at).and_then(|is_left| {
+            let gone = self.gone().map_err(|e| Reason::HomeUnavailable.with(e))?;
+            if is_left { self.throw(&at, &gone) } else { Ok(()) }
+        });
+        match ready {
+            Err(e) if e.reason == Reason::FolderGone => Err(e),
+            // Its agent works all the same, and nobody can go back.
+            Err(e) => {
+                self.log.write(&format!("git of {}: {:?}, {}", project.id, e.reason, e.detail));
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
+    }
+
+    fn git_of(&self, project: &str) -> PathBuf {
+        self.home.join("git").join(project)
+    }
+
+    /// The folders with a git apart, before anybody looks at them.
+    pub(super) fn know_gits(&self) -> Res<()> {
+        let projects = self.db().projects()?;
+        for p in &projects {
+            git::remember(Path::new(&p.path), &self.git_of(&p.id));
+        }
+        Ok(())
+    }
+
+    /// The first look at a folder with no git reads all of it: done before anybody waits for it.
+    pub fn look_ahead(&self, project: &str) {
+        let project = self.db().project(project);
+        if let Ok(p) = project.as_ref()
+            && self.git_of(&p.id).exists()
+        {
+            let _ = Now::of(Path::new(&p.path));
+        }
     }
 
     /// The other task that is at work in the same folder, if there is one.
@@ -204,6 +251,14 @@ impl Engine {
         self.guard("deleting what is left", || {
             let gone = self.gone().map_err(|e| Reason::HomeUnavailable.with(e))?;
             self.empty(&gone);
+            Ok(())
+        });
+        self.guard("tidying up", || {
+            let projects = self.db().projects()?;
+            for p in projects {
+                // One whose folder is not there today waits: nothing is wrong with Lacrax.
+                let _ = git::tidy(Path::new(&p.path));
+            }
             Ok(())
         });
     }

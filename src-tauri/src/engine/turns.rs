@@ -44,7 +44,10 @@ impl Engine {
         let title = first_line(text, 90);
         let id = Uuid::new_v4().to_string();
         let folder = match &proj {
-            Some(proj) => git::root(Path::new(&proj.path)).map(PathBuf::from)?,
+            Some(proj) => {
+                self.get_ready(proj)?;
+                PathBuf::from(&proj.path)
+            }
             None => self.new_room(&id)?,
         };
         let task = Task {

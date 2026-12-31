@@ -55,16 +55,22 @@ export function workplace() {
   return { folder, repo, home, picture, own, complaints: [] };
 }
 
-// A PC where nobody has an AI yet, and winget is a fake one: nothing is looked for out of here
+// A PC with no AI and no Git, and a fake winget: nothing is looked for out of here
 export function newPc(place) {
   const [user, bin] = ['user', 'bin'].map((name) => join(place.folder, name));
   // Without its AppData the web view does not open
   const [data, roaming] = ['Local', 'Roaming'].map((name) => join(user, 'AppData', name));
   for (const folder of [data, roaming, bin]) mkdirSync(folder, { recursive: true });
   copyFileSync(FAKE_CLAUDE, join(bin, 'winget.exe'));
-  const known = Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH');
-  const env = { LOCALAPPDATA: data, USERPROFILE: user, PATH: bin };
-  return { ...place, env: { ...Object.fromEntries(known), ...env } };
+  // Git is not on it either: the one that the fake winget brings is that of this machine
+  const [realGit] = execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/);
+  const empty = join(user, 'none');
+  const none = { ProgramFiles: empty, ProgramW6432: empty, LACRAX_REAL_GIT: realGit };
+  const own = { LOCALAPPDATA: data, USERPROFILE: user, PATH: bin, ...none };
+  // Windows does not tell capitals apart, and each terminal writes them in its own way
+  const names = new Set(Object.keys(own).map((name) => name.toUpperCase()));
+  const known = Object.entries(process.env).filter(([name]) => !names.has(name.toUpperCase()));
+  return { ...place, env: { ...Object.fromEntries(known), ...own } };
 }
 
 // Says that the repository is on GitHub, and tells the fake GitHub CLI that nobody signed in
@@ -234,8 +240,20 @@ export async function open({ home, complaints, env = process.env }, size) {
     insert: (text) => page.send('Input.insertText', { text }),
     // The app ignores a click on what has just come or moved: no person reads it that fast
     decide: async (name, times) => {
-      await point(name);
-      await sleep(600);
+      await until(`"${name}" still`, () =>
+        page.run(`${FIND}
+          const talk = () => document.querySelector('main div[tabindex="-1"]')?.scrollHeight;
+          const at = () => {
+            const { x, y } = find(${JSON.stringify(name)}).getBoundingClientRect();
+            return [x, y, talk()].join();
+          };
+          const was = at();
+          for (let i = 0; i < 13; i++) {
+            await new Promise((done) => setTimeout(done, 50));
+            if (at() !== was) return false;
+          }
+          return true;`),
+      );
       await press(name, times);
       await until(`"${name}" settled`, () =>
         page.run(`return !document.querySelector('[aria-busy=true]')`),

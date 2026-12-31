@@ -19,6 +19,8 @@ pub(crate) use files::{is_inside, unreadable, write_whole};
 pub(crate) use json::{as_list, as_moment, as_text};
 pub(crate) use log::Log;
 pub use problem::{Problem, Reason};
+#[cfg(windows)]
+pub(crate) use program::add_to_path;
 pub(crate) use program::{Program, drop_variables, find, no_window};
 #[cfg(test)]
 pub(crate) use testing::TestFolder;

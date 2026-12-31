@@ -45,9 +45,16 @@ pub(crate) fn brought(program: &Path) -> bool {
 }
 
 /// Brings it, or a newer one. `opened` is told its pid, for whoever wants to stop it.
-pub(crate) fn run(winget: &Path, action: &str, package: &str, opened: impl FnOnce(u32)) -> Res<()> {
+pub(crate) fn run(
+    winget: &Path,
+    action: &str,
+    package: &str,
+    more: &[&str],
+    opened: impl FnOnce(u32),
+) -> Res<()> {
     let mut c = Command::new(winget);
     c.args([action, "--id", package, "--exact", "--source", "winget", "--silent"])
+        .args(more)
         // The person reads it before pressing, and here there is nobody to ask.
         .args(["--accept-package-agreements", "--accept-source-agreements"])
         .arg("--disable-interactivity")
@@ -99,18 +106,22 @@ mod tests {
         let winget = folder.join("winget.cmd");
         let mut pid = 0;
         fs::write(&winget, "@echo %* > \"%~dp0asked\"").unwrap();
-        assert_eq!(run(&winget, "install", "OpenAI.Codex", |id| pid = id), Ok(()));
+        assert_eq!(
+            run(&winget, "install", "OpenAI.Codex", &["--scope", "user"], |id| pid = id),
+            Ok(())
+        );
         let asked = fs::read_to_string(folder.join("asked")).unwrap();
         assert!(asked.starts_with("install --id OpenAI.Codex --exact --source winget"), "{asked}");
         assert!(asked.contains("--disable-interactivity"), "there is nobody to answer it");
+        assert!(asked.contains(" --scope user "), "{asked}");
         assert_ne!(pid, 0);
         fs::write(&winget, "@echo Found it\r\n@echo No connection\r\n@echo.\r\n@exit /b 1")
             .unwrap();
-        let no = run(&winget, "install", "OpenAI.Codex", drop);
+        let no = run(&winget, "install", "OpenAI.Codex", &[], drop);
         assert_eq!(no, Err(Reason::NotInstalled.with("No connection")));
         fs::write(&winget, "@exit /b -1978335189").unwrap();
-        assert_eq!(run(&winget, "upgrade", "OpenAI.Codex", drop), Ok(()), "nothing newer");
-        let gone = run(&folder.join("gone.exe"), "install", "OpenAI.Codex", drop).unwrap_err();
+        assert_eq!(run(&winget, "upgrade", "OpenAI.Codex", &[], drop), Ok(()), "nothing newer");
+        let gone = run(&folder.join("gone.exe"), "install", "OpenAI.Codex", &[], drop).unwrap_err();
         assert_eq!(gone.reason, Reason::NotInstalled);
     }
 }

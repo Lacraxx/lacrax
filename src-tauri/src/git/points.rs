@@ -5,7 +5,7 @@ use crate::common::{Reason, Res};
 use std::{fs, path::Path};
 
 /// Out of the branches and of the history: nobody sees them, and git does not clean them up.
-const POINTS: &str = "refs/lacrax";
+pub(super) const POINTS: &str = "refs/lacrax";
 
 /// The name that git gives to having no files.
 pub(super) const NOTHING: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -34,6 +34,7 @@ impl<'a> Now<'a> {
         // The agent may be in a branch that has no commits yet.
         index.leave_keys_out("HEAD").or_else(|_| index.leave_keys_out(NOTHING))?;
         let tree = index.ask(&["write-tree"])?;
+        index.keep();
         Ok(Self { folder, index, tree })
     }
 

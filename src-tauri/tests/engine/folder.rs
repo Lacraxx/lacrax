@@ -172,3 +172,111 @@ fn the_keys_of_the_person_are_asked_for_also_by_who_works_alone() {
     let settings = fs::read_to_string(settings).unwrap();
     assert!(settings.contains("/shop/.env)") && settings.contains("Edit(//"), "{settings}");
 }
+
+/// Another folder of the person, that comes in as a project with one file.
+fn project_in(m: &Bench, name: &str) -> (PathBuf, String) {
+    let folder = m.dir.join(name);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("notes.txt"), "mine\r\n").unwrap();
+    let project = m.engine.add_project(&folder).unwrap();
+    assert_eq!(project.name, name);
+    (folder, project.id)
+}
+
+fn ask_in(m: &Bench, project: &str, text: &str) -> Task {
+    let t = m.engine.create(project, Prompt { text: text.into(), ..Default::default() }).unwrap();
+    m.wait_for(&t.id, Status::Idle)
+}
+
+#[test]
+fn a_folder_without_git_shows_its_changes_and_goes_back_like_any_other() {
+    let m = bench();
+    let (letters, project) = project_in(&m, "letters");
+    let read = |file: &str| fs::read_to_string(letters.join(file)).unwrap_or("nothing".into());
+    let t = ask_in(&m, &project, "write a.txt one");
+    assert_eq!((t.files, work(&m, &t)), (1, vec!["a.txt".into()]));
+    send(&m, &t, "write notes.txt other");
+    m.wait_for(&t.id, Status::Idle);
+    assert_eq!(read("notes.txt"), "other");
+    let page = m.engine.project_page(&project).unwrap();
+    assert_eq!(page.branch, "", "it has no branch to show");
+    // Lacrax closed and opened in between.
+    let again = open_engine(&m.dir, &m.events);
+    let first = again.db().turns(&t.id).unwrap()[0].id.clone();
+    again.rewind(&t.id, &first).unwrap();
+    assert_eq!((read("a.txt"), read("notes.txt")), ("nothing".into(), "mine\r\n".into()));
+    assert_eq!(fs::read_dir(&letters).unwrap().count(), 1, "nothing of Lacrax is in it");
+}
+
+#[test]
+fn what_was_done_before_using_git_can_still_be_undone_after() {
+    let m = bench();
+    let (letters, project) = project_in(&m, "letters");
+    let apart = m.dir.join("home/git").join(&project);
+    let t = ask_in(&m, &project, "write a.txt one");
+    assert!(apart.exists());
+    git_in(&letters, &["init", "-q", "-b", "main"]);
+    git_in(&letters, &["add", "."]);
+    git_in(&letters, &["commit", "-qm", "start"]);
+    send(&m, &t, "write b.txt two");
+    let now = m.wait_for(&t.id, Status::Idle);
+    assert_eq!((now.files, work(&m, &t)), (2, vec!["a.txt".into(), "b.txt".into()]));
+    assert!(!apart.exists(), "its own git knows it all");
+    back_to(&m, &t, 0);
+    assert!(!letters.join("a.txt").exists() && !letters.join("b.txt").exists());
+    assert_eq!(git_says(&letters, &["log", "--all", "--format=%s"]), "start");
+}
+
+#[test]
+fn a_repository_with_no_commits_yet_is_worked_in_like_any_other() {
+    let m = bench();
+    let new = m.dir.join("new");
+    fs::create_dir_all(&new).unwrap();
+    git_in(&new, &["init", "-q", "-b", "main"]);
+    let (new, project) = project_in(&m, "new");
+    let t = ask_in(&m, &project, "write a.txt one");
+    assert_eq!((t.files, work(&m, &t)), (1, vec!["a.txt".into()]));
+    // The person makes the first one, and it takes nothing from the agent.
+    git_in(&new, &["add", "."]);
+    git_in(&new, &["commit", "-qm", "start"]);
+    assert_eq!(work(&m, &t), ["a.txt"]);
+    back_to(&m, &t, 0);
+    assert!(!new.join("a.txt").exists() && new.join("notes.txt").exists());
+}
+
+#[test]
+fn a_folder_that_is_gone_or_is_everything_says_so() {
+    let m = bench();
+    let (letters, project) = project_in(&m, "letters");
+    fs::remove_dir_all(&letters).unwrap();
+    let ask = Prompt { text: "write a.txt one".into(), ..Default::default() };
+    let gone = m.engine.create(&project, ask).unwrap_err();
+    assert_eq!(gone.reason, Reason::FolderGone);
+    let home = std::env::home_dir().unwrap();
+    if !home.join(".git").exists() {
+        assert_eq!(m.engine.add_project(&home).unwrap_err().reason, Reason::FolderTooWide);
+    }
+}
+
+#[test]
+fn beginning_to_use_git_with_an_agent_at_work_gives_it_nothing_of_the_person() {
+    let m = bench();
+    let (letters, project) = project_in(&m, "letters");
+    let ask = |text: &str| Prompt { text: text.into(), ..Default::default() };
+    let t = m.engine.create(&project, ask("later npm test")).unwrap();
+    m.wait_for(&t.id, Status::Running);
+    git_in(&letters, &["init", "-q", "-b", "main"]);
+    // As it comes on Windows: the same file has another name in this git.
+    git_in(&letters, &["config", "core.autocrlf", "true"]);
+    let next = m.engine.create(&project, ask("write b.txt two")).unwrap();
+    fs::write(letters.join("go"), "").unwrap();
+    let asks = m.wait_for(&t.id, Status::Permission);
+    m.engine.answer(&t.id, &Bench::id(&asks), true, None, false).unwrap();
+    let t = m.wait_for(&t.id, Status::Idle);
+    assert!(!work(&m, &t).contains(&"notes.txt".into()), "{:?}", work(&m, &t));
+    m.wait_for(&next.id, Status::Idle);
+    assert_eq!(work(&m, &next), ["b.txt"]);
+    send(&m, &next, "write c.txt three");
+    m.wait_for(&next.id, Status::Idle);
+    assert!(!m.dir.join("home/git").join(&project).exists(), "with nobody at work it goes there");
+}

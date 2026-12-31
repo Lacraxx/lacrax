@@ -6,7 +6,10 @@ use std::path::Path;
 
 #[tauri::command(async)]
 pub(crate) fn add_project(engine: Backend, path: String) -> Res<Project> {
-    engine.add_project(Path::new(&path))
+    let project = engine.add_project(Path::new(&path))?;
+    let (engine, id) = (engine.inner().clone(), project.id.clone());
+    std::thread::spawn(move || engine.look_ahead(&id));
+    Ok(project)
 }
 
 #[tauri::command(async)]

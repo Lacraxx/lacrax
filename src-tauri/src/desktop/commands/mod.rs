@@ -3,6 +3,7 @@
 mod agents;
 mod ais;
 mod checks;
+mod git;
 mod github;
 mod lacrax;
 mod outside;
@@ -14,6 +15,7 @@ mod work;
 pub(crate) use agents::*;
 pub(crate) use ais::*;
 pub(crate) use checks::*;
+pub(crate) use git::*;
 pub(crate) use github::*;
 pub(crate) use lacrax::*;
 pub(crate) use outside::*;

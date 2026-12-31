@@ -44,8 +44,10 @@ pub enum Reason {
     FileBinary,
     GitMissing,
     GitFailed,
-    NotARepo,
-    RepoWithoutCommits,
+    /// The folder of a project, or the one that was chosen.
+    FolderGone,
+    /// Everything of the person, or of the computer: not one project.
+    FolderTooWide,
     /// Another agent is at work in the same folder.
     FolderBusy,
     /// How the files were before that message was not kept.

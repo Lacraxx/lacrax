@@ -478,8 +478,8 @@ export type Reason =
   | 'file_binary'
   | 'git_missing'
   | 'git_failed'
-  | 'not_a_repo'
-  | 'repo_without_commits'
+  | 'folder_gone'
+  | 'folder_too_wide'
   | 'folder_busy'
   | 'point_missing'
   | 'branch_moved_on'
@@ -540,6 +540,13 @@ export type ProgramInfo = {
   days: number | null;
   error: Problem | null;
   // What would bring it here, as it is written in a terminal. Nothing: Lacrax cannot.
+  installs: string | null;
+};
+
+export type GitInfo = {
+  // Empty: it is not here.
+  version: string;
+  // What would bring it, as it is written in a terminal. Nothing: Lacrax cannot.
   installs: string | null;
 };
 

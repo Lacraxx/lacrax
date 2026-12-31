@@ -11,6 +11,9 @@ export const INSTALL_AI: Record<Ai, string> = {
   codex: 'https://developers.openai.com/codex',
 };
 
+// How to have Git, in the words of who makes it.
+export const INSTALL_GIT = 'https://git-scm.com/downloads';
+
 // Where the code that GitHub CLI gives is pasted.
 export const GITHUB_SIGN_IN = 'https://github.com/login/device';
 

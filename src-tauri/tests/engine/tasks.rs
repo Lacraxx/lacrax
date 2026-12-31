@@ -298,7 +298,14 @@ fn hostile_input_is_refused() {
     let t = m.wait_for(&t.id, Status::Idle);
     assert!(told(&m, &t.id).last().unwrap().1.contains("1.png"));
     assert!(Work(Path::new(&t.folder)).read("../../../lacrax.db").is_err());
-    assert!(m.engine.add_project(&std::env::temp_dir()).is_err());
+    let shop = m.dir.join("shop");
+    for (path, reason) in [
+        (shop.join("README.md"), Reason::FolderGone),
+        (shop.join("gone"), Reason::FolderGone),
+        (shop.ancestors().last().unwrap().into(), Reason::FolderTooWide),
+    ] {
+        assert_eq!(m.engine.add_project(&path).unwrap_err().reason, reason, "{}", path.display());
+    }
     assert!(
         m.engine
             .create(

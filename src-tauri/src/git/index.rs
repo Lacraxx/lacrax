@@ -1,6 +1,6 @@
 //! A list of files for git to read, apart from the one that the person has ready for a commit.
 
-use super::{Before, command, git, keys, said, tell};
+use super::{Before, apart, command, git, keys, not_opened, said, tell};
 use crate::common::{Reason, Res};
 use std::{
     fs,
@@ -9,7 +9,10 @@ use std::{
 };
 
 /// One that git does not know yet and weighs more than this stays out: git would keep it whole.
-const HEAVY: u64 = 50 * 1024 * 1024;
+pub(super) const HEAVY: u64 = 50 * 1024 * 1024;
+
+/// With more than these left out, git takes minutes to look at the folder.
+const MOST_OUT: usize = 1000;
 
 pub(super) struct Index<'a> {
     folder: &'a Path,
@@ -38,6 +41,18 @@ impl<'a> Index<'a> {
         Ok(index)
     }
 
+    /// What git read of each file is there for the next time. Only where the index is of Lacrax.
+    pub(super) fn keep(&self) {
+        if let (Some(file), Some(apart)) = (&self.file, apart::of(self.folder)) {
+            let new = apart.git.join(format!("index-{}", uuid::Uuid::new_v4()));
+            // Without it, the next time takes longer and nothing else.
+            if fs::copy(file, &new).and_then(|_| fs::rename(&new, apart.git.join("index"))).is_err()
+            {
+                let _ = fs::remove_file(new);
+            }
+        }
+    }
+
     fn told(s: Output) -> Res<String> {
         Ok(String::from_utf8_lossy(&said(s)?).trim_end_matches(['\r', '\n']).to_owned())
     }
@@ -52,19 +67,24 @@ impl<'a> Index<'a> {
     }
 
     pub(super) fn ask(&self, args: &[&str]) -> Res<String> {
-        Self::told(self.command(args).output().map_err(|e| Reason::GitMissing.with(e))?)
+        Self::told(self.command(args).output().map_err(|e| not_opened(self.folder, &e))?)
     }
 
     /// Every file of the folder that git does not ignore.
     pub(super) fn add_all(&self) -> Res<()> {
         let new = git(self.folder, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        let apart = apart::of(self.folder);
+        let largest = apart.as_ref().map_or(HEAVY, |apart| apart.largest);
         let is_heavy = |p: &str| {
-            self.folder.join(p).symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > HEAVY)
+            self.folder.join(p).symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > largest)
         };
         // Git names another repository inside without keeping it, or refuses: it stays out too.
         let left = new.split('\0').filter(|p| p.ends_with('/') || is_heavy(p));
         let left = left.map(|p| format!(":(top,exclude,literal){}", p.trim_end_matches('/')));
         let whole: Vec<_> = std::iter::once(".".to_owned()).chain(left).collect();
+        if whole.len() > MOST_OUT {
+            return Err(Reason::GitFailed.with("There are too many large files"));
+        }
         let add = [
             "-c",
             "core.safecrlf=false",
@@ -73,7 +93,10 @@ impl<'a> Index<'a> {
             "--pathspec-from-file=-",
             "--pathspec-file-nul",
         ];
-        Self::told(tell(self.command(&add), &whole.join("\0"))?).map(drop)
+        // The first look keeps all of them in one file: one by one it takes six times as long.
+        let is_first = apart.is_some_and(|apart| !apart.git.join("index").exists());
+        let how = if is_first { &["-c", "core.bigFileThreshold=1"][..] } else { &[] };
+        Self::told(tell(self.command(&[how, &add].concat()), &whole.join("\0"))?).map(drop)
     }
 
     /// Whether git ignores them or not: the agent may have changed that, and nobody would see it.

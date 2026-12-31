@@ -390,6 +390,7 @@ export function backend(answers: Record<string, unknown> = {}) {
     list_changes: [],
     file_diff: [],
     task_review: { seen: [], comments: [] },
+    git_info: { version: '2.56.0', installs: null },
     github_info: { state: 'ready', login: 'ana' },
     project_repos: [],
     agent_page: agentPage(),

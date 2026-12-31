@@ -5,11 +5,17 @@ use std::{fs, path::Path, process::Command};
 
 /// A script that git runs by itself. Out of Windows it has to be a program.
 pub(crate) fn write_hook(file: &Path, script: &str) {
+    #[cfg(windows)]
     fs::write(file, script).unwrap();
+    // By another program: what this one has open is also of all that the other tests are opening.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+        use std::{io::Write, process::Stdio};
+        let mut c = Command::new("sh");
+        c.args(["-c", "cat > \"$0\" && chmod 755 \"$0\""]).arg(file).stdin(Stdio::piped());
+        let mut writes = c.spawn().unwrap();
+        writes.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+        assert!(writes.wait().unwrap().success());
     }
 }
 

@@ -28,6 +28,7 @@ mod conversation;
 mod folder;
 mod github;
 mod helper;
+mod programs;
 mod projects;
 mod review;
 mod rewind;
@@ -166,8 +167,8 @@ pub struct Engine {
     folders: Mutex<()>,
     /// Who writes something for the person right now. Taken after `step`.
     writing: words::Writing,
-    /// The programs that winget is bringing, each with its pid and when it began.
-    installing: Mutex<Vec<(Ai, u32, u64)>>,
+    /// What winget is bringing, by its name there, each with its pid and when it began.
+    installing: Mutex<Vec<(&'static str, u32, u64)>>,
     /// Lacrax is closing for good: nothing else starts, and nobody is told.
     leaving: AtomicBool,
     notify: Box<dyn Fn(Event) + Send + Sync>,
@@ -189,7 +190,7 @@ impl Engine {
         // Only this once: the next time it opens on what waits for the person.
         let reopen = db.data(Key::Reopen);
         db.set_data(Key::Reopen, &())?;
-        Ok(Self {
+        let engine = Self {
             reopen,
             log: Log::new(&home),
             home,
@@ -203,7 +204,9 @@ impl Engine {
             installing: Mutex::default(),
             leaving: AtomicBool::default(),
             notify: Box::new(notify),
-        })
+        };
+        engine.know_gits()?;
+        Ok(engine)
     }
 
     pub fn db(&self) -> MutexGuard<'_, Db> {

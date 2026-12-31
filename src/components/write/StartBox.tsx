@@ -5,6 +5,7 @@ import { useCreate } from '@lacrax/state/useCreate';
 import { type NewTask, usePossible } from '@lacrax/state/useNewTask';
 import { ConnectAi } from '@lacrax/components/page/ConnectAi';
 import type { Write } from '@lacrax/components/page/Ideas';
+import { MissingGit } from '@lacrax/components/page/MissingGit';
 import { StartPage } from '@lacrax/components/page/StartPage';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { api } from '@lacrax/lib/api';
@@ -90,6 +91,7 @@ export function StartBox({
       about={about}
     >
       <ConnectAi />
+      {known && <MissingGit />}
       <div ref={box} className="panel">
         <Composer
           {...chosen}

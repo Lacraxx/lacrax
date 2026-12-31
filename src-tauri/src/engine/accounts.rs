@@ -3,11 +3,11 @@
 use super::Engine;
 use crate::{
     ai::{self, Account, Ai, Finish, Limit},
-    common::{Reason, Res, lock, now, winget},
+    common::{Reason, Res, now, winget},
     db::Key,
 };
 use serde::{Deserialize, Serialize};
-use std::{cell::Cell, path::Path};
+use std::path::Path;
 
 /// As each AI last said it.
 #[derive(Serialize)]
@@ -60,7 +60,7 @@ impl Engine {
         }
         // To the program itself, what winget brought is always up to date.
         let winget = winget::locate().ok_or(Reason::InstallerMissing)?;
-        winget::run(&winget, "upgrade", ai.package(), drop)
+        winget::run(&winget, "upgrade", ai.package(), &[], drop)
     }
 
     /// Brings its program, which takes a minute or so, and says if it already has a session.
@@ -69,18 +69,7 @@ impl Engine {
     }
 
     pub fn install_with(&self, winget: &Path, ai: Ai) -> Res<bool> {
-        let has_opened = Cell::new(false);
-        let opened = |pid| {
-            lock(&self.installing).push((ai, pid, ai::since(pid)));
-            has_opened.set(true);
-        };
-        let brought = winget::run(winget, "install", ai.package(), opened);
-        let has_session = self.has_session(ai, brought);
-        let mut installing = lock(&self.installing);
-        // Whoever stops it takes it out of here, up to the last moment.
-        let was_stopped = has_opened.get() && !installing.iter().any(|(own, ..)| *own == ai);
-        installing.retain(|(own, ..)| *own != ai);
-        if was_stopped { Err(Reason::StoppedByPerson.into()) } else { has_session }
+        self.bring(winget, ai.package(), &[], |brought| self.has_session(ai, brought))
     }
 
     /// Of one that winget has just brought. That it is here counts more than what winget says.
@@ -94,12 +83,7 @@ impl Engine {
     }
 
     pub fn stop_installing(&self, ai: Ai) {
-        let mut installing = lock(&self.installing);
-        let own: Vec<_> = installing.extract_if(.., |(own, ..)| *own == ai).collect();
-        drop(installing);
-        for (_, pid, since) in own {
-            ai::stop(pid, since);
-        }
+        self.stop_bringing(ai.package());
     }
 
     /// In a window of its own, and it waits until that closes. False: here nobody can tell.

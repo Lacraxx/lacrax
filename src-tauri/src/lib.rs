@@ -49,6 +49,8 @@ fn open_engine(app: &tauri::App) -> Res<Arc<Engine>> {
     };
     let home = common::make_home(home);
     let program = std::env::current_exe().map_err(|e| unavailable(&e))?;
+    // First: the folders of the person are looked at with it. If it is missing, the window says so.
+    let _ = git::version();
     let handle = app.handle().clone();
     let engine = Engine::new(home.clone(), program.clone(), move |e| forward(&handle, e))?;
     let id = app.config().identifier.clone();
@@ -111,6 +113,9 @@ pub fn run() {
             commands::update_program,
             commands::install_program,
             commands::stop_installing,
+            commands::git_info,
+            commands::install_git,
+            commands::stop_installing_git,
             commands::sign_in,
             commands::model_records,
             commands::add_project,

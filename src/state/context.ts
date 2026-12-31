@@ -41,6 +41,19 @@ export interface GithubCheck {
   refresh: () => Promise<void>;
 }
 
+// Git on this PC. Missing, nothing stops, but nobody can go back.
+export interface GitCheck {
+  isMissing: boolean;
+  // The line that would bring it. Nothing: Lacrax cannot.
+  installs: string | null;
+  // Since when it is on its way. 0: it is not.
+  installing: number;
+  // Why it could not be brought.
+  error: Problem | null;
+  install: () => Promise<void>;
+  stop: () => void;
+}
+
 // A newer Lacrax. Until it is here nothing is told of it, unless it could not be brought.
 export interface Update {
   version: string;
@@ -52,6 +65,7 @@ export interface Update {
 
 export interface AppValue extends AppState {
   ais: AiInfo[];
+  git: GitCheck;
   github: GithubCheck;
   update: Update;
   theme: 'dark' | 'light';

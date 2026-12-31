@@ -9,6 +9,7 @@ import type {
   Context,
   DiffLine,
   FileChange,
+  GitInfo,
   Github,
   ImageAttachment,
   Looked,
@@ -44,6 +45,10 @@ export const api = {
   stopInstalling: (ai: Ai) => invoke<void>('stop_installing', { ai }),
   // Whether the window where the person signs in has closed. If not, nobody can tell when it does.
   signIn: (ai: Ai) => invoke<boolean>('sign_in', { ai }),
+  git: () => invoke<GitInfo>('git_info'),
+  // It lasts as long as its installer.
+  installGit: () => invoke<void>('install_git'),
+  stopInstallingGit: () => invoke<void>('stop_installing_git'),
   modelRecords: () => invoke<ModelRecord[]>('model_records'),
   addProject: (path: string) => invoke<Project>('add_project', { path }),
   removeProject: (project: string) => invoke<void>('remove_project', { project }),

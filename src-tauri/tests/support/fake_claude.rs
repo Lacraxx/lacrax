@@ -286,6 +286,9 @@ fn main() {
     if env::current_exe().unwrap().file_stem().is_some_and(|name| name == "winget") {
         return fake_winget::run(&args);
     }
+    if env::current_exe().unwrap().file_stem().is_some_and(|name| name == "git") {
+        return fake_winget::as_git(&args);
+    }
     if args.get(1).is_some_and(|a| a == "app-server") {
         return fake_codex::run();
     }

@@ -24,13 +24,20 @@ impl Engine {
     /// One that was here before comes back with its name and its tasks.
     pub fn add_project(&self, folder: &Path) -> Res<Project> {
         let path = git::root(folder)?;
+        if git::is_too_wide(Path::new(&path)) {
+            return Err(Reason::FolderTooWide.with(path));
+        }
         let name = Path::new(&path)
             .file_name()
             .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
         let id = Uuid::new_v4().to_string();
         let db = self.db();
         db.add_project(&Project { id, name, path: path.clone(), is_pinned: false })?;
-        db.projects()?.into_iter().find(|p| p.path == path).ok_or(Reason::ProjectNotSaved.into())
+        let all = db.projects()?;
+        drop(db);
+        let project = all.into_iter().find(|p| p.path == path).ok_or(Reason::ProjectNotSaved)?;
+        self.get_ready(&project)?;
+        Ok(project)
     }
 
     /// Out of Lacrax, and only that: its folder and what was said stay.

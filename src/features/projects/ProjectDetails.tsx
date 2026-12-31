@@ -43,7 +43,7 @@ export function ProjectDetails({
           piece={piece}
           general={general}
           isTitled={false}
-          note={t`It lives in your repository, so it changes with a task and goes through your review.`}
+          note={t`It lives in the folder of the project, so it changes with a task and you review it.`}
           onEdit={(file) => void app.run(() => api.openProjectFile(id, file))}
         />
       </Aside>

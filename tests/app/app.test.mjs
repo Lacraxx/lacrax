@@ -648,6 +648,38 @@ describe('on a PC without any AI', () => {
     },
   );
 
+  walk('without Git a folder is worked in, and with it, gone back to', async () => {
+    const letters = join(place.folder, 'letters');
+    const read = (name) => readFileSync(join(letters, name), 'utf8');
+    mkdirSync(letters);
+    writeFileSync(join(letters, 'notes.txt'), 'of mine');
+    await app.ask('add_project', { path: letters });
+    await prepare(app);
+    await create('write first.txt one');
+    await app.see('Written');
+    await app.see('Git is not on this PC');
+    expect(read('first.txt')).toBe('one');
+    await app.press('Install Git');
+    await app.see('Installing Git');
+    await expect.poll(() => app.shows('Installing Git'), { timeout: 20000 }).toBe(false);
+    expect(await app.shows('Git is not on this PC')).toBe(false);
+    await app.write('Your message', 'write notes.txt other');
+    await app.press('Send');
+    // Now what it does is told, and the folder has nothing of Lacrax
+    await app.see('See the changes');
+    expect(read('notes.txt')).toBe('other');
+    // The first message was before there was Git, and it says so
+    await app.press('Go back to before this message');
+    await app.see('Lacrax did not keep how the files were');
+    await app.press('Close');
+    const { id } = await ended('write first.txt one');
+    const asked = await app.ask('conversation', { task: id });
+    const { turn } = asked.findLast((x) => x.kind === 'user');
+    await app.ask('rewind_task', { task: id, turn });
+    expect(read('notes.txt')).toBe('of mine');
+    expect(readdirSync(letters).sort()).toEqual(['first.txt', 'notes.txt']);
+  });
+
   walk('nothing of it complained on its own', () => {
     expect(place.complaints).toEqual([]);
   });
