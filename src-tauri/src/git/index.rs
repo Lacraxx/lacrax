@@ -3,7 +3,8 @@
 use super::{Before, apart, command, git, keys, not_opened, said, tell};
 use crate::common::{Reason, Res};
 use std::{
-    fs,
+    fs::{self, File},
+    io,
     path::{Path, PathBuf},
     process::Output,
 };
@@ -18,6 +19,13 @@ pub(super) struct Index<'a> {
     folder: &'a Path,
     /// Nothing: it is the one of the person.
     file: Option<PathBuf>,
+}
+
+/// With its hour: by it git knows which files it has to read again, those of that same second.
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    let hour = from.metadata()?.modified()?;
+    fs::copy(from, to)?;
+    File::options().write(true).open(to)?.set_modified(hour)
 }
 
 impl<'a> Index<'a> {
@@ -36,7 +44,7 @@ impl<'a> Index<'a> {
         let own = git(folder, &["rev-parse", "--git-path", "index"])?;
         let own = folder.join(own.trim_end_matches(['\r', '\n']));
         if let (Some(file), true) = (&index.file, own.exists()) {
-            fs::copy(own, file).map_err(|e| Reason::FileNotSaved.with(e))?;
+            copy(&own, file).map_err(|e| Reason::FileNotSaved.with(e))?;
         }
         Ok(index)
     }
@@ -46,8 +54,7 @@ impl<'a> Index<'a> {
         if let (Some(file), Some(apart)) = (&self.file, apart::of(self.folder)) {
             let new = apart.git.join(format!("index-{}", uuid::Uuid::new_v4()));
             // Without it, the next time takes longer and nothing else.
-            if fs::copy(file, &new).and_then(|_| fs::rename(&new, apart.git.join("index"))).is_err()
-            {
+            if copy(file, &new).and_then(|()| fs::rename(&new, apart.git.join("index"))).is_err() {
                 let _ = fs::remove_file(new);
             }
         }

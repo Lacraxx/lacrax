@@ -91,11 +91,15 @@ fn a_stop_counts_also_when_winget_had_already_ended() {
     let ended = m.dir.join("ended");
     let quick = winget(&m, &format!("echo yes > \"{}\"", ended.display()));
     let said = std::thread::scope(|s| {
+        // Once winget ends it has to read the history: here it waits for it until the stop.
+        let history = m.engine.db();
         let coming = s.spawn(|| m.engine.install_with(&quick, Ai::Claude));
         while !ended.exists() {
             sleep(Duration::from_millis(1));
         }
+        sleep(Duration::from_millis(200));
         m.engine.stop_installing(Ai::Claude);
+        drop(history);
         coming.join().unwrap()
     });
     assert_eq!(said, Err(Reason::StoppedByPerson.into()));

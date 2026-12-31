@@ -101,18 +101,30 @@ fn asked_for_again_the_new_one_takes_the_place_of_the_old_one() {
 fn stopped_before_it_opens_it_never_opens() {
     let m = bench();
     let t = gone_back(&m, "fix slowly");
-    std::thread::scope(|s| {
-        let asked = s.spawn(|| propose(&m, &t));
-        // Again and again: the first ones come before there is any process to stop.
-        let t0 = Instant::now();
-        while !asked.is_finished() {
-            assert!(t0.elapsed() < Duration::from_secs(20), "it went on");
+    // It is there from the first one that opens: only what is inside goes when it ends.
+    let opened = m.dir.join("home/words");
+    let never_opened = (1..=10).any(|times| {
+        let _ = fs::remove_dir_all(&opened);
+        std::thread::scope(|s| {
+            // It has to read the history before it opens anything, and here it waits for it.
+            let history = m.engine.db();
+            let asked = s.spawn(|| propose(&m, &t));
+            sleep(Duration::from_millis(20 * times));
             m.engine.stop_to_avoid(&t.id);
-            assert_eq!(left(&m), 0, "it was opened for nobody");
-        }
-        assert_eq!(asked.join().unwrap().unwrap(), None);
+            drop(history);
+            // On a slow computer that stop came before anybody asked for it: again, with more time.
+            let t0 = Instant::now();
+            while !asked.is_finished() {
+                assert!(t0.elapsed() < Duration::from_secs(20), "it went on");
+                sleep(Duration::from_millis(10));
+                m.engine.stop_to_avoid(&t.id);
+            }
+            assert_eq!(asked.join().unwrap().unwrap(), None);
+        });
+        assert_eq!(left(&m), 0);
+        !opened.exists()
     });
-    assert_eq!(left(&m), 0);
+    assert!(never_opened, "it was opened for nobody, each time");
 }
 
 #[test]

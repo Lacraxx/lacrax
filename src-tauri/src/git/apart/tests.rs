@@ -3,6 +3,10 @@ use crate::{
     common::TestFolder,
     git::{Now, current_branch, is_worktree, keep, keys_in, root},
 };
+use std::{
+    thread::sleep,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 /// A folder of the person with no git, and where Lacrax has the one that it makes.
 fn place() -> (TestFolder, PathBuf, PathBuf) {
@@ -54,6 +58,36 @@ fn what_is_known_of_each_file_is_there_the_next_time() {
     Now::of(&folder).unwrap();
     let known = git(&folder, &["ls-files"]).unwrap();
     assert!(known.contains("unix.txt"), "it would read all of them again: {known}");
+}
+
+#[test]
+fn a_change_in_the_same_second_as_the_last_look_is_seen() {
+    let second = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    for has_git in [false, true] {
+        let (_all, folder, at) = place();
+        if has_git {
+            alone(&folder, &["init", "-q"]).unwrap();
+        }
+        get_ready(&folder, &at).unwrap();
+        // Both as long. A computer that never does it all in one second proves nothing here.
+        for _ in 0..20 {
+            let began = second();
+            fs::write(folder.join("unix.txt"), "old").unwrap();
+            if has_git {
+                git(&folder, &["add", "unix.txt"]).unwrap();
+            } else {
+                Now::of(&folder).unwrap();
+            }
+            fs::write(folder.join("unix.txt"), "new").unwrap();
+            if second() == began {
+                break;
+            }
+        }
+        sleep(Duration::from_millis(1100));
+        let tree = Now::of(&folder).unwrap().tree.clone();
+        let kept = git(&folder, &["show", &format!("{tree}:unix.txt")]);
+        assert_eq!(kept.as_deref(), Ok("new"), "with its own git: {has_git}");
+    }
 }
 
 #[test]
