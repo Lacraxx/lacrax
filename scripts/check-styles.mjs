@@ -31,7 +31,7 @@ export function checkStyles(files) {
     const mine = imports.find(isModule);
     if (!mine) continue;
     const styles = posix.join(posix.dirname(path), mine);
-    if (styles !== path.replace(/\.tsx$/, '.module.css')) {
+    if (styles !== path.replace(/\.tsx?$/, '.module.css')) {
       problems.push(`${path}: takes the styles of another piece, ${mine}`);
       continue;
     }
@@ -69,7 +69,7 @@ const isModule = (path) => path.endsWith('.module.css');
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const list = ['ls-files', '--cached', '--others', '--exclude-standard', 'src'];
   const paths = execFileSync('git', list, { encoding: 'utf8' }).split('\n');
-  const mine = paths.filter((path) => isModule(path) || /(?<!\.test)\.tsx$/.test(path));
+  const mine = paths.filter((path) => isModule(path) || /(?<!\.test)\.tsx?$/.test(path));
   const files = mine.filter((path) => existsSync(path));
   const problems = checkStyles(new Map(files.map((path) => [path, readFileSync(path, 'utf8')])));
   console.log(problems.join('\n') || 'styles: ok');

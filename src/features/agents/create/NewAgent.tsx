@@ -83,11 +83,11 @@ export function NewAgent() {
               label={t`What you want it for`}
               placeholder={t`Tell it as you would tell a person`}
               tools={<BuiltBy prompt={prompt} choose={making.chooseBuilder} />}
-              after={
-                <Button variant="primary" disabled={!making.canBuild} onClick={build}>
+              after={(send) => (
+                <Button variant="primary" disabled={!making.canBuild} onClick={send}>
                   {t`Build the agent`}
                 </Button>
-              }
+              )}
             />
           </div>
           {error && (

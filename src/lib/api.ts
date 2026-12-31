@@ -26,6 +26,7 @@ import type {
   Said,
   Settings,
   Task,
+  VoiceInfo,
   TaskChecks,
   TaskReview,
   ToAvoid,
@@ -37,6 +38,18 @@ export type * from './backend';
 
 export const api = {
   loadState: () => invoke<AppState>('load_state'),
+  voiceInfo: () => invoke<VoiceInfo>('voice_info'),
+  bringVoice: () => invoke<void>('bring_voice'),
+  prepareVoice: () => invoke<void>('prepare_voice'),
+  // `names`: how those of what the person works with are written.
+  listen: (language: string, names: string[]) => invoke<void>('listen', { language, names }),
+  // As they are, with nothing around them: there are many each second.
+  hear: (samples: Float32Array) =>
+    invoke<void>('hear', new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength)),
+  // All that was said. It waits for the last words.
+  stopListening: () => invoke<string>('stop_listening'),
+  forgetListening: () => invoke<void>('forget_listening'),
+  openMicrophoneSettings: () => invoke<void>('open_microphone_settings'),
   program: (ai: Ai) => invoke<ProgramInfo>('program_info', { ai }),
   refreshAccount: (ai: Ai) => invoke<void>('refresh_account', { ai }),
   updateProgram: (ai: Ai) => invoke<void>('update_program', { ai }),

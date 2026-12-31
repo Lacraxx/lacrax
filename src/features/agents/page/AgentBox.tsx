@@ -51,8 +51,8 @@ export function AgentBox({
                   : t`Tell ${name} how it should be`
           }
           tools={<BuiltBy prompt={prompt} choose={choose} />}
-          after={
-            // Side by side: a click for one never lands on the other.
+          // Side by side: a click for one never lands on the other.
+          after={(send) => (
             <>
               {builder && (
                 <Button variant="quiet" onClick={() => void app.run(() => api.stopAgent(id))}>
@@ -61,7 +61,7 @@ export function AgentBox({
               )}
               <SendButton name={t`Send`} disabled={!canSend} onClick={send} />
             </>
-          }
+          )}
         />
       </DecisionCard>
     </div>

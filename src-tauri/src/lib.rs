@@ -7,13 +7,23 @@ mod desktop;
 pub mod engine;
 pub mod git;
 pub mod github;
+pub mod voice;
 
 use common::{Problem, Reason, Res};
 use db::Key;
 use desktop::{closing, commands, menu, notices, tray, update, window};
 use engine::{Engine, Event};
-use std::{path::PathBuf, sync::Arc, thread, time::Duration};
-use tauri::{Emitter, Manager};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    thread,
+    time::Duration,
+};
+use tauri::{
+    Emitter, Manager,
+    webview::{PermissionKind, PermissionResponse},
+};
+use voice::{News, Voice};
 
 fn forward(app: &tauri::AppHandle, e: Event) {
     let _ = match e {
@@ -41,13 +51,30 @@ fn forward(app: &tauri::AppHandle, e: Event) {
 /// Why there is no engine: the window opens all the same and explains it.
 pub struct StartupProblem(pub Problem);
 
-fn open_engine(app: &tauri::App) -> Res<Arc<Engine>> {
-    let unavailable = |e: &dyn std::fmt::Display| Reason::HomeUnavailable.with(e);
+fn home_of(app: &tauri::App) -> Res<PathBuf> {
     let home: PathBuf = match std::env::var_os("LACRAX_HOME") {
         Some(c) => c.into(),
-        None => app.path().home_dir().map_err(|e| unavailable(&e))?.join(".lacrax"),
+        None => app.path().home_dir().map_err(|e| Reason::HomeUnavailable.with(e))?.join(".lacrax"),
     };
-    let home = common::make_home(home);
+    Ok(common::make_home(home))
+}
+
+/// Apart from the agents: it only writes down what the person says.
+fn open_voice(app: &tauri::App, home: &Path) -> Res<Arc<Voice>> {
+    let program = std::env::current_exe().map_err(|e| Reason::HomeUnavailable.with(e))?;
+    let handle = app.handle().clone();
+    let own = std::env::var_os("LACRAX_VOICE").map(PathBuf::from);
+    Ok(Voice::new(program, home, own, move |news| {
+        let _ = match news {
+            News::Info(info) => handle.emit("voice", info),
+            News::Heard(heard) => handle.emit("heard", heard),
+        };
+    }))
+}
+
+fn open_engine(app: &tauri::App) -> Res<Arc<Engine>> {
+    let unavailable = |e: &dyn std::fmt::Display| Reason::HomeUnavailable.with(e);
+    let home = home_of(app)?;
     let program = std::env::current_exe().map_err(|e| unavailable(&e))?;
     // First: the folders of the person are looked at with it. If it is missing, the window says so.
     let _ = git::version();
@@ -99,6 +126,10 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             app.manage(StartupProblem(problem));
         }
     }
+    if let Ok(voice) = home_of(app).and_then(|home| open_voice(app, &home)) {
+        voice.get_ready();
+        app.manage(voice);
+    }
     // Here and not by Tauri ("create": false): it asks for the engine as soon as it opens.
     Ok(window::open(app, &theme, place, stays_hidden, closing::close)?)
 }
@@ -114,9 +145,22 @@ pub fn run() {
         .manage(update::FoundUpdate::default())
         .manage(tray::Tray::default())
         .manage(menu::Menu::default())
+        // Only the microphone, and only for the window where the person speaks.
+        .on_permission_request(|webview, kind| match kind {
+            PermissionKind::Microphone if webview.label() == "main" => PermissionResponse::Allow,
+            _ => PermissionResponse::Default,
+        })
         .setup(|app| start(app))
         .invoke_handler(tauri::generate_handler![
             commands::load_state,
+            commands::voice_info,
+            commands::bring_voice,
+            commands::prepare_voice,
+            commands::listen,
+            commands::hear,
+            commands::stop_listening,
+            commands::forget_listening,
+            commands::open_microphone_settings,
             commands::diagnosis,
             commands::program_info,
             commands::refresh_account,

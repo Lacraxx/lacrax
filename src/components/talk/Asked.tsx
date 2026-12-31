@@ -48,7 +48,7 @@ export function Asked({
     <div className={styles.asked}>
       <h2 className="visually-hidden">{t`You`}</h2>
       {near && <div className={styles.near}>{near}</div>}
-      <div className={styles.bubble} data-waits={waits || undefined}>
+      <div className={styles.bubble} data-asked data-waits={waits || undefined}>
         {text && (
           <div className={classes(styles.words, 'selectable', isLong && !isWhole && styles.cut)}>
             {text.split(/(\n{2,})/).map((part, i) => {

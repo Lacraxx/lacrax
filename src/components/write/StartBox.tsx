@@ -1,5 +1,12 @@
 import { useT } from '@verbaly/react';
-import { type ComponentType, type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { useApp } from '@lacrax/state/context';
 import { useCreate } from '@lacrax/state/useCreate';
 import { type NewTask, usePossible } from '@lacrax/state/useNewTask';
@@ -15,6 +22,7 @@ import { explain } from '@lacrax/utils/problems';
 import { beginWith } from '@lacrax/utils/tasks';
 import { Composer } from './Composer';
 import { HowMenus } from './HowMenus';
+import { leaveBehind, part } from './parting';
 import { PlaceMenu } from './PlaceMenu';
 import { SendButton } from './SendButton';
 import { WhoMenu } from './WhoMenu';
@@ -61,9 +69,12 @@ export function StartBox({
   const { busy, error, create } = useCreate(start.clear, app.openTask);
   const isReady = app.ais.some(canWork);
   const canSend = !busy && isReady && !!prompt.text.trim();
-  const send = () => {
-    if (canSend) void create(async () => (await api.create(project, prompt)).id);
+  const send = async () => {
+    if (!canSend) return;
+    const undo = part(box.current!, prompt.text.trim());
+    if (!(await create(async () => (await api.create(project, prompt)).id))) undo();
   };
+  useLayoutEffect(() => leaveBehind, []);
   const known = app.project(project);
   const place = known?.name;
   const agent = app.agent(prompt.agent)?.name;
@@ -96,7 +107,7 @@ export function StartBox({
         <Composer
           {...chosen}
           tall
-          send={send}
+          send={() => void send()}
           label={t`Your message`}
           placeholder={placeholder}
           files={known && { of: known.id, ask: () => api.projectFiles(known.id) }}
@@ -107,13 +118,13 @@ export function StartBox({
               <HowMenus {...chosen} inChat={!project} />
             </>
           }
-          after={
+          after={(send) => (
             <SendButton
               name={place ? t`Create task` : t`Send`}
               disabled={!canSend}
               onClick={send}
             />
-          }
+          )}
         />
       </div>
       {error && (

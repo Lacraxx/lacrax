@@ -3,7 +3,7 @@
 use super::{Cue, commands, tray};
 use crate::{
     ai::{self, permissions},
-    claude, common, db, engine, git, github,
+    claude, common, db, engine, git, github, voice,
 };
 use std::collections::BTreeSet;
 use ts_rs::{Config, TS};
@@ -70,6 +70,9 @@ fn types() -> String {
         engine::ProjectRepo,
         common::Reason,
         common::Problem,
+        voice::VoiceStage,
+        voice::VoiceInfo,
+        voice::Heard,
         commands::ProgramInfo,
         commands::GitInfo,
         claude::PieceKind,

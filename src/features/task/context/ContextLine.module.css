@@ -1,0 +1,32 @@
+/* In the place of the menus of the box, and as tall as them. */
+.line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--control);
+  padding: 0 8px;
+  font-size: var(--text-m);
+}
+/* What is said in it, and not what can be pressed. */
+.line > span {
+  color: var(--muted);
+}
+.points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.point {
+  gap: 4px;
+  height: 28px;
+  padding: 0 7px;
+  font-size: var(--text-m);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.point[aria-pressed='true'] {
+  background: var(--selected);
+}

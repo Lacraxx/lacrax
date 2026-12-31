@@ -421,6 +421,8 @@ pub struct Settings {
     pub codex: String,
     /// GitHub CLI, when it is not where it is looked for.
     pub gh: String,
+    /// The one that the person speaks to, as the window calls it. Empty: the one of the system.
+    pub microphone: String,
     pub notify_decision: bool,
     pub notify_done: bool,
     pub notify_error: bool,
@@ -456,6 +458,7 @@ impl Default for Settings {
             claude: String::new(),
             codex: String::new(),
             gh: String::new(),
+            microphone: String::new(),
             notify_decision: true,
             notify_done: true,
             notify_error: true,

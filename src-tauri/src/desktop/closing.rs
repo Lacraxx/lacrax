@@ -1,7 +1,7 @@
 //! Closing the window leaves Lacrax next to the clock. Quitting stops the agents, and asks before.
 
 use super::{Cue, tray, update, window};
-use crate::{db::Key, engine::Engine};
+use crate::{db::Key, engine::Engine, voice::Voice};
 use std::{
     sync::{Arc, Mutex},
     thread,
@@ -63,6 +63,8 @@ fn hide(app: &AppHandle) {
     window::remember_place(app);
     update::install_on_close(app, update::Back::Hidden);
     window::hide(app);
+    // Whoever is dictating stops there: the microphone is never on with nothing in sight.
+    let _ = app.emit("hidden", ());
     let Some(engine) = engine(app) else { return };
     let db = engine.db();
     if db.data::<bool>(Key::ToldItStays).is_none() {
@@ -86,6 +88,9 @@ fn ask(app: &AppHandle) {
 
 fn exit(app: &AppHandle) {
     window::remember_place(app);
+    if let Some(voice) = app.try_state::<Arc<Voice>>() {
+        voice.leave();
+    }
     update::install_on_close(app, update::Back::No);
     app.exit(0);
 }

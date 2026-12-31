@@ -1,5 +1,14 @@
 import { createContext, useContext } from 'react';
-import type { Agent, AppState, Github, Pinnable, Project, Settings, Task } from '@lacrax/lib/api';
+import type {
+  Agent,
+  AppState,
+  Github,
+  Pinnable,
+  Project,
+  Settings,
+  Task,
+  VoiceInfo,
+} from '@lacrax/lib/api';
 import type { AiInfo } from '@lacrax/utils/ais';
 import type { Problem } from '@lacrax/utils/problems';
 import type { ViewName } from '@lacrax/utils/lists';
@@ -68,6 +77,8 @@ export interface AppValue extends AppState {
   git: GitCheck;
   github: GithubCheck;
   update: Update;
+  // What it takes to speak instead of writing. Nothing until it is known.
+  voice: VoiceInfo | null;
   theme: 'dark' | 'light';
   // The sidebar is only its icons: the person chose it, or the window is narrow.
   folded: boolean;

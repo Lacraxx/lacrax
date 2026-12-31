@@ -212,18 +212,31 @@ describe.for([
   walk('a conversation is compacted from its ring, and its task stays as it was', async () => {
     await create('write ring.txt round');
     await app.see('Written');
-    await app.press('Context: 58k of 400k');
+    await app.press('Context: 15% full');
     // Its AI is asked for it only now
     await app.see('What was said');
     await app.press('Compact now');
-    await app.see('It goes on with a summary, and may forget details.');
+    await app.see('sums up what was said, and may forget details.');
     await app.decide('Compact');
     await app.see('Claude compacted the conversation');
+    // Once it ends, only the chat is left
+    await expect.poll(() => app.shows('What was said'), { timeout: 5000 }).toBe(false);
     // The ring has no words: it is found by its name, and pressed again it closes
-    await app.press('Context: 29k of 400k');
-    await app.see('of 400k');
-    await app.press('Context: 29k of 400k');
+    await app.press('Context: 7% full');
+    await app.see('7% full');
+    await app.press('Context: 7% full');
+    await expect.poll(() => app.shows('7% full'), { timeout: 5000 }).toBe(false);
     await ended('write ring.txt round');
+  });
+
+  walk('what is sent parts from its box, and nothing is left over its chat', async () => {
+    await create('write parted.txt in two');
+    await app.see('Written');
+    await expect.poll(app.flies, { timeout: 5000 }).toBe(false);
+    await app.write('Your message', 'and one more thing');
+    await app.press('Send');
+    await app.see('and one more thing');
+    await ended('write parted.txt in two');
   });
 
   walk('a file is named with an @, and in what was said it leads to it', async () => {

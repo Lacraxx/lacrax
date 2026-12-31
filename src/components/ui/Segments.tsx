@@ -6,20 +6,17 @@ export function Segments<Id extends string>({
   name,
   options,
   chosen,
-  isWide,
   onChoose,
 }: {
   name: string;
   options: (readonly [id: Id, label: string])[];
   // None of them, when it is another one.
   chosen: Id;
-  // They share all the width that there is.
-  isWide?: boolean;
   onChoose: (id: Id) => void;
 }) {
   const group = useId();
   return (
-    <div role="radiogroup" aria-label={name} className={styles.segments} data-wide={isWide}>
+    <div role="radiogroup" aria-label={name} className={styles.segments}>
       {options.map(([id, label]) => (
         <label key={id} className={styles.segment}>
           <input

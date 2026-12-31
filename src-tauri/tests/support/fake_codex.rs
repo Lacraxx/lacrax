@@ -216,7 +216,10 @@ impl Codex {
                     "{}",
                     json!({"id": id, "method": "item/commandExecution/requestApproval", "params": request})
                 );
-                sleep(Duration::from_millis(600));
+                // Once the test has seen it, however long that takes.
+                while fs::remove_file("go").is_err() {
+                    sleep(Duration::from_millis(20));
+                }
                 self.say("serverRequest/resolved", json!({"requestId": id}));
                 self.run("1", rest, json!({}));
                 self.text("Only one was left");

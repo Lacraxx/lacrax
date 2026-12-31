@@ -129,6 +129,8 @@ export async function open({ home, complaints, env = process.env }, size) {
     env: {
       ...env,
       LACRAX_HOME: home,
+      // Nowhere: with no voice of its own it would bring one, 500 MB each time
+      LACRAX_VOICE: join(home, 'no-voice'),
       ...(PORT ? {} : { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }),
     },
     stdio: 'ignore',
@@ -301,6 +303,11 @@ export async function open({ home, complaints, env = process.env }, size) {
         const talk = document.querySelector('main div[tabindex="-1"]');
         const isAtEnd = !talk || talk.scrollHeight - talk.scrollTop - talk.clientHeight < 60;
         return isAtEnd && document.querySelector('main').getBoundingClientRect().bottom <= innerHeight;`),
+    // What was just sent, on its way from where it began to its conversation
+    flies: () =>
+      page.run(`
+        const isGoing = document.querySelector('[data-parting]');
+        return !!isGoing || getComputedStyle(document.querySelector('main')).opacity !== '1';`),
     shows: (text) => page.run(`return document.body.innerText.includes(${JSON.stringify(text)})`),
     ask: (command, args = {}) =>
       page.run(
@@ -356,7 +363,8 @@ export async function open({ home, complaints, env = process.env }, size) {
     },
     // Opening Lacrax again, with the one that is next to the clock still there
     openAgain: async () => {
-      spawn(PROGRAM, { env: { ...process.env, LACRAX_HOME: home }, stdio: 'ignore' });
+      const own = { LACRAX_HOME: home, LACRAX_VOICE: join(home, 'no-voice') };
+      spawn(PROGRAM, { env: { ...process.env, ...own }, stdio: 'ignore' });
       await until('the window back', app.isOpen);
     },
     // What its menu next to the clock ends up doing

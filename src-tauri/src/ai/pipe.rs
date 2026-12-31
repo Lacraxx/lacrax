@@ -27,6 +27,11 @@ impl Input {
             let _ = writeln!(input, "{message}");
         }
     }
+
+    /// Nobody will tell it anything else, and it leaves on its own.
+    pub(crate) fn close(&self) {
+        lock(&self.0).take();
+    }
 }
 
 pub(crate) struct Pipe {

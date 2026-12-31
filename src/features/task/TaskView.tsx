@@ -1,8 +1,9 @@
 import { useT } from '@verbaly/react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type BesideName, useApp } from '@lacrax/state/context';
 import { COVERS } from '@lacrax/components/ui/SidePanel';
+import { land, receive } from '@lacrax/components/write/parting';
 import { useTaskChecks } from '@lacrax/features/task/check/useTaskChecks';
 import { Changes } from '@lacrax/features/task/code/Changes';
 import { Conversation } from '@lacrax/features/task/conversation/Conversation';
@@ -39,6 +40,13 @@ export function TaskView({ task }: { task: Task }) {
   const [sheet, isNarrow] = useNarrow<HTMLDivElement>(COVERS);
   const opener = useRef<HTMLButtonElement>(null);
   const chat = useRef<HTMLElement>(null);
+  // Just sent from where it began: what was written is still on its way here.
+  const page = useRef<HTMLElement>(null);
+  const isRead = !!thread.data || !!thread.error;
+  useLayoutEffect(() => receive(page.current!), []);
+  useLayoutEffect(() => {
+    if (isRead) void land(page.current!);
+  }, [isRead]);
   const show = (next: BesideName, path = '') => {
     // It opens next to the chat, however it was the last time.
     if (!beside) setWidened(false);
@@ -59,7 +67,7 @@ export function TaskView({ task }: { task: Task }) {
   const isAway = !!beside && (isWide || isNarrow) && isBlocked(task);
 
   return (
-    <main className={classes(styles.task, 'arrives')}>
+    <main ref={page} className={classes(styles.task, 'arrives')}>
       <TaskHeader
         task={task}
         changes={changes.last ?? []}

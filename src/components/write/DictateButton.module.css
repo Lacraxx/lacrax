@@ -1,0 +1,14 @@
+.panel {
+  width: 316px;
+  padding: 14px 16px 16px;
+  line-height: 1.5;
+}
+.panel b {
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+.choices {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}

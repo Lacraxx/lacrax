@@ -5,6 +5,7 @@ use crate::{
     common::{Problem, Reason, Res, lock, now},
     db::Key,
     engine::{Engine, News},
+    voice::Voice,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
@@ -87,6 +88,10 @@ pub(crate) fn install(app: &AppHandle, found: &FoundUpdate, task: String, back: 
         db.set_data(Key::Hidden, &hidden)?;
     }
     window::remember_place(app);
+    // The one that hears is this same program, and nobody can write over it while it is open.
+    if let Some(voice) = app.try_state::<Arc<Voice>>() {
+        voice.leave();
+    }
     update.restart_after_install(back != Back::No).install(bytes).map_err(|e| explain(&e))
 }
 

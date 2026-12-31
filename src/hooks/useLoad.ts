@@ -21,8 +21,10 @@ export function useLoad<T>(
   load: () => Promise<T>,
   // What was seen before comes back at once. Never for what the person decides on.
   as?: string,
+  // Whose it is, when the key says also how it is now: what comes back is of how it was.
+  of = key,
 ) {
-  const name = as && `${as} ${key}`;
+  const name = as && `${as} ${of}`;
   const [loaded, setLoaded] = useState<{ key: string; data?: T; error?: Problem }>();
   const refresh = useOneAtATime(() =>
     load().then(

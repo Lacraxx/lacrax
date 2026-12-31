@@ -16,6 +16,7 @@ mod projects;
 mod review;
 mod rewind;
 mod tasks;
+mod voice;
 mod words;
 
 use bench::*;

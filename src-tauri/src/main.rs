@@ -22,5 +22,9 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "check") {
         return lacrax_lib::engine::run_checks(args.get(2));
     }
+    // What the person says is written down apart, `lacrax voice <folder>`: if it falls, only that.
+    if args.get(1).is_some_and(|a| a == "voice") {
+        return lacrax_lib::voice::run(&args[2..]);
+    }
     lacrax_lib::run();
 }

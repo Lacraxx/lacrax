@@ -1,0 +1,19 @@
+.bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--control);
+  padding: 0 6px;
+  font-size: var(--text-m);
+}
+/* It says why instead, and what is left of the wave is flat. */
+.bar[data-silent] canvas {
+  flex: 0 1 90px;
+}
+.stop,
+.stop:hover {
+  background: var(--selected);
+  color: var(--text);
+}

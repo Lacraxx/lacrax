@@ -17,6 +17,7 @@ import { useSidebar } from './useSidebar';
 import { useTheme } from './useTheme';
 import { useTray } from './useTray';
 import { useUpdate } from './useUpdate';
+import { useVoice } from './useVoice';
 
 // Everything the window knows, put together: each part is in its own hook, next to this one.
 export function useAppState() {
@@ -31,6 +32,7 @@ export function useAppState() {
   const git = useGit();
   const github = useGithub();
   const update = useUpdate(!!data?.settings.check_updates, navigation.selected?.id);
+  const voice = useVoice();
   const [dialog, setDialog] = useState<DialogName>('');
   // The backend says what happened, and here it gets its words.
   useBackendEvent<Notice>('notice', (n) =>
@@ -48,6 +50,7 @@ export function useAppState() {
       git,
       github,
       update,
+      voice,
       theme,
       openDialog: setDialog,
       project: (id) => data.projects.find((p) => p.id === id),
@@ -66,6 +69,7 @@ export function useAppState() {
     git,
     github,
     update,
+    voice,
     theme,
     updateSettings,
     addProject,

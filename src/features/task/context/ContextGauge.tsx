@@ -1,50 +1,45 @@
 import { useT } from '@verbaly/react';
-import { type CSSProperties, useState } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { isNearEnd } from '@lacrax/components/ui/Meter';
-import { Popover } from '@lacrax/components/ui/Popover';
-import type { Task } from '@lacrax/lib/api';
+import type { Context, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
-import { formatAmount } from '@lacrax/utils/format';
-import { ContextPanel } from './ContextPanel';
-import { useFullness } from './useFullness';
+import { shareOf } from '@lacrax/utils/context';
 import styles from './ContextGauge.module.css';
 
 // How full a conversation is, as a ring: it turns amber when its AI is about to sum it up.
-export function ContextGauge({ task }: { task: Task }) {
+export function ContextGauge({
+  ref,
+  task,
+  full,
+  isOpen,
+  onTurn,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  task: Task;
+  full: Context;
+  // What it opens is in the same box, and it closes it too.
+  isOpen: boolean;
+  onTurn: () => void;
+}) {
   const t = useT();
-  const full = useFullness(task);
-  // What fills it is asked for each time it opens: its AI takes a second to say it.
-  const [isOpen, setOpen] = useState(false);
-  if (!full) return null;
-  const { used, limit } = full;
-  const share = limit ? Math.min(1, used / limit) : 0;
-  const [now, near] = [formatAmount(t, used), formatAmount(t, limit)];
-  const name = t`Context`;
+  const share = shareOf(full.used, full.limit);
   return (
-    <Popover
-      name={name}
-      side="end"
-      className={styles.panel}
-      onClosed={() => setOpen(false)}
-      button={(opens) => (
-        <IconButton
-          name={used && limit ? t`Context: ${now} of ${near}` : name}
-          {...opens}
-          onClick={() => setOpen(true)}
-        >
-          <i
-            className={classes(
-              styles.ring,
-              isNearEnd(share) && styles.high,
-              task.is_compacting && 'spin',
-            )}
-            style={{ '--used': `${share * 100}%` } as CSSProperties}
-          />
-        </IconButton>
-      )}
+    <IconButton
+      ref={ref}
+      name={share ? t`Context: {${share}:percent} full` : t`Context`}
+      className={classes(isOpen && styles.open)}
+      aria-expanded={isOpen}
+      onClick={onTurn}
     >
-      {(close) => isOpen && <ContextPanel task={task} full={full} close={close} />}
-    </Popover>
+      <i
+        className={classes(
+          styles.ring,
+          isNearEnd(share) && styles.high,
+          task.is_compacting && 'spin',
+        )}
+        style={{ '--used': `${share * 100}%` } as CSSProperties}
+      />
+    </IconButton>
   );
 }

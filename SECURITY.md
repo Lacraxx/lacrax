@@ -18,6 +18,7 @@ Lacrax's promise in one line: **an agent does alone only what you let it, and fo
 - A permission granted for something other than what was shown.
 - A change in a folder that you attached without you allowing it, in any mode but Without asking.
 - Text from an agent that manages to run code in the Lacrax window.
+- A microphone that is on without the wave in sight, or anything you said that leaves your computer before you send it.
 - Another program that can answer a permission from outside your Windows account.
 - A git hook written by an agent that runs because of Lacrax, which turns hooks off in every git command of its own.
 - A hook or a server of one of your agents that runs without you having approved it, or that changed after you did.
@@ -79,6 +80,16 @@ After going back, what to avoid the next time can be proposed by an AI, only whe
 - **It is shown** only what was said and done in the attempt you put aside.
 - What it was shown is deleted from `~/.lacrax` as soon as it answers.
 
+### Your voice
+
+You can speak instead of typing: press the microphone of a box, or Ctrl and M. What you say is written down on your computer, and none of it is sent anywhere until you send the message, as text.
+
+- **The microphone is on only while you see the wave.** Stopping, sending, Escape and leaving that page turn it off. The sound is never saved: it is forgotten as soon as it is written.
+- **Nothing is sent by itself**, and speaking never allows nor denies anything: a permission is still a button.
+- **What understands you comes from two places**, 500 MB in all: its engine, [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0, from its releases on GitHub, and its model, [Nemotron Labs Unified ASR](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf) of NVIDIA, from Hugging Face. The installer brings them, or Lacrax by itself when it opens if they are missing. Each one is an exact file: Lacrax knows its SHA-256, and throws away whatever else comes. They go to `~/.lacrax/voice`, and uninstalling Lacrax removes that folder.
+- That engine runs apart from Lacrax, with what your account can do. It closes after five minutes with nobody speaking.
+- To write the names of your projects as you do, they are told to that engine, on your computer.
+
 ## Your data
 
 - Lacrax never asks for, reads or stores your Claude or Codex credentials. It uses the Claude Code and the Codex installed on your PC, each with its own session.
@@ -94,6 +105,7 @@ After going back, what to avoid the next time can be proposed by an AI, only whe
 - Lacrax itself never uploads your code. When you ask an agent to commit, push or open a pull request, it does it with your own git and [GitHub CLI](https://cli.github.com), with the session you opened in them, and each push and each pull request is asked for first, in every mode but Without asking. In Settings, Connections, Lacrax asks GitHub CLI whose session it has, and never sees your password.
 - Settings, General, can copy a diagnosis to paste in an issue: versions, how many projects and tasks there are, and the kind and time of the latest problems. It shows you the whole text first, leaves out the details that could name a folder, and sends nothing by itself.
 - To know if there is a new version, Lacrax reads a file from GitHub Releases when it opens and every six hours. It sends nothing about you or your tasks, and it can be turned off in Settings, General.
+- If the voice is not on your computer, it brings it from GitHub and Hugging Face when it opens, as said in Your voice. It sends nothing about you either.
 
 ## Downloads
 

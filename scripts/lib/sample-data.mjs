@@ -148,6 +148,7 @@ const models = (...all) =>
   }));
 
 export const sampleAnswers = {
+  voice_info: { stage: 'ready', share: 1, error: null },
   load_state: {
     projects: [
       { id: 'l', name: 'landing', path: '', is_pinned: false },
@@ -221,6 +222,7 @@ export const sampleAnswers = {
       claude: '',
       codex: '',
       gh: '',
+      microphone: '',
       notify_decision: true,
       notify_done: true,
       notify_error: true,

@@ -9,10 +9,12 @@ Checked in the interface of Lacrax with sample data, in both themes.
 - **The keyboard is enough** to go through your tasks and agents, read them, decide and write. Tab goes through every control, and the one you are on has a visible outline.
   - The arrow keys walk the tabs, the menus and the effort in one of them, the search, the menu next to the clock and the edges that resize a panel. They also go through the lines of a change, and Enter comments the one you are on.
   - An @ in the box of a task, or where you begin one, brings the files of its project. The arrow keys choose one without leaving the box, Enter or Tab writes it, and Escape closes the list.
+  - Ctrl+M begins to dictate in the box of the page, and ends it. While you speak, Enter sends what you said and Escape leaves the box as it was.
   - Ctrl+K searches, Ctrl+N starts a new chat, Ctrl+B folds the sidebar and Ctrl+, opens the settings. The menu key, or Shift+F10, opens what can be done with the agent, project, task or chat that has the focus. Escape closes a dialog, a menu or the panel on the right, one step at a time, and the focus goes back to what opened it.
 - **No single key allows or denies.** Letting an agent act takes reaching its button and pressing it. After a decision, Lacrax ignores the next press for a moment, so that a double one never decides what comes after. A click on something that has just appeared or moved does not count either: with the keyboard, it does.
 - **Ctrl and + makes everything larger**, Ctrl and - smaller, and Ctrl and 0 takes it back to its size.
 - **Text has a contrast of at least 4.5:1**, in the light and the dark theme.
+- **You can speak instead of typing**, in any box where you write to an AI. That it listens, that it does not hear you and what went wrong are written, and told to a screen reader.
 - **A color never says something on its own.** The state of a task is always written next to it.
 - **Every control has a name** for assistive technology, and the page says which language it is in, so that a screen reader can choose its voice.
 - **Each part of a conversation starts with a heading** that says whose it is: yours, or of the agent or the AI that does the task.

@@ -115,6 +115,8 @@ export type Settings = {
   codex: string;
   // GitHub CLI, when it is not where it is looked for.
   gh: string;
+  // The one that the person speaks to, as the window calls it. Empty: the one of the system.
+  microphone: string;
   notify_decision: boolean;
   notify_done: boolean;
   notify_error: boolean;
@@ -527,6 +529,9 @@ export type Reason =
   | 'link_invalid'
   | 'link_failed'
   | 'notice_failed'
+  | 'voice_not_brought'
+  | 'voice_no_room'
+  | 'voice_failed'
   | 'update_unknown'
   | 'update_gone'
   | 'update_offline'
@@ -538,6 +543,18 @@ export type Problem = {
   // What the system or an AI answered, as it came.
   detail: string;
 };
+
+export type VoiceStage = 'none' | 'missing' | 'coming' | 'ready';
+
+export type VoiceInfo = {
+  stage: VoiceStage;
+  // From 0 to 1, how much of it is here.
+  share: number;
+  // Why it could not come, or why it stopped hearing.
+  error: Problem | null;
+};
+
+export type Heard = { sure: string; unsure: string };
 
 export type ProgramInfo = {
   path: string;

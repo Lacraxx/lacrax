@@ -1,0 +1,58 @@
+.strip {
+  padding: 8px 18px 4px;
+  font-size: var(--text-m);
+}
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.bar i {
+  transition: width var(--slow) var(--ease);
+}
+/* Each part in its color, the same one in the bar and in the list. */
+.strip i {
+  background: var(--field);
+}
+.strip [data-kind='talk'] {
+  background: var(--part-talk);
+}
+.strip [data-kind='tools'] {
+  background: var(--part-tools);
+}
+.strip [data-kind='rules'] {
+  background: var(--part-rules);
+}
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.parts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.parts li > i[data-kind],
+.parts li > i:first-child {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.parts b {
+  font-weight: 500;
+  color: var(--text);
+}
+.parts .all {
+  margin-left: auto;
+}

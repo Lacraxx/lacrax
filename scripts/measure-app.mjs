@@ -13,6 +13,8 @@ const home = mkdtempSync(join(tmpdir(), 'lacrax-measure-'));
 const env = {
   ...process.env,
   LACRAX_HOME: home,
+  // Without this it would bring its voice, 500 MB, while it is measured
+  LACRAX_VOICE: join(home, 'no-voice'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
 };
 

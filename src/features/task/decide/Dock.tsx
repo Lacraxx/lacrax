@@ -7,7 +7,7 @@ import { Composer } from '@lacrax/components/write/Composer';
 import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
 import { Button } from '@lacrax/components/ui/Button';
-import { ContextGauge } from '@lacrax/features/task/context/ContextGauge';
+import { useContextBar } from '@lacrax/features/task/context/useContextBar';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
 import { waitingOf } from '@lacrax/utils/lists';
@@ -33,19 +33,18 @@ export function Dock({
   const { status } = task;
   const { prompt, write, canSend, unsent, busy, isWorking, send, stop } = answer;
   const dock = useRef<HTMLDivElement>(null);
+  const toBox = () => dock.current?.querySelector('textarea')?.focus({ preventScroll: true });
+  const context = useContextBar(task, toBox);
   // The button that decided took the focus with it. In the box, no key allows anything.
   const isFree = answer.hasDecided && !isBlocked(task);
   useEffect(() => {
-    if (isFree && document.activeElement === document.body)
-      dock.current?.querySelector('textarea')?.focus({ preventScroll: true });
+    if (isFree && document.activeElement === document.body) toBox();
   }, [isFree, task.since]);
   // What was pressed is gone, or is about to: once its dialog has given the focus back.
   const { hasReturned } = answer;
   useEffect(() => {
     if (!hasReturned) return;
-    const i = requestAnimationFrame(() =>
-      dock.current?.querySelector('textarea')?.focus({ preventScroll: true }),
-    );
+    const i = requestAnimationFrame(toBox);
     return () => cancelAnimationFrame(i);
   }, [hasReturned]);
   const asks = {
@@ -63,7 +62,12 @@ export function Dock({
     <div ref={dock} className={styles.dock}>
       <Next task={task} isOffered={answer.hasDecided} />
       {!isChat(task) && <MissingGit />}
-      <section className="panel" aria-label={t`Write to the agent`} aria-busy={busy}>
+      <section
+        className="panel"
+        aria-label={t`Write to the agent`}
+        aria-busy={busy}
+        onKeyDown={context.onKeyDown}
+      >
         <Composer
           prompt={prompt}
           onChange={write}
@@ -105,6 +109,8 @@ export function Dock({
                   changed: changes.map((x) => x.path),
                 }
           }
+          strip={context.strip}
+          instead={context.line}
           tools={
             <HowMenus
               prompt={prompt}
@@ -114,9 +120,10 @@ export function Dock({
               onChange={write}
             />
           }
-          after={
+          gauge={context.ring}
+          onDictate={context.close}
+          after={(send) => (
             <>
-              <ContextGauge task={task} />
               {(isActive(task) || task.is_compacting) && (
                 <Button variant="quiet" onClick={stop}>
                   {t`Stop`}
@@ -128,7 +135,7 @@ export function Dock({
                 onClick={send}
               />
             </>
-          }
+          )}
         />
       </section>
     </div>

@@ -30,7 +30,15 @@ test-support = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# All that it has by default but `dynamic-acl`: what the window can do is never changed while it runs
+tauri = { version = "2", default-features = false, features = [
+    "common-controls-v6",
+    "compression",
+    "dbus",
+    "tray-icon",
+    "wry",
+    "x11",
+] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
@@ -53,6 +61,7 @@ windows = { version = "0.101", features = [
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_IO",
+    "Win32_System_LibraryLoader",
     "Win32_System_Ioctl",
     "Win32_System_Registry",
     "Win32_System_Threading",

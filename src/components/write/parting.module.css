@@ -1,0 +1,32 @@
+/* Over the page that it leaves and the one that it goes to, which nobody sees meanwhile. */
+.over {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+}
+.rest {
+  position: absolute;
+  margin: 0;
+}
+/* The box of a conversation begins this low. */
+.rest textarea {
+  min-height: 48px;
+}
+.message {
+  position: absolute;
+  overflow: hidden;
+  font-size: var(--text-l);
+}
+/* Broken in lines as it was written, and as it is going to be read. */
+.written,
+.read {
+  position: absolute;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.read {
+  width: max-content;
+  line-height: 1.6;
+}

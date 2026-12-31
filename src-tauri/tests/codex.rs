@@ -445,6 +445,7 @@ fn a_request_that_codex_takes_back_stops_waiting() {
     let m = bench();
     let t = m.wait_for(&create(&m, "both npm test").id, Status::Permission);
     assert_eq!(asked(&t)["code"], "gone");
+    fs::write(Path::new(&t.folder).join("go"), "").unwrap();
     let next = (0..200).find_map(|_| {
         sleep(Duration::from_millis(50));
         m.engine.tick();

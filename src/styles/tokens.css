@@ -26,6 +26,10 @@
   --amber: #e0a944;
   --green: #74c08f;
   --red: #e8907f;
+  /* What something is made of, in this order: told apart also by who does not see every color. */
+  --part-talk: #4f86d9;
+  --part-tools: #25b08c;
+  --part-rules: #9b78e0;
   --added-background: #1a2c22;
   --removed-background: #35211f;
   --scrim: rgb(8 9 11 / 0.55);
@@ -85,6 +89,9 @@
   --amber: #8a5a00;
   --green: #1d6b3c;
   --red: #a9321d;
+  --part-talk: #1f5fb5;
+  --part-tools: #0f9d86;
+  --part-rules: #7a48bd;
   --added-background: #e8f5ec;
   --removed-background: #fcebe8;
   --scrim: rgb(27 29 33 / 0.35);

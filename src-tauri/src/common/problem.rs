@@ -106,6 +106,11 @@ pub enum Reason {
     LinkInvalid,
     LinkFailed,
     NoticeFailed,
+    /// The engine or the model that hear the person could not come.
+    VoiceNotBrought,
+    VoiceNoRoom,
+    /// It fell while it was hearing, also with only the processor.
+    VoiceFailed,
     UpdateUnknown,
     UpdateGone,
     UpdateOffline,

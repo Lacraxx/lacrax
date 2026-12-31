@@ -27,7 +27,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-The first build takes several minutes.
+The first build takes several minutes. On Windows, the first time it opens it also brings what understands your voice, 500 MB, to `~/.lacrax/voice`. To go without it, set `LACRAX_VOICE` to an empty folder: then there is no microphone.
 
 Lacrax is only published for Windows. On Linux and macOS, CI builds it, runs the Rust suite and opens the window once, and that is all that has been tried there: expect rough edges. `pnpm test:app` only works on Windows, and there are no notifications on macOS yet. To run clippy and the Rust suite on Linux from another system, `pnpm test:linux` does it with Docker.
 

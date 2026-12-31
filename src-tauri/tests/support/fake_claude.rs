@@ -4,6 +4,7 @@ mod fake_builder;
 mod fake_checks;
 mod fake_codex;
 mod fake_gh;
+mod fake_voice;
 mod fake_winget;
 mod fake_words;
 
@@ -317,6 +318,10 @@ fn main() {
         sleep(Duration::from_secs(2));
         let _ = fs::remove_file(no_session());
         return;
+    }
+    // The one that hears is Lacrax itself, and here this takes its place.
+    if args.get(1).is_some_and(|a| a == "voice") {
+        return fake_voice::run(args[2].as_ref(), args.iter().any(|a| a == "plain"));
     }
     if args.iter().any(|a| a == "--version") {
         return println!("0.0.0 (fake Claude)");
