@@ -1,6 +1,6 @@
 //! The turns of a task: what the person asked for each time, and the process that answers it.
 
-use super::{Db, Turn, ai, from_json};
+use super::{Choice, Db, Turn, ai, from_json};
 use crate::{ai::Ai, common::Res, git::Before};
 use rusqlite::{Row, params};
 use serde_json::json;
@@ -10,6 +10,11 @@ from turns where task = ?1";
 
 /// What the person put aside is out of the conversation until they bring it back.
 const LIVE: &str = "and aside = ''";
+
+/// With `max`, the rest of each row is that of its last turn.
+const BEFORE: &str = "select turns.task, turns.ai, turns.model, turns.effort, max(turns.n) \
+from turns join tasks on tasks.id = turns.task \
+where turns.aside = '' and turns.ai <> tasks.ai group by turns.task, turns.ai";
 
 const RESTING: &str = "select task, id from turns where rests > 0";
 
@@ -101,6 +106,14 @@ impl Db {
         let ask =
             "select ai from turns where id = ?1 union all select ai from compactions where id = ?1";
         self.one(ask, [run], ai)
+    }
+
+    /// How each AI was the last time that it answered in a task that another one has now.
+    pub fn before(&self) -> Res<Vec<(String, Choice)>> {
+        self.all(BEFORE, [], |r| {
+            let (model, effort) = (r.get("model")?, r.get("effort")?);
+            Ok((r.get("task")?, Choice { ai: ai(r)?, model, effort }))
+        })
     }
 
     /// The turns that ended here while their AI stays for what it left running, with their task.

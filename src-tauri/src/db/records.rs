@@ -111,6 +111,8 @@ pub struct Task {
     pub behind: String,
     /// It ended, and what it did is still in its copy: somebody else changed the same.
     pub is_apart: bool,
+    /// How each of the others was the last time that it answered here: it comes back like that.
+    pub before: Vec<Choice>,
     /// What its agent left running, also after it answered. It is in a table of its own.
     pub running: Vec<Running>,
 }
@@ -119,6 +121,15 @@ impl Task {
     pub fn is_chat(&self) -> bool {
         self.project.is_empty()
     }
+}
+
+/// Who answers, and how.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Choice {
+    pub ai: Ai,
+    pub model: String,
+    pub effort: String,
 }
 
 /// Somebody that the person put together: a plugin of Claude Code, with a name and a face.

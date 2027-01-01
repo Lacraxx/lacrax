@@ -91,6 +91,7 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   behind: '',
   wants: null,
   is_apart: false,
+  before: [],
   running: [],
   doing: null,
   ...change,

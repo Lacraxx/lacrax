@@ -37,6 +37,9 @@ fn the_one_that_comes_reads_all_that_was_said_and_done() {
         assert!(told.contains(said), "{said:?} is not in:\n{told}");
     }
     assert!(!told.contains("CHANGED:"), "that line is only for Lacrax");
+    // By its name, as the person knows it, and who reads this is told which one it is.
+    assert!(told.starts_with("[Until now Claude has answered"), "{told}");
+    assert!(told.contains("it is you, Codex") && !told.contains("another AI"), "{told}");
     // What the person wrote is as they wrote it, and there it says who answers from then on.
     let turns = m.engine.db().turns(&t.id).unwrap();
     assert_eq!(turns[1].instruction, "what is left?");
@@ -60,7 +63,8 @@ fn the_one_that_comes_back_goes_on_from_where_it_was_and_reads_what_it_missed() 
     assert_ne!(t.session, session);
     let t = says(&m, &t, Ai::Claude, "remember");
     let told = told(&m, &t);
-    assert!(told.starts_with("[Since your last answer"), "{told}");
+    assert!(told.starts_with("[Since your last answer here Codex has gone on"), "{told}");
+    assert!(told.contains("it is you again, Claude") && !told.contains("another AI"), "{told}");
     assert!(told.contains("second thing") && !told.contains("first thing"), "{told}");
     // Its own conversation has what it was asked for before, and it was not told twice.
     let said = m.engine.conversation(&t.id).unwrap();
@@ -69,6 +73,31 @@ fn the_one_that_comes_back_goes_on_from_where_it_was_and_reads_what_it_missed() 
         "{said:#?}"
     );
     assert_eq!(switches(&m, &t).iter().map(|x| x.0).collect::<Vec<_>>(), [Ai::Codex, Ai::Claude]);
+}
+
+#[test]
+fn the_window_knows_how_each_one_was_the_last_time_that_it_answered() {
+    let m = bench();
+    let before = |id: &str| {
+        let task = m.engine.load_state().unwrap().tasks.into_iter().find(|x| x.id == id).unwrap();
+        task.before.into_iter().map(|x| (x.ai, x.model, x.effort)).collect::<Vec<_>>()
+    };
+    let (model, effort) = ("haiku".into(), "high".into());
+    let p = Prompt { model, effort, text: "first thing".into(), ..Default::default() };
+    let t = m.engine.create(&m.project, p).unwrap();
+    m.wait_for(&t.id, Status::Idle);
+    assert!(before(&t.id).is_empty(), "nobody else has answered in it");
+    let t = says(&m, &t, Ai::Codex, "second thing");
+    assert_eq!(before(&t.id), [(Ai::Claude, "haiku".into(), "high".into())]);
+    // The last time, and not the first one.
+    let t = says(&m, &t, Ai::Claude, "third thing");
+    assert_eq!(before(&t.id), [(Ai::Codex, "model-of-codex".into(), String::new())]);
+    let t = says(&m, &t, Ai::Codex, "fourth thing");
+    assert_eq!(before(&t.id), [(Ai::Claude, "model-of-claude".into(), String::new())]);
+    // What was put aside is out of the conversation, and so is who answered there.
+    let turn = m.engine.db().turns(&t.id).unwrap()[1].id.clone();
+    m.engine.rewind(&t.id, &turn).unwrap();
+    assert!(before(&t.id).is_empty());
 }
 
 #[test]

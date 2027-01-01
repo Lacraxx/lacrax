@@ -463,7 +463,7 @@ fn main() {
             }
         }
     }
-    if prompt.starts_with("[Until now another AI") || prompt.starts_with("[Since your last") {
+    if prompt.starts_with("[Until now ") || prompt.starts_with("[Since your last") {
         prompt = prompt.rsplit_once("now:]\n\n").unwrap().1.to_owned();
     }
     let word = prompt.split_whitespace().next().unwrap_or_default();

@@ -64,6 +64,8 @@ export type Task = {
   behind: string;
   // It ended, and what it did is still in its copy: somebody else changed the same.
   is_apart: boolean;
+  // How each of the others was the last time that it answered here: it comes back like that.
+  before: Array<Choice>;
   // What its agent left running, also after it answered. It is in a table of its own.
   running: Array<Running>;
 };
@@ -76,6 +78,8 @@ export type Running = {
   address: string;
   since: number;
 };
+
+export type Choice = { ai: Ai; model: string; effort: string };
 
 export type Agent = {
   id: string;

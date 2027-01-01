@@ -50,6 +50,7 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         wants: None,
         behind: String::new(),
         is_apart: false,
+        before: Vec::new(),
         running: Vec::new(),
     })
 }

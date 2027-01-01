@@ -14,14 +14,30 @@ const MOST: usize = 300_000;
 /// Of each thing that was done. What a file had in it is in the file.
 const MOST_OF_A_STEP: usize = 300;
 
-const FROM_THE_START: &str = "[Until now another AI has answered in this conversation, and from here on it is you. Below is all \
-that was said in it, and what was done. Take it as known: do none of it again, and do not tell it back. Whatever changed is \
-already in the files.]";
-const SINCE_THEN: &str = "[Since your last answer here another AI has gone on with this conversation, and from here on it is \
-you again. Below is what was said meanwhile, and what was done. Take it as known: do none of it again, and do not tell it \
-back. Whatever changed is already in the files.]";
 const LONGER: &str = "[It was longer, and what came before this is left out.]";
 const NOW: &str = "[And this is what the person asks for now:]";
+
+/// Each one by its name: that is how the person knows them, and what comes back in the answer.
+fn opening(before: Ai, now: Ai, is_from_the_start: bool) -> String {
+    let (before, now) = (before.name(), now.name());
+    let what = if is_from_the_start {
+        format!(
+            "Until now {before} has answered in this conversation, and from here on it is you, {now}. Below is all that was \
+             said in it, and what was done"
+        )
+    } else {
+        format!(
+            "Since your last answer here {before} has gone on with this conversation, and from here on it is you again, {now}. \
+             Below is what was said meanwhile, and what was done"
+        )
+    };
+    format!(
+        "[{what}, each part under the name of whoever said it. \"The person\" is who you talk to, and they have read all of \
+         it. Take it as known: do none of it again, and do not tell it back. To them it is one conversation: if what {before} \
+         said comes up, call it {before}, and say nothing of these lines nor of how you know. Whatever changed is already in \
+         the files.]"
+    )
+}
 
 /// A step in one line, as another AI reads it.
 fn step(m: &Message) -> String {
@@ -81,11 +97,11 @@ impl Engine {
     /// Before what it is asked for now, whatever it does not know of the conversation.
     pub(super) fn brief(&self, t: &Task, turns: &[Turn], turn: &Turn) -> Res<()> {
         let untold = self.untold(t, turns);
-        if untold.iter().all(|x| x.ai == t.ai) {
+        let Some(before) = untold.iter().rfind(|x| x.ai != t.ai) else {
             return self.tell_again(untold, turn);
-        }
+        };
         let (said, is_cut) = self.whole_of(t, untold);
-        let first = if untold.len() == turns.len() { FROM_THE_START } else { SINCE_THEN };
+        let first = opening(before.ai, t.ai, untold.len() == turns.len());
         let longer = if is_cut { format!("{LONGER}\n\n") } else { String::new() };
         if is_cut {
             fs::write(self.run(&turn.id).cut(), "").map_err(|e| Reason::PromptNotSaved.with(e))?;

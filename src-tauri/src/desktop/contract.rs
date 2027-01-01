@@ -23,6 +23,7 @@ fn types() -> String {
         db::Status,
         db::Task,
         db::Running,
+        db::Choice,
         db::Agent,
         db::SavedTask,
         db::Settings,

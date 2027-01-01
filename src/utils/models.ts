@@ -1,4 +1,4 @@
-import type { Ai, Model } from '@lacrax/lib/api';
+import type { Ai, Choice, Model, Task } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
 import { type AiInfo, aiNames, aiOf, canWork } from './ais';
 
@@ -101,16 +101,18 @@ export const effortNameOf = (t: T, ais: AiInfo[], by: Choice) =>
 export const effortFor = (t: T, ai: AiInfo, model: string, effort: string) =>
   effortsOf(t, ai, model).some(({ id }) => id === effort) ? effort : '';
 
-export interface Choice {
-  ai: Ai;
-  model: string;
-  effort: string;
-}
+export type { Choice };
 
 // What a task would be done with by that AI: what the settings say, or the first of its models.
 export function choiceFor(t: T, ai: AiInfo, settings: Choice): Choice {
   if (settings.ai === ai.id) return { ai: ai.id, model: settings.model, effort: settings.effort };
   return { ai: ai.id, model: modelsOf(t, ai)[0]?.id ?? '', effort: '' };
+}
+
+// The same in what has already begun: one that answered in it comes back as it was then.
+export function choiceIn(t: T, ai: AiInfo, task: Task, settings: Choice): Choice {
+  const was = [task, ...task.before].find((x) => x.ai === ai.id);
+  return was ? { ai: was.ai, model: was.model, effort: was.effort } : choiceFor(t, ai, settings);
 }
 
 // The one of the settings, unless it cannot work and another one can.

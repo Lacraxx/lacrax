@@ -156,7 +156,22 @@ fn began_at(p: &sysinfo::Process) -> i64 {
     count / 10_000 - TO_1970
 }
 
-#[cfg(unix)]
+/// The list of processes loses up to a second of it, and up to another one of when Linux started.
+#[cfg(target_os = "linux")]
+fn began_at(p: &sysinfo::Process) -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |x| x.as_millis() as i64);
+    let up = std::fs::read_to_string("/proc/uptime").ok();
+    let up = up.and_then(|x| x.split(' ').next()?.parse::<f64>().ok());
+    // SAFETY: it only asks for a number of this machine.
+    let in_a_second = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+    match (up, started_at(p.pid().as_u32())) {
+        (Some(up), Some(ticks)) => now - ((up - ticks as f64 / in_a_second) * 1000.0) as i64,
+        _ => p.start_time() as i64 * 1000,
+    }
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
 fn began_at(p: &sysinfo::Process) -> i64 {
     p.start_time() as i64 * 1000
 }
@@ -316,6 +331,8 @@ mod tests_of_a_line {
 mod tests {
     use super::*;
     use crate::common::TestFolder;
+    #[cfg(target_os = "linux")]
+    use std::time::{SystemTime, UNIX_EPOCH};
     use std::{
         fs,
         thread::sleep,
@@ -338,6 +355,25 @@ mod tests {
         until("its end", || !is_alive(pid, since));
         // SAFETY: a signal 0 only asks whether there is somebody to get it.
         until("its farewell", || unsafe { libc::kill(pid as i32, 0) } == -1);
+    }
+
+    /// By whole seconds, a server was not found next to the moment that its AI says.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn when_one_began_is_known_to_the_hundredth() {
+        let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
+        for _ in 0..4 {
+            // Each one in another part of its second.
+            sleep(Duration::from_millis(350));
+            let before = now();
+            let (pid, since) = open(Command::new("sleep").arg("60")).unwrap();
+            let after = now();
+            let mut s = System::new().unwrap();
+            s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
+            let began = began_at(s.process(Pid::from_u32(pid)).unwrap());
+            stop(pid, since);
+            assert!((before - 50..=after + 50).contains(&began), "{before} {began} {after}");
+        }
     }
 
     #[test]

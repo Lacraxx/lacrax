@@ -177,7 +177,7 @@ impl Codex {
         }
         let known = fs::read_to_string(super::history(&self.thread)).unwrap_or_default();
         self.keep("asked", &prompt);
-        let prompt = match prompt.starts_with("[Until now another AI") {
+        let prompt = match prompt.starts_with("[Until now ") {
             true => prompt.rsplit_once("now:]\n\n").unwrap().1.to_owned(),
             false => prompt,
         };

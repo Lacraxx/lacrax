@@ -7,7 +7,7 @@ import { whoDoes } from '@lacrax/utils/agents';
 import { type AiInfo, aiNames, aiOf, canWork } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
-import { choiceFor } from '@lacrax/utils/models';
+import { choiceIn } from '@lacrax/utils/models';
 import { explain, toProblem } from '@lacrax/utils/problems';
 import { isEdit, isSignedOut, requestTitle, waitsForLimit } from '@lacrax/utils/tasks';
 import { limitTitle, tightest, usedOf } from '@lacrax/utils/usage';
@@ -187,7 +187,7 @@ function Limit({ task, answer }: Parts) {
   const other = app.ais.find((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai));
   const otherName = other && aiNames[other.id];
   // As it is in the box, if the person has already chosen it there.
-  const goOn = () => resume(prompt.ai === other!.id ? {} : choiceFor(t, other!, app.settings));
+  const goOn = () => resume(prompt.ai === other!.id ? {} : choiceIn(t, other!, task, app.settings));
   return (
     <Card
       answer={answer}

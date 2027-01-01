@@ -244,9 +244,12 @@ impl Engine {
         let mut tasks = self.db().tasks()?;
         let behind: Vec<_> = tasks.iter().map(|t| self.behind(t, &tasks)).collect();
         let running = self.db().running()?;
+        let before = self.db().before()?;
         for (t, behind) in tasks.iter_mut().zip(behind) {
             t.behind = behind;
             t.running = running.iter().filter(|r| r.task == t.id).cloned().collect();
+            let own = before.iter().filter(|(task, _)| *task == t.id);
+            t.before = own.map(|(_, choice)| choice.clone()).collect();
             t.is_apart = self.is_in_copy(t) && !t.status.is_open();
             if let Some(Decision::Permission(asked)) = &t.decision {
                 t.wants = asked.chore();

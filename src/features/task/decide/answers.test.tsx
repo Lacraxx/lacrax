@@ -74,6 +74,32 @@ test('back to the one that it had, it is as it had it', async () => {
   ]);
 });
 
+test('one that answered before comes back as it was then, and not as the settings say', async () => {
+  const before = [{ ai: 'claude' as const, model: 'haiku', effort: 'low' }];
+  const own = talk({ id: 'again', ai: 'codex', model: 'gpt-7', before });
+  const { rust, person } = await open(own);
+  await choose(person, /^Claude/);
+  expect(inMain().getByRole('button', { name: /^Model: Haiku/ })).toBeTruthy();
+  expect(will('Claude')).toBeTruthy();
+  // And the one that has it now, as it has it
+  await choose(person, /^Codex/);
+  await choose(person, /^Claude/);
+  await person.type(box(), 'Go on{Enter}');
+  expect(rust.asked('send_message')).toMatchObject([
+    { prompt: { ai: 'claude', model: 'haiku', effort: 'low' } },
+  ]);
+});
+
+test('with no plan left, the other one goes on as it was when it answered before', async () => {
+  const limit = { kind: 'session', used: 100, resets_at: 0, scope: '', days: 0 };
+  const before = [{ ai: 'codex' as const, model: 'gpt-7', effort: 'high' }];
+  const { rust, person } = await open(task('limit', { id: 'over', decision: { limit }, before }));
+  await person.click(decision().getByRole('button', { name: 'Go on with Codex' }));
+  expect(rust.asked('resume_task')).toMatchObject([
+    { prompt: { ai: 'codex', model: 'gpt-7', effort: 'high' } },
+  ]);
+});
+
 test('an agent goes on being itself, and what changes is the AI that it works with', async () => {
   const noa = agent({ id: 'noa', name: 'Noa' });
   const own = task('idle', { id: 'of-noa', agent: 'noa' });

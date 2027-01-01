@@ -8,7 +8,7 @@ import { useLeftOut } from '@lacrax/hooks/useLeftOut';
 import type { Prompt, Task } from '@lacrax/lib/api';
 import { aiNames, aiOf, offeredAis } from '@lacrax/utils/ais';
 import { moveFocus } from '@lacrax/utils/focus';
-import { choiceFor } from '@lacrax/utils/models';
+import { choiceIn } from '@lacrax/utils/models';
 import { AiLine } from './AiLine';
 import { Later } from './Usual';
 import styles from './AnswerMenu.module.css';
@@ -58,10 +58,7 @@ export function AnswerMenu({
               isChosen={ai === own}
               onChoose={() => {
                 close();
-                // Back to the one that it has, as it had it.
-                const how = ai.id === task.ai ? task : choiceFor(t, ai, settings);
-                const { model, effort } = how;
-                if (ai !== own) onChange({ ...prompt, ai: ai.id, model, effort });
+                if (ai !== own) onChange({ ...prompt, ...choiceIn(t, ai, task, settings) });
               }}
             />
           ))}
