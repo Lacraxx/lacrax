@@ -196,6 +196,8 @@ impl Engine {
         if left.is_empty() || self.is_leaving() {
             return Ok(false);
         }
+        // Read before its last words, it may not say yet that its AI has the conversation.
+        let t = &self.db().task(&t.id)?;
         let all = Said::join(left);
         let How { ai, model, effort, permissions } = all.how.clone().unwrap_or_else(|| How::of(t));
         let turns = self.db().turns(&t.id)?;

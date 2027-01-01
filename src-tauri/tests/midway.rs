@@ -11,7 +11,12 @@ use lacrax_lib::{
     db::{Status, Task},
     engine::{Delivery, Event, ImageAttachment, Prompt, look_at},
 };
-use std::{fs, path::Path, thread::sleep, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 fn says(text: &str) -> Prompt {
     Prompt { text: text.into(), ..Default::default() }
@@ -109,6 +114,24 @@ fn the_last_mode_that_was_chosen_is_the_one_that_counts() {
 }
 
 #[test]
+fn one_that_ended_before_anybody_looked_still_remembers_what_it_was_asked() {
+    let m = bench();
+    // With no round in between: its first word and its last one are read at once.
+    let t = m.create("waits");
+    m.engine.send_at_work(&t.id, says("In blue")).unwrap();
+    let_go(&t);
+    let turn = m.engine.db().last_turn(&t.id).unwrap().unwrap();
+    let start = Instant::now();
+    while lacrax_lib::ai::is_alive(turn.pid, turn.started_at) {
+        assert!(start.elapsed() < Duration::from_secs(20), "it never ended");
+        sleep(Duration::from_millis(20));
+    }
+    m.wait_for(&t.id, Status::Idle);
+    let all = told(&m, &t.id);
+    assert_eq!(all.last().unwrap().1, "Got: In blue", "{all:#?}");
+}
+
+#[test]
 fn what_it_did_not_get_to_read_goes_next_by_itself() {
     use MessageKind::{Text, User};
     let m = bench();
@@ -129,7 +152,8 @@ fn what_it_did_not_get_to_read_goes_next_by_itself() {
     let start = [(User, "waits", false), (Text, "All set", false), (User, asked, false)];
     assert_eq!(all[..3], told_as(&start));
     let last = &all.last().unwrap().1;
-    assert!(last.starts_with(&format!("Got: {asked}")) && last.contains("notes.txt"));
+    let is_all = last.starts_with(&format!("Got: {asked}")) && last.contains("notes.txt");
+    assert!(is_all, "{all:#?}");
     let kept = m.engine.conversation(&t.id).unwrap().remove(2).attached;
     assert_eq!((kept.len(), kept[0].name.as_str()), (1, "notes.txt"));
     // One notice, when all of it was done.
