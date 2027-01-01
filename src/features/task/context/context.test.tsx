@@ -286,7 +286,7 @@ test('its line stays where it happened, and says why when it could not', async (
   await says({ unfinished: true }, 'Claude did not finish compacting the conversation');
 });
 
-test('by itself, it is one more step of its work, which is said when the box is folded', async () => {
+test('by itself, it is one more step of its work, which is said also without opening it', async () => {
   const work = [
     said[0]!,
     message({ kind: 'action', verb: 'edit', text: 'a.ts' }),
@@ -303,12 +303,12 @@ test('by itself, it is one more step of its work, which is said when the box is 
   rust.answer('load_state', one('idle'));
   await rust.tell('tasks');
   await rust.tell('conversation', 'one');
-  const inside = await chat().findByText('Claude compacted the conversation');
-  // Said once: in its place or, with the box folded, over it
+  const line = await chat().findByRole('button', { name: /^Edited a\.ts/ });
+  expect(line.textContent).toBe('Edited a.tsIt compacted the conversation');
+  // Said once: over it or, with its steps in sight, in its place
+  await person.click(line);
+  expect(await chat().findByText('Claude compacted the conversation')).toBeTruthy();
   expect(chat().queryByText('It compacted the conversation')).toBeNull();
-  await person.click(inside.closest('details')!.querySelector('summary')!);
-  expect(await chat().findByText('It compacted the conversation')).toBeTruthy();
-  expect(chat().queryByText('Claude compacted the conversation')).toBeNull();
 });
 
 test('one that cannot be compacted now is said, and nothing else changes', async () => {

@@ -16,13 +16,19 @@ button.line:hover,
 summary.line:hover {
   background: var(--hover);
 }
-.line > svg,
-.verb {
+.line > svg {
   flex: none;
   color: var(--muted);
 }
-.end {
+/* Its words are read first: its letters take what is left. */
+.verb {
   flex: 0 1 auto;
+}
+.line > .verb + * {
+  flex: 0 1000 auto;
+}
+.end {
+  flex: 0 100 auto;
   display: flex;
   gap: 10px;
   min-width: 0;
@@ -43,19 +49,6 @@ summary.line:hover {
   margin-bottom: 8px;
   font-family: var(--font);
   color: var(--muted);
-}
-.name {
-  color: var(--text);
-}
-/* It turns with the group it opens. */
-.line > .chevron {
-  transition: transform var(--base) var(--ease);
-}
-details[open] > .line > .chevron {
-  transform: rotate(90deg);
-}
-.inside {
-  padding-left: 25px;
 }
 .output {
   max-height: 280px;

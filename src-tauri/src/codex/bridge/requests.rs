@@ -6,10 +6,11 @@ use crate::{
         Run,
         permissions::{AUTO, Answer, Denier, FREE, PLAN, ask, denial},
         pipe::Input,
+        reads,
     },
     codex::{
         permissions::{CHANGE, plain_command},
-        reads,
+        shell,
     },
     common::{as_list, as_text, lock, relative_path},
 };
@@ -148,7 +149,7 @@ impl Turn {
         // There, nobody saw what it left in the folder, and git can run it: a hook, or a filter.
         let with_git = self.mode() != AUTO;
         let reach = reads::Reach { folder: &self.job.folder, given: &self.given, from };
-        plain_command(p).is_some_and(|line| reads::only_reads(line, &reach, with_git))
+        plain_command(p).is_some_and(|line| shell::only_looks(line, &reach, with_git))
     }
 
     /// Files of the project, but not the hidden ones: `.git` or `.husky` hold what runs by itself.
@@ -196,7 +197,7 @@ impl Turn {
             x.trim_start_matches("//?/").replace("//", "/")
         };
         let line = as_text(&p["command"]);
-        let script = plain(&reads::script(line).unwrap_or_else(|| line.into()));
+        let script = plain(&shell::script(line).unwrap_or_else(|| line.into()));
         let from = plain(as_text(&p["cwd"]));
         let folders = self.job.reads.iter().filter(|p| !self.run.is_kept(p));
         let mut names = folders.flat_map(|p| [Some(p.clone()), p.canonicalize().ok()]).flatten();

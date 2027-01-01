@@ -5,3 +5,8 @@
   height: 26px;
   color: var(--text);
 }
+/* The microphone is off: it goes with it. */
+.over {
+  opacity: 0;
+  transition: opacity var(--slow);
+}

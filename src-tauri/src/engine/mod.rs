@@ -243,6 +243,9 @@ impl Engine {
         for (t, behind) in tasks.iter_mut().zip(behind) {
             t.behind = behind;
             t.is_apart = self.is_in_copy(t) && !t.status.is_open();
+            if let Some(Decision::Permission(asked)) = &t.decision {
+                t.wants = asked.chore();
+            }
         }
         for t in tasks.iter_mut().filter(|t| t.status == Status::Running) {
             t.doing = self.doing(&t.id);

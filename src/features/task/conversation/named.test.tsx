@@ -41,7 +41,7 @@ test('a file that the person named leads to its changes, or to the file if it ha
 
 test('also in what waits to be read, and in what it read halfway', async () => {
   const said = (text: string, change = {}) => message({ kind: 'said', text, ...change });
-  await open({
+  const { person } = await open({
     ...answers,
     conversation: [
       you('Do it'),
@@ -50,8 +50,9 @@ test('also in what waits to be read, and in what it read halfway', async () => {
       said('And @docs/deep/c.md', { waiting: '1' }),
     ],
   });
-  await waitFor(() => expect(link('@src/b.ts')).toBeTruthy());
-  expect(link('@docs/deep/c.md')).toBeTruthy();
+  await waitFor(() => expect(link('@docs/deep/c.md')).toBeTruthy());
+  await person.click(chat().getByRole('button', { name: 'What it has done' }));
+  expect(link('@src/b.ts')).toBeTruthy();
 });
 
 test('with nothing named by the person, nobody asks for the files', async () => {

@@ -1,9 +1,9 @@
 import { useT } from '@verbaly/react';
+import { useRef } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { Composer } from '@lacrax/components/write/Composer';
 import { DecisionCard } from '@lacrax/components/talk/DecisionCard';
 import { SendButton } from '@lacrax/components/write/SendButton';
-import { Button } from '@lacrax/components/ui/Button';
 import { BuiltBy, nothingAsked, type useBuilder } from '@lacrax/features/agents/Builder';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { type Agent, api, type Prompt } from '@lacrax/lib/api';
@@ -32,8 +32,13 @@ export function AgentBox({
   const send = () => {
     if (canSend) void app.run(() => api.tellAgent(id, prompt)).then((ok) => ok && clear());
   };
+  const dock = useRef<HTMLDivElement>(null);
+  const stop = () => {
+    void app.run(() => api.stopAgent(id));
+    dock.current?.querySelector('textarea')?.focus({ preventScroll: true });
+  };
   return (
-    <div className={styles.dock}>
+    <div ref={dock} className={styles.dock}>
       <DecisionCard waits={false} label={t`Say how it should be`} busy={false} settled={false}>
         <Composer
           folder={t`Only its README, its instructions and the names of its files`}
@@ -51,16 +56,13 @@ export function AgentBox({
                   : t`Tell ${name} how it should be`
           }
           tools={<BuiltBy prompt={prompt} choose={choose} />}
-          // Side by side: a click for one never lands on the other.
-          after={(send) => (
-            <>
-              {builder && (
-                <Button variant="quiet" onClick={() => void app.run(() => api.stopAgent(id))}>
-                  {t`Stop`}
-                </Button>
-              )}
-              <SendButton name={t`Send`} disabled={!canSend} onClick={send} />
-            </>
+          after={(send, isSpeaking) => (
+            <SendButton
+              name={t`Send`}
+              disabled={!canSend}
+              onClick={send}
+              onStop={builder && !isSpeaking ? stop : undefined}
+            />
           )}
         />
       </DecisionCard>

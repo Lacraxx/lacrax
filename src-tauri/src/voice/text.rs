@@ -34,6 +34,119 @@ pub(super) fn tidy(sure: &str, unsure: &str) -> (String, String) {
     (spaced(sure), spaced(unsure))
 }
 
+/// A word, with the marks that open before it and those that close after it.
+struct Said<'a> {
+    opens: &'a str,
+    word: &'a str,
+    closes: &'a str,
+}
+
+fn said(text: &str) -> Vec<Said<'_>> {
+    let part = |whole| {
+        let word = str::trim_start_matches(whole, OPENS);
+        let (opens, _) = whole.split_at(whole.len() - word.len());
+        let (word, closes) = word.split_at(word.trim_end_matches(CLOSES).len());
+        Said { opens, word, closes }
+    };
+    text.split_whitespace().map(part).filter(|s| !s.word.is_empty()).collect()
+}
+
+/// The same word, whatever its capitals and its accents.
+fn plain(word: &str) -> String {
+    let bare = |c: char| match c {
+        'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        c => c,
+    };
+    word.to_lowercase().chars().map(bare).collect()
+}
+
+fn with_capital(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect())
+}
+
+/// How far one word is from the other. Heard wrong, it most often begins the same.
+fn apart(a: &str, b: &str) -> usize {
+    match () {
+        () if a == b => 0,
+        () if a.chars().next() == b.chars().next() => GONE,
+        () => GONE + 1,
+    }
+}
+/// The same for one that only one of them has.
+const GONE: usize = 2;
+
+/// Which word of one is which of the other: with nothing on a side, it is only in the other one.
+fn paired(read: &[String], live: &[String]) -> Vec<(Option<usize>, Option<usize>)> {
+    // How far the rest of one is from the rest of the other, from each place on.
+    let mut left = vec![vec![0_usize; live.len() + 1]; read.len() + 1];
+    for i in (0..=read.len()).rev() {
+        for j in (0..=live.len()).rev() {
+            left[i][j] = match (read.get(i), live.get(j)) {
+                (Some(a), Some(b)) => (left[i + 1][j + 1] + apart(a, b))
+                    .min(left[i + 1][j] + GONE)
+                    .min(left[i][j + 1] + GONE),
+                _ => (read.len() - i + live.len() - j) * GONE,
+            };
+        }
+    }
+    let (mut i, mut j, mut pairs) = (0, 0, Vec::new());
+    while i < read.len() || j < live.len() {
+        let is_both = (read.get(i).zip(live.get(j)))
+            .is_some_and(|(a, b)| left[i][j] == left[i + 1][j + 1] + apart(a, b));
+        let is_read = is_both || i < read.len() && left[i][j] == left[i + 1][j] + GONE;
+        let is_live = is_both || !is_read;
+        pairs.push((is_read.then_some(i), is_live.then_some(j)));
+        i += usize::from(is_read);
+        j += usize::from(is_live);
+    }
+    pairs
+}
+
+/// Read again it knows the words, and loses marks: these stay as the person saw them.
+pub(super) fn marked(read: &str, live: &str) -> String {
+    let (words, seen) = (said(read), said(live));
+    if seen.iter().all(|s| s.opens.is_empty() && s.closes.is_empty()) {
+        return read.to_owned();
+    }
+    let ends = |marks: &str| marks.contains(['.', '?', '!']);
+    let all = |of: &[Said]| of.iter().map(|s| plain(s.word)).collect::<Vec<_>>();
+    // Each word, and what closes after it.
+    let mut out: Vec<(String, &str)> = Vec::with_capacity(words.len());
+    let mut opens = "";
+    for (i, j) in paired(&all(&words), &all(&seen)) {
+        let was = j.map(|j| &seen[j]);
+        if let Some(was) = was.filter(|w| !w.opens.is_empty()) {
+            opens = was.opens;
+        }
+        if let Some(i) = i {
+            let own = words[i].word;
+            let is_same = was.is_some_and(|w| plain(w.word) == plain(own));
+            let word = was.filter(|_| is_same).map_or(own, |w| w.word);
+            let is_capital = |s: &Said| s.word.starts_with(char::is_uppercase);
+            // It begins a sentence, or the person saw it so. The first one, as either of them.
+            let begins = out.last().is_some_and(|(_, closes)| ends(closes))
+                || was.is_some_and(is_capital)
+                || out.is_empty()
+                    && [&words, &seen].iter().any(|of| of.first().is_some_and(is_capital));
+            let word = if begins { with_capital(word) } else { word.to_owned() };
+            out.push((std::mem::take(&mut opens).to_owned() + &word, ""));
+        }
+        // Of a word that is gone, the one before keeps its mark, unless it has one that says more.
+        if let (Some(was), Some((_, closes))) = (was, out.last_mut())
+            && !was.closes.is_empty()
+            && (closes.is_empty() || ends(was.closes) && !ends(closes))
+        {
+            *closes = was.closes;
+        }
+    }
+    out.iter().map(|(word, closes)| format!("{word}{closes}")).collect::<Vec<_>>().join(" ")
+}
+
 /// "TyScript" is no other word. Only with a capital inside: "Calculadora" has a plural.
 fn is_almost(said: &str, name: &str) -> bool {
     let is_made_up = name.chars().skip(1).any(char::is_uppercase);
@@ -95,6 +208,35 @@ mod tests {
             ("Hola , bien", "Hola, bien"),
         ] {
             assert_eq!(tidy(said, "").0, expected);
+        }
+    }
+
+    #[test]
+    fn read_again_the_words_are_better_and_the_marks_are_those_that_were_seen() {
+        for (read, live, expected) in [
+            ("que tal como estás", "¿Qué tal? ¿Cómo estás?", "¿Qué tal? ¿Cómo estás?"),
+            ("me dices la hora actual", "¿Me dices la hora actual?", "¿Me dices la hora actual?"),
+            // What was heard wrong is fixed, also with one word more or less.
+            (
+                "Oye, cambia Lacrax al modo",
+                "Oye, cambia la Acrax al modo.",
+                "Oye, cambia Lacrax al modo.",
+            ),
+            ("haz un commit y abre", "Bien. Hace un commit, and abre", "Haz un commit, y abre"),
+            ("está bien haz un commit", "Está bien. Hace un commit", "Está bien. Haz un commit"),
+            // Only at the start is a capital of its own: there, what is live begins without it.
+            ("No, eso no, mejor así", "no, eso no. Mejor así", "No, eso no. Mejor así"),
+            // A word that is gone leaves its mark to the one before, or to the next if it opens.
+            ("y como estás bien", "¿Eh y cómo estás, eh? Bien", "¿Y cómo estás? Bien"),
+            ("la 3.5 de lacrax.dev", "¿La 3.5 de lacrax.dev?", "¿La 3.5 de lacrax.dev?"),
+            // With no mark there was nothing to keep.
+            (
+                "Lo que quieras, con tus palabras.",
+                "lo que quieras con tus palabras",
+                "Lo que quieras, con tus palabras.",
+            ),
+        ] {
+            assert_eq!(marked(read, live), expected);
         }
     }
 

@@ -21,7 +21,9 @@ mod words;
 
 use bench::*;
 use lacrax_lib::{
-    ai::{Ai, Context, ContextKind, Message, MessageKind, TodoState, Verb, permissions::Denier},
+    ai::{
+        Ai, Chore, Context, ContextKind, Message, MessageKind, TodoState, Verb, permissions::Denier,
+    },
     common::{Reason, Res},
     db::{Arrival, Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
     engine::{CheckRow, Engine, Event, ImageAttachment, Prompt, TaskChecks, ToAvoid, look_at},

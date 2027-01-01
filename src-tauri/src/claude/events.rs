@@ -83,7 +83,10 @@ fn hear(r: &mut EventReader, e: &Value) {
             "tool_use" if is_of_its_own(r, c) => {}
             "tool_use" => {
                 let (verb, what) = describe_action(&r.folder, as_text(&c["name"]), &c["input"]);
-                r.tell(Message::begins(as_text(&c["id"]), verb, what));
+                let about =
+                    if verb == Verb::Run { as_text(&c["input"]["description"]) } else { "" };
+                let begun = Message::begins(as_text(&c["id"]), verb, what);
+                r.tell(Message { about: about.trim().into(), ..begun });
             }
             _ => {}
         }

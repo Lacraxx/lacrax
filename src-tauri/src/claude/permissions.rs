@@ -4,11 +4,12 @@ use crate::{
     ai::{
         Run, diff_lines,
         permissions::{AUTO, Answer, PermissionRequest, RequestKind, ask},
+        reads::{Place, Reach, only_looks},
     },
     common::{as_text, relative_path},
 };
 use serde_json::{Value, json};
-use std::{io::Read, path::Path, time::Duration};
+use std::{fs, io::Read, path::Path, time::Duration};
 
 /// Entry point of the hook. Writes the decision to stdout.
 pub fn hook(run: Option<&String>, seconds: Option<&String>) {
@@ -28,7 +29,10 @@ pub fn hook(run: Option<&String>, seconds: Option<&String>) {
 fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
-    serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())?;
+    let asked = serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())?;
+    if just_looks(run, &asked).unwrap_or(false) {
+        return Ok(json!({"behavior": "allow"}));
+    }
     Ok(match ask(run, deadline, text.as_bytes(), || false)? {
         Answer::Allowed { always } => {
             // Never with "updatedInput": Claude would look at its rules again, and ask nobody.
@@ -42,6 +46,25 @@ fn wait(run: &Run, deadline: Duration) -> Result<Value, String> {
         }
         Answer::Denied(why) => json!({"behavior": "deny", "message": why}),
     })
+}
+
+/// Only of PowerShell: Claude Code already knows what looks in Bash. Nothing: it cannot be told.
+fn just_looks(run: &Run, asked: &Value) -> Option<bool> {
+    // Anywhere else it takes "..\a" as another folder, and the name of a file can have that bar.
+    if !cfg!(windows) {
+        return None;
+    }
+    let input = asked["tool_input"].as_object()?;
+    let known = ["command", "description", "timeout", "run_in_background"];
+    if asked["tool_name"] != "PowerShell" || !input.keys().all(|k| known.contains(&k.as_str())) {
+        return None;
+    }
+    let place: Place = serde_json::from_slice(&fs::read(run.place()).ok()?).ok()?;
+    let from = Path::new(asked["cwd"].as_str()?);
+    let reach = Reach { folder: &place.folder, given: &place.given, from };
+    // Alone, nobody saw what it left in the folder, and git can run it: a hook, or a filter.
+    let with_git = asked["permission_mode"].as_str()? != AUTO;
+    Some(only_looks(input["command"].as_str()?, &reach, with_git))
 }
 
 /// What it asks for, from what Claude Code gave to the hook.
@@ -74,9 +97,46 @@ pub fn describe(id: String, asked: &Value, folder: &Path) -> PermissionRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    use crate::common::TestFolder;
 
     fn asked(tool: &str, input: Value) -> Value {
         json!({"tool_name": tool, "tool_input": input})
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn only_what_plainly_looks_goes_on_and_only_if_it_is_known_where_it_can() {
+        let all = TestFolder::new();
+        let (folder, run) = (all.join("shop"), Run::new(all.join("run")));
+        let brand = all.join("brand");
+        for made in [&folder, &brand, run.folder()] {
+            fs::create_dir_all(made).unwrap();
+        }
+        let ask = |mode: &str, tool: &str, input: Value| {
+            let mut asked = asked(tool, input);
+            (asked["cwd"], asked["permission_mode"]) = (json!(folder), json!(mode));
+            just_looks(&run, &asked).unwrap_or(false)
+        };
+        let line = |command: &str| json!({"command": command, "description": "Look"});
+        let looks = |command: &str| ask("default", "PowerShell", line(command));
+        // One that began before an update did not leave it written.
+        assert!(!looks("Get-Date"));
+        let place = Place::new(&folder, [brand.clone()].iter());
+        fs::write(run.place(), json!(place).to_string()).unwrap();
+        let inside = format!("Get-Content '{}'", brand.join("a.md").display());
+        assert!(looks("Get-Date") && looks("git status") && looks(&inside));
+        assert!(!looks("Get-Content ../run/place.json") && !looks("Get-Date; npm test"));
+        // In Auto git is not of this list, and it is not of any other tool.
+        assert!(ask("auto", "PowerShell", line("Get-Date")));
+        assert!(!ask("auto", "PowerShell", line("git status")));
+        assert!(!ask("default", "Bash", line("Get-Date")));
+        assert!(!ask("default", "Write", line("Get-Date")));
+        // What nobody knows could change what it does.
+        assert!(!ask("default", "PowerShell", json!({"command": "Get-Date", "new": true})));
+        let mut nowhere = asked("PowerShell", line("Get-Date"));
+        nowhere["permission_mode"] = json!("default");
+        assert_eq!(just_looks(&run, &nowhere), None);
     }
 
     #[test]

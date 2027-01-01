@@ -1,6 +1,9 @@
 use super::*;
 use lacrax_lib::voice::{Heard, News, Voice, VoiceStage};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    mpsc::{Sender, channel},
+};
 
 struct Room {
     voice: Arc<Voice>,
@@ -25,6 +28,30 @@ fn room(is_ready: bool) -> Room {
         move |n| told.lock().unwrap().push(n),
     );
     Room { voice, news, folder }
+}
+
+/// One where it is on its way until the test says that it came, or that it could not.
+fn far_room() -> (Room, Sender<bool>) {
+    let folder =
+        TempFolder(std::env::temp_dir().join(format!("lacrax-voice-{}", uuid::Uuid::new_v4())));
+    fs::create_dir_all(&*folder).unwrap();
+    let news = Arc::new(Mutex::new(Vec::new()));
+    let told = news.clone();
+    let (comes, came) = channel();
+    let (came, place) = (Mutex::new(came), folder.to_path_buf());
+    let bring = move |_: &dyn Fn() -> bool| {
+        if !came.lock().unwrap().recv().unwrap_or(false) {
+            return Err(Reason::VoiceNotBrought.into());
+        }
+        fs::create_dir_all(place.join("engine")).unwrap();
+        fs::write(place.join("speed"), "0.01").unwrap();
+        fs::write(place.join("model.gguf"), "").unwrap();
+        Ok(())
+    };
+    let program = env!("CARGO_BIN_EXE_fake-claude").into();
+    let tell = move |n| told.lock().unwrap().push(n);
+    let voice = Voice::brought_by(program, &folder, Some(Box::new(bring)), tell);
+    (Room { voice, news, folder }, comes)
 }
 
 impl Room {
@@ -137,6 +164,52 @@ fn without_its_files_it_says_so_and_brings_nothing_of_its_own() {
     assert_eq!(r.voice.info().stage, VoiceStage::None);
     assert_eq!(r.voice.listen("es", &[]).unwrap_err().reason, Reason::VoiceNotBrought);
     assert_eq!(r.voice.prepare().unwrap_err().reason, Reason::VoiceNotBrought);
+}
+
+#[test]
+fn what_is_said_before_the_voice_is_here_is_written_when_it_comes() {
+    let (r, comes) = far_room();
+    r.voice.listen("es", &[]).unwrap();
+    assert_eq!(r.voice.info().stage, VoiceStage::Coming);
+    r.say("haz commit ");
+    // Going where they write, with it still on its way, opens nothing.
+    assert!(r.voice.prepare().is_err());
+    comes.send(true).unwrap();
+    r.until("haz commit ");
+    r.say("y push");
+    assert_eq!(r.voice.stop().unwrap(), "haz commit y push [es, Lacrax]");
+}
+
+#[test]
+fn whoever_stops_before_the_voice_is_here_still_gets_what_they_said() {
+    let (r, comes) = far_room();
+    r.voice.listen("es", &[]).unwrap();
+    r.say("una cosa");
+    std::thread::scope(|s| {
+        let said = s.spawn(|| r.voice.stop());
+        sleep(Duration::from_millis(700));
+        assert!(!said.is_finished(), "it is still on its way");
+        comes.send(true).unwrap();
+        assert_eq!(said.join().unwrap().unwrap(), "una cosa [es, Lacrax]");
+    });
+    // One that the person left meanwhile is of nobody.
+    r.voice.listen("es", &[]).unwrap();
+    r.say("otra");
+    assert_eq!(r.voice.stop().unwrap(), "otra [es, Lacrax]");
+}
+
+#[test]
+fn if_the_voice_cannot_come_whoever_was_speaking_is_told_why() {
+    let (r, comes) = far_room();
+    r.voice.listen("es", &[]).unwrap();
+    r.say("una cosa");
+    comes.send(false).unwrap();
+    assert_eq!(r.voice.stop().unwrap_err().reason, Reason::VoiceNotBrought);
+    // Speaking again asks for it again.
+    r.voice.listen("es", &[]).unwrap();
+    r.say("ahora");
+    comes.send(true).unwrap();
+    assert_eq!(r.voice.stop().unwrap(), "ahora [es, Lacrax]");
 }
 
 #[test]

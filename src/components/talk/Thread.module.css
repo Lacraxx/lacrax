@@ -40,9 +40,9 @@
 .end:hover {
   background: var(--panel-hover);
 }
-/* Under what was said, lined up with it and not with its picture. */
+/* Under what was said, lined up with it. */
 .decision {
-  margin: 18px 0 6px 36px;
+  margin: 18px 0 6px;
   font-size: var(--text-m);
   line-height: 1.5;
 }

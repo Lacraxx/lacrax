@@ -89,7 +89,7 @@ describe.for([
 
   walk('allowing runs the command in the folder of the person', async () => {
     await create('permission npm test');
-    await app.see('wants to run a command');
+    await app.see('wants to run the tests');
     expect(place.picture()).toEqual(before);
     await app.decide('Allow');
     const { folder } = await ended('permission npm test');
@@ -104,6 +104,8 @@ describe.for([
     await app.see('On sending it you deny this permission');
     await app.decide('Deny and send');
     expect(ran(await ended('permission rm all'))).toBeNull();
+    // What it did is in one line, that opens
+    await app.press('Asked rm all');
     await app.see('You denied');
     await app.see('leave it as it is');
     expect(place.picture()).toEqual(before);
@@ -111,7 +113,7 @@ describe.for([
 
   walk('"Always allow" leaves the task alone, and what leaves the PC still asks', async () => {
     await create('several npm test ; npm run lint ; git push');
-    await app.see('wants to run a command');
+    await app.see('wants to run the tests');
     await app.decide('Always allow');
     await app.see('It leaves your PC, and Lacrax cannot undo it.');
     expect(await app.shows('Always allow')).toBe(false);
@@ -284,7 +286,7 @@ describe.for([
   walk('work with a list is told by its parts, and goes on where it was left', async () => {
     await create('listed');
     await app.see('Go on?');
-    await app.see('1 of 3 tasks');
+    await app.press('1 of 3 tasks');
     await app.see('Second part');
     await app.write('Your message', 'listed again');
     await app.decide('Send');
@@ -301,9 +303,10 @@ describe.for([
     await app.press('Send');
     await app.see('It reads it when this step ends');
     writeFileSync(join(folder, 'go'), '');
-    await app.see('It read your message');
     await app.see('Heard: In blue');
     await ended('steps');
+    await app.press('Read README.md');
+    await app.see('It read your message');
   });
 
   walk('the review shows what changed, line by line', async () => {
@@ -554,7 +557,7 @@ describe.for([
   walk('stopping an agent leaves nothing running', async () => {
     await create('slow work');
     await app.see('Half wa');
-    await app.press('Stop');
+    await app.decide('Stop');
     await app.see('You stopped it.');
     await app.see('Half wa');
     expect(processesOf(place.folder)).toEqual([]);
@@ -576,6 +579,7 @@ describe.for([
     await app.press('Search tasks or actions');
     await app.write('Search tasks or actions', 'permission npm test');
     await app.key('Enter');
+    await app.press('Ran the tests');
     await app.see('You allowed');
   });
 

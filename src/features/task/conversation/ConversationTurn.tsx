@@ -1,22 +1,28 @@
 import { useT } from '@verbaly/react';
-import { FileDiff } from 'lucide-react';
+import { FileDiff, ListChecks } from 'lucide-react';
+import { use, useEffect, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { Asked } from '@lacrax/components/talk/Asked';
 import { CopyButton } from '@lacrax/components/talk/CopyButton';
+import { Following } from '@lacrax/components/talk/following';
 import type { OpenFile } from '@lacrax/components/talk/Words';
 import { Button } from '@lacrax/components/ui/Button';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
+import { isStill } from '@lacrax/utils/beats';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { GoBack } from '@lacrax/features/task/rewind/GoBack';
 import { waitsForLimit } from '@lacrax/utils/tasks';
-import { isChange, partsOf, type Step, type Turn } from '@lacrax/utils/turns';
+import { isChange, listedOf, onlyLooked, partsOf, type Step, type Turn } from '@lacrax/utils/turns';
 import { Compacted } from './Compacted';
-import { Signed } from './Signed';
-import { Work } from './Work';
+import { Plan, Steps, Work } from './Work';
+import { WorkLine } from './WorkLine';
 import styles from './ConversationTurn.module.css';
+
+// What its last piece takes to come, and the line to go with it.
+const ENDS = 720;
 
 interface Around {
   status: Status;
@@ -36,8 +42,42 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
   const { status, changes, openChanges, openFile, goBack } = around;
   const isStarting = status === 'queued' && !waitsForLimit(task);
   const isWorking = isLast && (status === 'running' || isStarting);
-  const { done, now, words, isBoxed } = partsOf(turn, isWorking);
-  const isTold = isBoxed || done.length > 0;
+  const asks = isLast && status === 'permission';
+  const isListed = todos.length > 0;
+  const { done, now, words, isWriting } = partsOf(
+    turn,
+    isWorking ? 'works' : asks ? 'asks' : 'over',
+  );
+  const who = whoDoes(app, task);
+  const own = { who, changes, openChanges, openFile };
+
+  // The person opens what it did, and it stays so while there is more, and once it is over.
+  const [isOpen, setOpen] = useState(false);
+  const toggle = () => setOpen(!isOpen);
+  const isFollowing = use(Following);
+  const isAgent = !!app.agent(task.agent);
+  const [wasWorking, setWorking] = useState(isWorking);
+  const [isEnding, setEnding] = useState(false);
+  if (wasWorking !== isWorking) {
+    setWorking(isWorking);
+    setEnding(!isWorking && !!answer && !isAgent && !isStill());
+    // A list folds once it is done, but never under who went up to read it.
+    if (!isWorking && isListed) setOpen(!isFollowing);
+  }
+  useEffect(() => {
+    if (!isEnding) return;
+    const i = setTimeout(() => setEnding(false), ENDS);
+    return () => clearTimeout(i);
+  }, [isEnding]);
+
+  const steps = done.filter((step) => step.kind === 'action').length;
+  const { before, parts } = listedOf(done, todos);
+  // Summed up in the middle of saying something, and nothing else: that is its own line.
+  const isOnlySummed = !isListed && done.every((x) => ['text', 'compacted'].includes(x.kind));
+  const isQuiet = !isListed && onlyLooked(done);
+  const hasLine = !isWorking && !isQuiet && !isOnlySummed && !(asks && isListed);
+  const isLive = isWorking || isEnding;
+  const inside = isListed ? before : done;
   return (
     <>
       {asked && (
@@ -54,61 +94,64 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
           }
         />
       )}
-      {(isTold || words.length > 0 || isWorking) && (
-        <h2 className="visually-hidden">{whoDoes(app, task)}</h2>
+      {(done.length > 0 || words || isWorking || isListed) && (
+        <h2 className="visually-hidden">{who}</h2>
       )}
-      {isTold && (
-        <div className={styles.done}>
-          {isBoxed ? (
-            <Work
-              steps={done}
-              todos={todos}
-              startsOpen={isLast && !answer}
-              isOver={!isWorking && !(isLast && status === 'permission')}
-              asks={status === 'permission'}
-              who={whoDoes(app, task)}
-              changes={changes}
-              openChanges={openChanges}
-              openFile={openFile}
-            />
+      {!isWorking &&
+        isOnlySummed &&
+        done.map((step) =>
+          step.kind === 'compacted' ? (
+            <Compacted key={step.at} task={task} message={step} />
           ) : (
-            done.map((step) =>
-              step.kind === 'compacted' ? (
-                <Compacted key={step.at} task={task} message={step} />
-              ) : (
-                <AgentText key={step.at}>{step.text}</AgentText>
-              ),
-            )
-          )}
-        </div>
-      )}
-      {(isWorking || words.length > 0) && (
-        <Signed
+            <AgentText key={step.at} className={styles.says}>
+              {step.text}
+            </AgentText>
+          ),
+        )}
+      {isLive && (
+        <WorkLine
           task={task}
-          isLast={isLast}
-          isWorking={isWorking}
-          isWriting={words.length > 0}
           now={now}
+          isWriting={isWriting}
+          isEnding={isEnding ? { isReplaced: hasLine } : undefined}
+          opens={isWorking && inside.length > 0 ? { isOpen, toggle } : undefined}
         />
       )}
-      {words.length > 0 && (
+      {isWorking && isOpen && <Steps of={inside} className={styles.within} {...own} />}
+      {(isWorking || asks) && isListed && (
+        <Plan
+          parts={parts}
+          isOver={false}
+          className={classes(styles.plan, isWorking && styles.under)}
+          {...own}
+        />
+      )}
+      {hasLine && !isLive && (
+        <Work steps={done} todos={todos} isOpen={isOpen} toggle={toggle} {...own} />
+      )}
+      {words && (
         <div className={styles.says}>
-          {words.map((step) => (
-            <AgentText key={step.at}>{step.text}</AgentText>
-          ))}
-          {answer && (
-            <div className={classes(styles.foot, 'appears')}>
-              <CopyButton variant="faint" text={answer.text} />
-              {changes.length > 0 && done.some(isChange) && (
-                <Button variant="faint" onClick={() => openChanges()}>
-                  <FileDiff size={14} aria-hidden />
-                  {t`See the changes`}
-                </Button>
-              )}
-            </div>
+          <AgentText>{words.text}</AgentText>
+        </div>
+      )}
+      {!isWorking && !asks && (answer || (isQuiet && steps > 0)) && (
+        <div className={classes(styles.foot, 'appears')}>
+          {answer && <CopyButton variant="faint" text={answer.text} />}
+          {changes.length > 0 && done.some(isChange) && (
+            <Button variant="faint" onClick={() => openChanges()}>
+              <FileDiff size={14} aria-hidden />
+              {t`See the changes`}
+            </Button>
+          )}
+          {isQuiet && steps > 0 && (
+            <Button variant="faint" aria-expanded={isOpen} onClick={toggle}>
+              <ListChecks size={14} aria-hidden />
+              {t`{${steps} | one: # step | other: # steps}`}
+            </Button>
           )}
         </div>
       )}
+      {!isWorking && !asks && isQuiet && isOpen && <Steps of={done} {...own} />}
     </>
   );
 }

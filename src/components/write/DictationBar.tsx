@@ -10,33 +10,24 @@ import styles from './DictationBar.module.css';
 // In the place of the menus while the person speaks: that they are heard, and how to stop.
 export function DictationBar({ dictation }: { dictation: ReturnType<typeof useDictation> }) {
   const t = useT();
-  const { stage, isSilent, loud, share, stop } = dictation;
+  const { stage, isSilent, loud, stop } = dictation;
+  const isListening = stage === 'listening';
   const button = useRef<HTMLButtonElement>(null);
   // The field is not there while the person speaks. Here the space bar stops, and Enter sends.
   useEffect(() => button.current?.focus({ preventScroll: true }), []);
   return (
     <>
       <div className={styles.bar} data-silent={isSilent || undefined}>
-        {stage === 'listening' && (
+        {isListening && <span role="status" className="visually-hidden">{t`Listening`}</span>}
+        <Wave loud={loud} isOver={!isListening} />
+        {isListening && isSilent && (
           <>
-            <span role="status" className="visually-hidden">{t`Listening`}</span>
-            <Wave loud={loud} />
-            {isSilent && (
-              <>
-                <span role="status" className="muted">{t`I cannot hear you.`}</span>
-                <MicrophoneMenu />
-              </>
-            )}
+            <span role="status" className="muted">{t`I cannot hear you.`}</span>
+            <MicrophoneMenu />
           </>
         )}
-        {stage === 'waiting' && (
-          <span role="status" className="muted">
-            {t`Getting the voice ready, {${share}:percent}…`}
-          </span>
-        )}
-        {stage === 'reading' && <span role="status" className="muted">{t`Reading it again…`}</span>}
       </div>
-      {stage !== 'reading' && (
+      {isListening && (
         <IconButton
           ref={button}
           data-stop

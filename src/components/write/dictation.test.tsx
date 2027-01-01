@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { VoiceInfo } from '@lacrax/lib/api';
 import * as microphone from '@lacrax/lib/microphone';
 import { account, permission, state, task } from '@lacrax/test/backend';
+import { stopClock } from '@lacrax/test/clock';
 import { box, inMain, open, start } from '@lacrax/test/window';
 
 vi.mock('@lacrax/lib/microphone', async (load) => ({
@@ -25,7 +26,6 @@ beforeEach(() => {
 
 const voice = (change: Partial<VoiceInfo> = {}): VoiceInfo => ({
   stage: 'ready',
-  share: 1,
   error: null,
   ...change,
 });
@@ -75,7 +75,10 @@ test('Enter sends it while the person speaks, once it is all written down', asyn
   await person.click(await mic());
   await rust.tell('heard', heard('Now in', ' blu'));
   await person.keyboard('{Enter}');
-  expect(await inMain().findByText('Reading it again…')).toBeTruthy();
+  // What was heard stays in sight, with nothing that says that it waits
+  await waitFor(() => expect(rust.asked('stop_listening')).toHaveLength(1));
+  expect(inMain().getByText('Now in blu', { selector: 'div' })).toBeTruthy();
+  expect(inMain().queryByText(/…$/)).toBeNull();
   expect(rust.asked('send_message')).toEqual([]);
   await act(async () => ends('Now in blue'));
   await waitFor(() => expect(rust.asked('send_message')).toHaveLength(1));
@@ -143,21 +146,47 @@ test('one that does not hear the person says so, and another can be chosen', asy
   expect(start().queryByText('I cannot hear you.')).toBeNull();
 });
 
-test('pressed before the voice is here, it begins by itself when it comes', async () => {
-  const { rust, person } = await openHome({ voice_info: voice({ stage: 'coming', share: 0.4 }) });
+test('pressed before the voice is here, it hears the person all the same', async () => {
+  let ends: (text: string) => void = () => {};
+  const { rust, person } = await openHome({
+    voice_info: voice({ stage: 'coming' }),
+    stop_listening: () => new Promise<string>((done) => (ends = done)),
+  });
   await person.click(await mic());
-  expect(await start().findByText('Getting the voice ready, 40%…')).toBeTruthy();
-  expect(rust.asked('listen')).toEqual([]);
-  await rust.tell('voice', voice({ stage: 'coming', share: 0.7 }));
-  expect(await start().findByText('Getting the voice ready, 70%…')).toBeTruthy();
-  await rust.tell('voice', voice());
+  // The wave is there at once, and what is said goes to who keeps it
+  expect(start().getByText('Listening')).toBeTruthy();
   await waitFor(() => expect(rust.asked('listen')).toHaveLength(1));
+  speaks();
+  await waitFor(() => expect(rust.asked('hear')).toHaveLength(1));
+  await person.click(stop());
+  expect(closes).toHaveBeenCalled();
+  // With not a word yet, it says that they are on their way
+  expect(await start().findByText('Writing down what you said…')).toBeTruthy();
+  await waitFor(() => expect(rust.asked('stop_listening')).toHaveLength(1));
+  await act(async () => ends('What time is it?'));
+  await waitFor(() => expect(box().value).toBe('What time is it?'));
+});
+
+test('whoever does not want to wait for the last words leaves them, and they never come', async () => {
+  let ends: (text: string) => void = () => {};
+  const { rust, person } = await openHome({
+    stop_listening: () => new Promise<string>((done) => (ends = done)),
+  });
+  await person.type(box(), 'Hello');
+  await person.click(await mic());
+  await person.click(stop());
+  await waitFor(() => expect(rust.asked('stop_listening')).toHaveLength(1));
+  await person.keyboard('{Escape}');
+  expect(box().value).toBe('Hello');
+  expect(rust.asked('forget_listening')).toHaveLength(1);
+  await act(async () => ends('late'));
+  expect(box().value).toBe('Hello');
 });
 
 test('if the voice cannot come, or falls, it is told, and what was heard stays', async () => {
-  const { rust, person } = await openHome({ voice_info: voice({ stage: 'missing', share: 0 }) });
+  const { rust, person } = await openHome({ voice_info: voice({ stage: 'missing' }) });
   await person.click(await mic());
-  await waitFor(() => expect(rust.asked('bring_voice')).toHaveLength(1));
+  await waitFor(() => expect(rust.asked('listen')).toHaveLength(1));
   const error = { reason: 'voice_not_brought' as const, detail: 'No connection' };
   await rust.tell('voice', voice({ stage: 'missing', error }));
   expect(await start().findByText('You cannot dictate right now')).toBeTruthy();
@@ -172,7 +201,7 @@ test('if the voice cannot come, or falls, it is told, and what was heard stays',
 });
 
 test('where there is no voice, there is no microphone either', async () => {
-  await openHome({ voice_info: voice({ stage: 'none', share: 0 }) });
+  await openHome({ voice_info: voice({ stage: 'none' }) });
   expect(box()).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull());
 });
@@ -234,15 +263,29 @@ test('a key pressed in a menu or on another button is of that one, also while sp
   await waitFor(() => expect(rust.asked('stop_listening')).toHaveLength(1));
 });
 
-test('passing over the microphone on the way to another button opens nothing', async () => {
-  const { rust, person } = await openHome();
-  const button = await mic();
-  await person.hover(button);
-  await person.unhover(button);
-  await new Promise((done) => setTimeout(done, 250));
+test('the voice opens when the person goes to write, and not when its page opens', async () => {
+  const { rust, person } = await open({ load_state: state([], { accounts }) }, false);
+  await mic();
+  expect(document.activeElement).toBe(box());
   expect(rust.asked('prepare_voice')).toEqual([]);
-  await person.hover(button);
-  await waitFor(() => expect(rust.asked('prepare_voice')).toHaveLength(1));
+  const clock = stopClock();
+  await person.type(box(), 'Hello');
+  // Once, and not with each letter
+  expect(rust.asked('prepare_voice')).toHaveLength(1);
+  clock.pass(60_000);
+  await person.type(box(), ', and what else');
+  expect(rust.asked('prepare_voice')).toHaveLength(2);
+});
+
+test('while the person speaks to one at work, the button is the one that sends', async () => {
+  const at = state([task('running', { id: 'spoken' })], { accounts });
+  const { rust, person } = await open({ load_state: at });
+  expect(await inMain().findByRole('button', { name: 'Stop' })).toBeTruthy();
+  await person.click(await mic());
+  expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull();
+  expect(inMain().getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
+  await rust.tell('heard', heard('Also the README'));
+  expect(inMain().getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(false);
 });
 
 test('what is written in another field is of that field, also while speaking', async () => {

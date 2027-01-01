@@ -1,6 +1,6 @@
 //! What a request of Codex asks for, in the words that the window shows.
 
-use super::reads;
+use super::shell;
 use crate::{
     ai::permissions::{PermissionRequest, RequestKind},
     common::{as_list, as_text, relative_path, unless_blank},
@@ -32,7 +32,7 @@ pub fn describe(id: String, asked: &Value, folder: &Path) -> PermissionRequest {
             PermissionRequest::new(id, RequestKind::Tool, pretty(&p["_meta"]["tool_params"]), tool)
         }
         "item/commandExecution/requestApproval" if let Some(line) = plain_command(p) => {
-            let code = reads::script(line).unwrap_or_else(|| line.into());
+            let code = shell::script(line).unwrap_or_else(|| line.into());
             // Why its reviewer did not let it go on is worth more than why it wants to.
             let doubt = as_text(&asked["doubt"]);
             let why = unless_blank(doubt, as_text(&p["reason"])).to_owned();

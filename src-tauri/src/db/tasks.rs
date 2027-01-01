@@ -47,6 +47,7 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         compacts_next: r.get("compacts_next")?,
         is_compacting: r.get("is_compacting")?,
         doing: None,
+        wants: None,
         behind: String::new(),
         is_apart: false,
     })

@@ -19,33 +19,37 @@ export function AgentTalk({ talk, isDraft }: { talk: Talk[]; isDraft: boolean })
       <Asked text={asked} images={images} kept_in={kept_in} attached={attached} />
       {(answer || stage || made.length > 0) && (
         <div className={styles.said}>
-          <Puzzle does={stage ? 'work' : 'rest'} />
-          <div>
-            <h2 className={styles.author}>{aiNames[by]}</h2>
-            {stage && <Working since={asked_at}>{stageWords(t, stage, isDraft)}</Working>}
-            {made.length > 0 && (
-              <ul className={styles.made} aria-label={t`What it did`}>
-                {made.map((one, i) => {
-                  const Icon = one.is_gone
-                    ? CircleMinus
-                    : one.kind
-                      ? PIECE_ICONS[one.kind]
-                      : UserRound;
-                  const [did, what] = madeWords(t, one);
-                  return (
-                    <li key={i} className="arrives">
-                      <Icon size={15} aria-hidden />
-                      <span>
-                        {did} <b>{what}</b>
-                      </span>
-                      <Check size={14} aria-hidden />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {answer && <AgentText>{answer}</AgentText>}
-          </div>
+          <h2 className="visually-hidden">{aiNames[by]}</h2>
+          {stage && (
+            <div className={styles.line}>
+              <Puzzle does="work" />
+              <Working since={asked_at} from={8}>
+                {stageWords(t, stage, isDraft)}
+              </Working>
+            </div>
+          )}
+          {made.length > 0 && (
+            <ul className={styles.made} aria-label={t`What it did`}>
+              {made.map((one, i) => {
+                const Icon = one.is_gone
+                  ? CircleMinus
+                  : one.kind
+                    ? PIECE_ICONS[one.kind]
+                    : UserRound;
+                const [did, what] = madeWords(t, one);
+                return (
+                  <li key={i} className="arrives">
+                    <Icon size={15} aria-hidden />
+                    <span>
+                      {did} <b>{what}</b>
+                    </span>
+                    <Check size={14} aria-hidden />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {answer && <AgentText>{answer}</AgentText>}
         </div>
       )}
     </Fragment>

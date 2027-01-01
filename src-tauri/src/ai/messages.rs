@@ -1,6 +1,6 @@
 //! What is said in a conversation, whichever AI says it.
 
-use super::{Todo, permissions::Denier};
+use super::{Chore, Todo, known, permissions::Denier};
 use crate::common::{end_of, truncate_text};
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +51,12 @@ pub struct Message {
     pub text: String,
     /// Only for an action.
     pub verb: Option<Verb>,
+    /// What a command is for, as its AI says it, in its own language.
+    pub about: String,
+    /// The same, when it is one that the window has words for.
+    pub chore: Option<Chore>,
+    /// A command that only looks: after it all is as it was.
+    pub looks: bool,
     /// How it ended. Of a long one, only its end.
     pub result: String,
     /// How many lines of it came before those.
@@ -155,8 +161,10 @@ pub struct Attached {
 impl Message {
     /// An action that begins: how it goes is said later, by its id.
     pub(crate) fn begins(id: &str, verb: Verb, text: String) -> Self {
+        let line = if verb == Verb::Run { text.as_str() } else { "" };
+        let (chore, looks) = (known::chore(line), known::only_looks(line));
         let (kind, verb) = (MessageKind::Action, Some(verb));
-        Self { kind, text, verb, id: id.into(), live: true, ..Default::default() }
+        Self { kind, text, verb, chore, looks, id: id.into(), live: true, ..Default::default() }
     }
 
     /// What came back of it. How a command went is said at its end.

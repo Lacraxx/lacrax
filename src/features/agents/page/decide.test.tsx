@@ -1,8 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import type { Agent } from '@lacrax/lib/api';
 import { card, goTo, hook, open, proposal } from '@lacrax/test/agents';
 import { agent, agentPage, state, talk, task } from '@lacrax/test/backend';
-import { moveClock } from '@lacrax/test/clock';
+import { moveClock, stopClock } from '@lacrax/test/clock';
 
 moveClock();
 
@@ -92,17 +93,33 @@ test('what somebody changed by hand is approved again before it takes tasks', as
   expect(rust.asked('approve_agent')).toEqual([{ agent: 'mara', proposal: '', seen: 'changed' }]);
 });
 
-test('stopping and sending are two buttons, and none takes the place of the other', async () => {
-  const waits = agent({ is_waiting: true });
-  const { rust, person } = await open({ agents: [waits] }, { agent_page: proposal });
+test('while it is built the button stops it, also with something written for later', async () => {
+  const built = (builder: Agent['builder']) =>
+    state([], { agents: [agent({ is_waiting: !builder, builder })] });
+  const { rust, person } = await open(
+    { agents: [agent({ is_waiting: true })] },
+    { agent_page: proposal },
+  );
   await goTo(person, /^Mara/);
   await card();
-  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
-  await person.type(screen.getByRole('textbox', { name: 'Say how it should be' }), 'Shorter');
-  expect(send().disabled).toBe(false);
-  rust.answer('load_state', state([], { agents: [agent({ builder: 'claude' })] }));
+  const clock = stopClock();
+  const say = screen.getByRole('textbox', { name: 'Say how it should be' });
+  rust.answer('load_state', built('claude'));
   await rust.tell('tasks');
-  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
-  expect(send().disabled).toBe(true);
-  await person.clear(screen.getByRole('textbox', { name: 'Say how it should be' }));
+  const button = (name: string) => screen.queryByRole<HTMLButtonElement>('button', { name });
+  await person.type(say, 'Shorter');
+  // It cannot be sent until it ends
+  expect(button('Send')).toBeNull();
+  clock.pass(500);
+  await person.click(button('Stop')!);
+  expect(rust.asked('stop_agent')).toEqual([{ agent: 'mara' }]);
+  rust.answer('load_state', built(null));
+  await rust.tell('tasks');
+  await waitFor(() => expect(button('Send')!.disabled).toBe(false));
+  // It ended right when the person was going to stop it: that is not sent
+  await person.click(button('Send')!);
+  expect(rust.asked('tell_agent')).toEqual([]);
+  clock.pass(500);
+  await person.click(button('Send')!);
+  expect(rust.asked('tell_agent')).toHaveLength(1);
 });

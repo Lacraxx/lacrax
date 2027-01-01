@@ -226,10 +226,9 @@ test('a denial takes only words, and the comments wait for the next message', as
     permission(),
   );
   await inMain().findByText('1 comment');
-  const send = inMain().getByRole<HTMLButtonElement>('button', { name: 'Deny and send' });
-  expect(send.disabled).toBe(true);
+  expect(inMain().queryByRole('button', { name: 'Deny and send' })).toBeNull();
   await person.type(screen.getByRole('textbox', { name: 'Your message' }), 'Not that');
-  await person.click(send);
+  await person.click(inMain().getByRole('button', { name: 'Deny and send' }));
   expect(rust.asked('answer_permission')).toMatchObject([{ allow: false, message: 'Not that' }]);
   expect(rust.asked('send_message')).toEqual([]);
   expect(inMain().getByText('1 comment')).toBeTruthy();

@@ -189,11 +189,15 @@ fn is_ruled(settings: &str, command: &str) -> bool {
 
 /// Asks for a command if it has to, and does it. `mode` is how it goes on from there.
 fn run_command(settings: &str, mode: &mut String, id: &str, command: &str) -> bool {
+    // "powershell Get-Date": with its other tool, as it does now and then on Windows.
+    let (tool, command) =
+        command.strip_prefix("powershell ").map_or(("Bash", command), |c| ("PowerShell", c));
+    let input = json!({"command": command, "description": "Test"});
     say(
-        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]}}),
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": tool, "input": input}]}}),
     );
-    let e = json!({"tool_name": "Bash", "permission_mode": mode,
-        "tool_input": {"command": command, "description": "Test"}});
+    let e = json!({"tool_name": tool, "permission_mode": mode, "tool_input": input,
+        "cwd": env::current_dir().unwrap()});
     // Alone it only asks for what its rules say, and in the last mode those are the only ones too.
     let is_ruled = is_ruled(settings, command);
     let d = if is_ruled || !matches!(mode.as_str(), "auto" | "bypassPermissions") {

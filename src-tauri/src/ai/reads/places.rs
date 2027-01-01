@@ -2,6 +2,7 @@
 
 use super::commands::Takes;
 use crate::common::relative_path;
+use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
 /// Another computer, with any mix of the two bars that Windows takes.
@@ -42,6 +43,21 @@ pub(crate) fn is_inside(folder: &Path, from: &Path, path: &str) -> bool {
     // What does not exist is as safe as the nearest folder that does.
     let real = whole.ancestors().find_map(|p| p.canonicalize().ok());
     real.zip(folder.canonicalize().ok()).is_some_and(|(real, own)| real.starts_with(own))
+}
+
+/// Where a task can look, left on disk for the program that answers for it while it works.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Place {
+    pub folder: PathBuf,
+    pub given: Vec<PathBuf>,
+}
+
+impl Place {
+    /// `given` keep their real names of now: later, a link could lead somewhere else.
+    pub(crate) fn new<'a>(folder: &Path, given: impl Iterator<Item = &'a PathBuf>) -> Self {
+        let given = given.filter_map(|p| p.canonicalize().ok()).collect();
+        Self { folder: folder.to_owned(), given }
+    }
 }
 
 /// What a task can read without asking: its own folder, and those it was given.

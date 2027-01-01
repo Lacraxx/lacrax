@@ -3,7 +3,6 @@ import {
   Ban,
   Blocks,
   Bot,
-  ChevronRight,
   Eye,
   FilePlus,
   Globe,
@@ -14,14 +13,12 @@ import {
   SquareTerminal,
   Trash2,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type { Verb } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
 import { ChangeCount } from '@lacrax/features/task/code/ChangeCount';
 import { classes } from '@lacrax/utils/classes';
-import { fileName, formatSeconds } from '@lacrax/utils/format';
-import { OF_A_FILE, verbFor } from '@lacrax/utils/tasks';
-import { isChange, lastLine, type Step, summaryOf } from '@lacrax/utils/turns';
+import { formatSeconds } from '@lacrax/utils/format';
+import { isChange, lastLine, type Step, toldOf } from '@lacrax/utils/turns';
 import styles from './ConversationAction.module.css';
 
 const ICONS: Record<Verb, typeof Eye> = {
@@ -37,14 +34,6 @@ const ICONS: Record<Verb, typeof Eye> = {
   propose: ListTodo,
 };
 
-// What the person decided is told as theirs, once it is over: it is where they look for it later.
-const saidOf = (t: T, step: Step) =>
-  step.denied === 'person'
-    ? t`You denied`
-    : step.allowed && !step.live && !step.unfinished
-      ? t`You allowed`
-      : verbFor(t, step);
-
 // All there is to read of it: what was asked for, if it has many lines, and what came back.
 function outputOf(t: T, { text, result, live, unfinished }: Step) {
   const came =
@@ -53,16 +42,13 @@ function outputOf(t: T, { text, result, live, unfinished }: Step) {
   return [text.includes('\n') && text, came].filter(Boolean).join('\n\n');
 }
 
-// What the agent did, on what and how it ended. It opens to tell the whole of it.
+// What the agent did, in words, with its letters beside and how it ended. It opens to tell it all.
 export function ConversationAction({
   step,
-  asks,
   isToldNext,
   onOpenFile,
 }: {
   step: Step;
-  // It waits for the person to allow it.
-  asks: boolean;
   // Why it was denied is said in the one after it, which is of the same request.
   isToldNext: boolean;
   // To its changes. Without it, there are none of that file.
@@ -70,23 +56,19 @@ export function ConversationAction({
 }) {
   const t = useT();
   const { verb, text, denied, error } = step;
-  const kind = verb ?? 'use';
-  const Icon = denied ? Ban : ICONS[kind];
-  const [line = ''] = text.split('\n');
-  const name = OF_A_FILE.includes(kind) ? fileName(line) : line;
-  const folder = line.slice(0, line.length - name.length);
+  const Icon = denied ? Ban : ICONS[verb ?? 'use'];
+  const { words, code } = toldOf(t, step);
   const end = lastLine(step);
 
   const inside = (
     <>
       <Icon size={15} aria-hidden />
-      <span className={styles.verb}>{asks ? t`Asks` : saidOf(t, step)}</span>
-      <span className="code truncate" data-tip={text}>
-        {folder && <span className="muted">{folder}</span>}
-        {name}
+      <span className={classes(styles.verb, 'truncate')}>{words}</span>
+      <span className="code truncate muted" data-tip={text}>
+        {code}
       </span>
       <span className={styles.end}>
-        <HowItEnded step={step} asks={asks} end={end} />
+        <HowItEnded step={step} end={end} />
       </span>
     </>
   );
@@ -119,9 +101,8 @@ export function ConversationAction({
 }
 
 // At the end of its line. What went well says nothing there, except for a command.
-function HowItEnded({ step, asks, end }: { step: Step; asks: boolean; end: string }) {
+function HowItEnded({ step, end }: { step: Step; end: string }) {
   const t = useT();
-  if (asks) return <b className="brand-text">{t`Waits for your permission`}</b>;
   if (step.live) return <LoaderCircle size={14} className="spin" aria-label={t`Running`} />;
   if (step.unfinished) return t`It did not finish`;
   if (step.denied) return step.denied === 'time' && t`Denied`;
@@ -164,39 +145,4 @@ function WhyDenied({ step: { denied, result } }: { step: Step }) {
       </p>
     );
   return result && <p className={classes(styles.reply, 'selectable')}>{result}</p>;
-}
-
-// What it read or searched in a row, in one line that opens.
-export function LookedAt({ steps, children }: { steps: Step[]; children: ReactNode }) {
-  const t = useT();
-  const now = steps.find((step) => step.live);
-  return (
-    <details>
-      <summary className={styles.line}>
-        <Eye size={15} aria-hidden />
-        <span className="truncate muted">
-          {now ? `${verbFor(t, now)} ${now.text}` : <Summary of={summaryOf(t, steps)} plain />}
-        </span>
-        <ChevronRight size={14} className={styles.chevron} aria-hidden />
-        {now && (
-          <span className={styles.end}>
-            <LoaderCircle size={14} className="spin" aria-label={t`Running`} />
-          </span>
-        )}
-      </summary>
-      <div className={styles.inside}>{children}</div>
-    </details>
-  );
-}
-
-export function Summary({ of, plain }: { of: ReturnType<typeof summaryOf>; plain?: boolean }) {
-  return of.map(({ text, isName }, i) =>
-    isName && !plain ? (
-      <span key={i} className={styles.name}>
-        {text}
-      </span>
-    ) : (
-      text
-    ),
-  );
 }

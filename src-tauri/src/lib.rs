@@ -154,7 +154,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::load_state,
             commands::voice_info,
-            commands::bring_voice,
             commands::prepare_voice,
             commands::listen,
             commands::hear,

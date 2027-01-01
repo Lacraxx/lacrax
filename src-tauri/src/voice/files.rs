@@ -44,7 +44,7 @@ impl Place {
     pub(super) fn in_home(home: &Path) -> Self {
         Self(home.join("voice").join(EDITION))
     }
-    pub(super) fn at(folder: &String) -> Self {
+    pub(super) fn at(folder: impl Into<PathBuf>) -> Self {
         Self(folder.into())
     }
     pub(super) fn folder(&self) -> &Path {

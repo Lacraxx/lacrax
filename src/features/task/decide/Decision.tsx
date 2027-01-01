@@ -47,7 +47,7 @@ function Permission({ task, answer }: Parts) {
   return (
     <Card
       answer={answer}
-      title={requestTitle(t, d, whoDoes(app, task))}
+      title={requestTitle(t, d, whoDoes(app, task), task.wants)}
       actions={
         <>
           <Button variant="primary" disabled={busy} onClick={allow}>

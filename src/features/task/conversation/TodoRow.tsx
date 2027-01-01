@@ -1,17 +1,15 @@
 import { useT } from '@verbaly/react';
-import { type ReactNode, use, useState } from 'react';
-import { Following } from '@lacrax/components/talk/following';
+import { type ReactNode, useState } from 'react';
 import { ChangeCount } from '@lacrax/features/task/code/ChangeCount';
 import type { Todo } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { marksOf, resultsOf, type Step, summaryOf } from '@lacrax/utils/turns';
-import { Summary } from './ConversationAction';
 import styles from './TodoRow.module.css';
 
 // The corner that the logo is missing: not there yet, on its way, or in its place.
 const FRAME = 'M8.6 2.9H2.9v10.2h10.2V7.4';
 
-// A part of the work of an AI, by its own list. The one it is on is open, with what it does.
+// A part of the work of an AI, by its own list. What it does for it now is in the line above.
 export function TodoRow({
   todo: { text, state },
   steps,
@@ -26,14 +24,7 @@ export function TodoRow({
 }) {
   const t = useT();
   const isCut = isOver && state === 'now';
-  const [isOpen, setOpen] = useState(state === 'now');
-  const isFollowing = use(Following);
-  const [before, setBefore] = useState(state);
-  if (before !== state) {
-    setBefore(state);
-    if (state === 'now') setOpen(true);
-    else if (isFollowing) setOpen(false);
-  }
+  const [isOpen, setOpen] = useState(false);
 
   const words = {
     next: t.id('todo.next')`To do`,
@@ -78,17 +69,17 @@ export function TodoRow({
 // What it ran and what it changed or, with none of that, what it looked at. And what went wrong.
 function Results({ of: steps }: { of: Step[] }) {
   const t = useT();
-  const results = resultsOf(steps);
+  const results = resultsOf(t, steps);
   return (
     <>
       <span className={classes(styles.results, 'truncate')}>
         {results.map(({ name, lines }) => (
           <span key={name} className={styles.result}>
-            <span className="code">{name}</span>
+            <span>{name}</span>
             {lines && lines.added + lines.removed > 0 && <ChangeCount {...lines} />}
           </span>
         ))}
-        {!results.length && <Summary of={summaryOf(t, steps)} plain />}
+        {!results.length && summaryOf(t, steps)}
       </span>
       {marksOf(t, steps).map(({ text, isBad }) => (
         <span key={text} className={classes(styles.wrong, isBad && 'red')}>

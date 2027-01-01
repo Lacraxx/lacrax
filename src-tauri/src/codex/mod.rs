@@ -5,9 +5,9 @@ mod bridge;
 mod cli;
 mod events;
 mod permissions;
-mod reads;
 mod server;
 mod servers;
+mod shell;
 mod title;
 
 pub use account::account;

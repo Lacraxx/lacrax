@@ -3,6 +3,7 @@
   align-items: center;
   gap: 10px;
   min-height: 30px;
+  margin-left: -8px;
   padding: 0 8px;
   border-radius: var(--radius);
   font-size: var(--text-m);
@@ -59,7 +60,7 @@ summary.line:hover {
   font-size: var(--text-s);
 }
 .within {
-  margin: 0 0 6px 15px;
-  padding-left: 4px;
+  margin: 0 0 6px 7px;
+  padding-left: 20px;
   border-left: 1px solid var(--border);
 }

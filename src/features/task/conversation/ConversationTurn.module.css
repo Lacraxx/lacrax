@@ -1,16 +1,22 @@
-/* The margin where the icon of who did it goes, under all this. */
-.done,
+/* With nobody's name on its left, what it says begins at the edge. */
 .says {
-  margin-left: 36px;
+  margin-top: 14px;
   /* Only what is in sight is laid out: with thousands of lines, what moves next to them stuttered. */
   content-visibility: auto;
   contain-intrinsic-block-size: auto 240px;
-}
-.says {
-  margin-top: 2px;
 }
 .foot {
   display: flex;
   gap: 2px;
   margin: 6px 0 0 -8px;
+}
+/* Under the words of its line, and not under its icon. */
+.within {
+  margin-left: 28px;
+}
+.plan {
+  margin-top: 14px;
+}
+.under {
+  margin: 6px 0 0 36px;
 }

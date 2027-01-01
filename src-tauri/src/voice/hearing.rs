@@ -2,7 +2,7 @@
 
 use super::{
     files::Place,
-    text::{named, tidy},
+    text::{marked, named, tidy},
 };
 use crate::common::{Res, as_list, as_text};
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -233,8 +233,10 @@ fn dictation(
                 // Read whole it knows the names, but a long one would keep the person waiting.
                 let is_short = long / 6.0 * took <= LONGEST_READ && !live.trim().is_empty();
                 let read = is_short.then(|| w.read(&all, language, words)).transpose()?;
-                let text = read.filter(|t| !t.trim().is_empty()).unwrap_or(live);
-                say(json!({"said": named(tidy(&text, "").0.trim(), words)}));
+                let live = tidy(&live, "").0;
+                let read = read.filter(|t| !t.trim().is_empty());
+                let text = read.map_or_else(|| live.clone(), |t| marked(&tidy(&t, "").0, &live));
+                say(json!({"said": named(text.trim(), words)}));
                 return Ok(step_took(worked, long, pace.step));
             }
             Order::Forget => break,

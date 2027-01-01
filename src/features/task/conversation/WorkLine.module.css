@@ -1,0 +1,72 @@
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, auto) auto;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-top: 18px;
+  font-size: var(--text-m);
+}
+.icon {
+  display: grid;
+  place-items: center;
+}
+/* Its first letter is no closer to the word before than to the ones after. */
+.code {
+  margin-left: 7px;
+}
+/* All of the line opens it, and only its arrow is the button. */
+.opens {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.opens::after {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
+  border-radius: var(--radius);
+}
+.opens:hover::after {
+  background: var(--hover);
+}
+.opens:focus-visible {
+  outline: 0;
+}
+.opens:focus-visible::after {
+  outline: 2px solid var(--accent);
+}
+.opens svg {
+  transition: transform var(--base) var(--ease);
+}
+.opens[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+/* Whoever goes up to read still sees what it is doing. What passes under it fades. */
+.live {
+  position: sticky;
+  bottom: 6px;
+  z-index: 1;
+  background: var(--sheet);
+  box-shadow:
+    0 -10px 10px var(--sheet),
+    0 6px 0 var(--sheet);
+}
+/* Once its last piece is in, its answer takes its place. */
+.leaves {
+  animation: leaves var(--slow) 500ms var(--ease) forwards;
+}
+@keyframes leaves {
+  to {
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
+}

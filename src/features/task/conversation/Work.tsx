@@ -1,19 +1,16 @@
 import { useT } from '@verbaly/react';
 import { ArrowsToAxisDashedHorizontal, ChevronRight, Merge, MessageCircle } from 'lucide-react';
-import { useState } from 'react';
 import { AgentText } from '@lacrax/components/talk/AgentText';
 import { type OpenFile, Words } from '@lacrax/components/talk/Words';
 import type { FileChange, Todo } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { compactedLine } from '@lacrax/utils/context';
-import { blocksOf, clashLine, listedOf, marksOf, type Step, summaryOf } from '@lacrax/utils/turns';
-import { ConversationAction, LookedAt, Summary } from './ConversationAction';
+import { clashLine, listedOf, marksOf, type Step, summaryOf } from '@lacrax/utils/turns';
+import { ConversationAction } from './ConversationAction';
 import { TodoRow } from './TodoRow';
 import styles from './Work.module.css';
 
-interface Around {
-  // What is live waits for the person to allow it.
-  asks: boolean;
+export interface Around {
   // Who did it, by its name.
   who: string;
   changes: FileChange[];
@@ -21,35 +18,27 @@ interface Around {
   openFile?: OpenFile;
 }
 
-// What was done in a turn, in a box. With a list, by the parts of it.
+// What was done in a turn that is over, in one line. It opens to tell each thing.
 export function Work({
   steps,
   todos,
-  startsOpen,
-  isOver,
+  isOpen,
+  toggle,
   ...around
-}: { steps: Step[]; todos: Todo[]; startsOpen: boolean; isOver: boolean } & Around) {
+}: { steps: Step[]; todos: Todo[]; isOpen: boolean; toggle: () => void } & Around) {
   const t = useT();
-  // Open while it works. When it ends it stays so: nothing folds under who is reading.
-  const [isOpen, setOpen] = useState(startsOpen);
-  const isListed = todos.length > 0;
   const [many, done] = [todos.length, todos.filter((x) => x.state === 'done').length];
+  const counted =
+    many > 0 &&
+    (done === many
+      ? t`{${many} | one: # task done | other: # tasks done}`
+      : t`{${many} | one: ${done} of # task | other: ${done} of # tasks}`);
+  const summary = summaryOf(t, steps);
   const { before, parts } = listedOf(steps, todos);
   return (
-    <details className={styles.work} open={isOpen} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <ChevronRight size={15} className={styles.chevron} aria-hidden />
-        <span className="grow">
-          {isListed && (
-            <b>
-              {isOver && done === many
-                ? t`{${many} | one: # task done | other: # tasks done}`
-                : t`{${many} | one: ${done} of # task | other: ${done} of # tasks}`}
-            </b>
-          )}
-          {isListed && !isOpen && steps.length > 0 && '. '}
-          {(!isListed || !isOpen) && <Summary of={summaryOf(t, steps)} />}
-        </span>
+    <div className={styles.work}>
+      <button type="button" className={styles.line} aria-expanded={isOpen} onClick={toggle}>
+        <span>{[counted, summary].filter(Boolean).join('. ')}</span>
         {marksOf(t, steps)
           // Open, its own line already says it.
           .filter(({ isInside }) => !isInside || !isOpen)
@@ -58,30 +47,46 @@ export function Work({
               {text}
             </span>
           ))}
-      </summary>
+        <ChevronRight size={14} aria-hidden />
+      </button>
       {isOpen && (
-        <div className={classes(styles.steps, 'appears')}>
+        <div className="appears">
           <Steps of={before} {...around} />
-          {isListed && (
-            <ul aria-label={t`Its tasks`}>
-              {parts.map(({ todo, steps }) => (
-                <TodoRow key={todo.id} todo={todo} steps={steps} isOver={isOver}>
-                  <Steps of={steps} {...around} />
-                </TodoRow>
-              ))}
-            </ul>
-          )}
+          {many > 0 && <Plan parts={parts} isOver {...around} />}
         </div>
       )}
-    </details>
+    </div>
   );
 }
 
-// One after another. What it only looked at in a row, in one line.
-function Steps({ of: steps, ...around }: { of: Step[] } & Around) {
-  const { asks, who, changes, openChanges, openFile } = around;
+// The list that its AI made, with what came of each part.
+export function Plan({
+  parts,
+  isOver,
+  className,
+  ...around
+}: { parts: { todo: Todo; steps: Step[] }[]; isOver: boolean; className?: string } & Around) {
   const t = useT();
-  const row = (step: Step) => {
+  return (
+    <ul className={className} aria-label={t`Its tasks`}>
+      {parts.map(({ todo, steps }) => (
+        <TodoRow key={todo.id} todo={todo} steps={steps} isOver={isOver}>
+          <Steps of={steps} {...around} />
+        </TodoRow>
+      ))}
+    </ul>
+  );
+}
+
+// One after another, each one with its words.
+export function Steps({
+  of: steps,
+  className,
+  ...around
+}: { of: Step[]; className?: string } & Around) {
+  const { who, changes, openChanges, openFile } = around;
+  const t = useT();
+  const row = (step: Step, i: number) => {
     if (step.kind === 'text')
       return (
         <AgentText key={step.at} className={styles.said}>
@@ -120,25 +125,17 @@ function Steps({ of: steps, ...around }: { of: Step[] } & Around) {
       );
     const hasDiff = changes.some(({ path }) => path === step.text);
     // Codex asks for several files at once, and each one brings the same answer.
-    const next = steps[steps.indexOf(step) + 1];
+    const next = steps[i + 1];
     const isToldNext = next?.denied === step.denied && next?.result === step.result;
     return (
       <ConversationAction
         key={step.at}
         step={step}
-        asks={step.live && asks}
         isToldNext={isToldNext}
         onOpenFile={hasDiff ? () => openChanges(step.text) : undefined}
       />
     );
   };
-  return blocksOf(steps).map((block) =>
-    block.length > 1 ? (
-      <LookedAt key={block[0]!.at} steps={block}>
-        {block.map(row)}
-      </LookedAt>
-    ) : (
-      row(block[0]!)
-    ),
-  );
+  if (!steps.length) return null;
+  return <div className={classes(styles.steps, className)}>{steps.map(row)}</div>;
 }

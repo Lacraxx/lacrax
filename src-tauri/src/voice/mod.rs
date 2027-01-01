@@ -21,7 +21,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
     time::{Duration, Instant},
@@ -29,10 +29,13 @@ use std::{
 
 /// For what is left to write once the person stops.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The first time that it opens on a computer: its graphics card gets its programs ready.
+const FIRST: Duration = Duration::from_secs(60);
+const BEAT: Duration = Duration::from_millis(500);
+/// What the microphone gives each time.
+const PIECE: Duration = Duration::from_millis(80);
 /// It takes from 200 MB to 1 GB: with nobody speaking for this long, it goes.
 const IDLE: Duration = Duration::from_secs(300);
-/// Got ready, and then nobody spoke.
-const UNUSED: Duration = Duration::from_secs(45);
 /// What an installer can keep somebody waiting. With a common connection it takes one minute.
 const LONGEST: Duration = Duration::from_secs(240);
 /// How the words of any project are written, whatever language the person speaks.
@@ -53,8 +56,6 @@ pub enum VoiceStage {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct VoiceInfo {
     pub stage: VoiceStage,
-    /// From 0 to 1, how much of it is here.
-    pub share: f64,
     /// Why it could not come, or why it stopped hearing.
     pub error: Option<Problem>,
 }
@@ -72,11 +73,16 @@ pub enum News {
     Heard(Heard),
 }
 
+/// Puts in its folder what it takes to hear. It asks now and then whether to go on.
+pub type Bring = Box<dyn Fn(&dyn Fn() -> bool) -> Res<()> + Send + Sync>;
+
 /// One dictation. All of it is kept until it ends: if the one that hears falls, another goes on.
 struct Talk {
     turn: u64,
     asked: Value,
     heard: Vec<Value>,
+    /// The one that hears has it. Until the voice is here, there is nobody to tell.
+    is_told: bool,
     is_ending: bool,
     has_fallen: bool,
     answer: Sender<Res<String>>,
@@ -90,7 +96,6 @@ struct Now {
     talk: Option<Talk>,
     answer: Option<Receiver<Res<String>>>,
     used_at: Option<Instant>,
-    has_heard: bool,
 }
 
 impl Now {
@@ -99,14 +104,26 @@ impl Now {
             input.say(v);
         }
     }
+
+    /// All that was said so far, to one that has just opened.
+    fn tell(&mut self) {
+        let Some(mut talk) = self.talk.take() else { return };
+        self.say(&talk.asked);
+        talk.heard.iter().for_each(|v| self.say(v));
+        if talk.is_ending {
+            self.say(&json!({"stop": true}));
+        }
+        talk.is_told = true;
+        self.talk = Some(talk);
+    }
 }
 
 pub struct Voice {
     /// This same one, that hears apart: if the engine breaks, Lacrax goes on.
     program: PathBuf,
     place: Place,
-    /// It is not of somebody who put it there by hand.
-    is_brought: bool,
+    /// Nothing when it is of somebody who put it there by hand.
+    bring: Option<Bring>,
     tell: Box<dyn Fn(News) + Send + Sync>,
     /// Why the last time it could not.
     error: Mutex<Option<Problem>>,
@@ -126,12 +143,23 @@ impl Voice {
         tell: impl Fn(News) + Send + Sync + 'static,
     ) -> Arc<Self> {
         let is_brought = own.is_none() && cfg!(all(windows, target_arch = "x86_64"));
-        let place = own
-            .map_or_else(|| Place::in_home(home), |p| Place::at(&p.to_string_lossy().into_owned()));
+        let place = own.map_or_else(|| Place::in_home(home), Place::at);
+        let far = place.clone();
+        let bring =
+            is_brought.then(|| Box::new(move |step: &dyn Fn() -> bool| far.bring(step)) as _);
+        Self::brought_by(program, place.folder(), bring, tell)
+    }
+
+    pub fn brought_by(
+        program: PathBuf,
+        folder: &Path,
+        bring: Option<Bring>,
+        tell: impl Fn(News) + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             program,
-            place,
-            is_brought,
+            place: Place::at(folder),
+            bring,
             tell: Box::new(tell),
             error: Mutex::default(),
             is_coming: AtomicBool::default(),
@@ -145,11 +173,10 @@ impl Voice {
         let stage = match () {
             () if self.place.is_ready() => VoiceStage::Ready,
             () if self.is_coming.load(SeqCst) => VoiceStage::Coming,
-            () if self.is_brought => VoiceStage::Missing,
+            () if self.bring.is_some() => VoiceStage::Missing,
             () => VoiceStage::None,
         };
-        let share = if stage == VoiceStage::Ready { 1.0 } else { self.place.share() };
-        VoiceInfo { stage, share, error: lock(&self.error).clone() }
+        VoiceInfo { stage, error: lock(&self.error).clone() }
     }
 
     fn tell_info(&self) {
@@ -161,15 +188,22 @@ impl Voice {
         // Lacrax was about to close for a new version, and that could not be put in.
         self.is_leaving.store(false, SeqCst);
         self.try_it_out();
-        if !self.is_brought || self.place.is_ready() || self.is_coming.swap(true, SeqCst) {
+        if self.bring.is_none() || self.place.is_ready() || self.is_coming.swap(true, SeqCst) {
             return;
         }
         let voice = self.clone();
         thread::spawn(move || {
             *lock(&voice.error) = None;
-            let came = voice.bring(&|_| ());
+            let goes_on = || !voice.is_leaving.load(SeqCst);
+            let came = voice.bring.as_ref().map_or(Ok(()), |bring| bring(&goes_on));
             voice.is_coming.store(false, SeqCst);
-            *lock(&voice.error) = came.err();
+            // Somebody may be speaking since before it was here.
+            if let Err(why) = came.and_then(|()| voice.begin()) {
+                *lock(&voice.error) = Some(why.clone());
+                if let Some(talk) = lock(&voice.now).talk.take() {
+                    let _ = talk.answer.send(Err(why));
+                }
+            }
             voice.tell_info();
             voice.try_it_out();
         });
@@ -180,19 +214,6 @@ impl Voice {
         if self.place.is_ready() && self.place.speed().is_none() {
             let _ = self.prepare();
         }
-    }
-
-    fn bring(&self, told: &dyn Fn(f64)) -> Res<()> {
-        let last = Mutex::new(-1);
-        self.place.bring(&|| {
-            let share = self.place.share();
-            let percent = (share * 100.0) as i32;
-            if std::mem::replace(&mut *lock(&last), percent) != percent {
-                told(share);
-                self.tell_info();
-            }
-            !self.is_leaving.load(SeqCst)
-        })
     }
 
     /// Before Lacrax closes: what is on its way is left as it is, and goes on the next time.
@@ -210,7 +231,7 @@ impl Voice {
         }
     }
 
-    /// Opening takes a second or two: the person is about to speak.
+    /// Opening takes a second or two: the person is where they write, and may be about to speak.
     pub fn prepare(self: &Arc<Self>) -> Res<()> {
         if !self.place.is_ready() {
             return Err(Reason::VoiceNotBrought.into());
@@ -231,7 +252,6 @@ impl Voice {
         now.ears += 1;
         let id = now.ears;
         now.ear = Some((id, pipe.input.clone()));
-        now.has_heard = false;
         self.open.fetch_add(1, SeqCst);
         let voice = self.clone();
         thread::spawn(move || voice.follow(id, pipe, is_plain));
@@ -240,25 +260,44 @@ impl Voice {
         Ok(())
     }
 
-    /// `names`: of what the person works with, for them to be written as they are.
+    /// `names`: as they are written. With the voice on its way, what is said waits for it here.
     pub fn listen(self: &Arc<Self>, language: &str, names: &[String]) -> Res<()> {
-        if !self.place.is_ready() {
+        if self.info().stage == VoiceStage::None {
             return Err(Reason::VoiceNotBrought.into());
         }
         *lock(&self.error) = None;
-        let mut now = lock(&self.now);
-        self.open(&mut now)?;
         let known = names.iter().map(String::as_str).chain(KNOWN.split(' '));
         let words: Vec<_> = known.filter(|w| !w.trim().is_empty()).collect();
-        now.turns += 1;
-        let turn = now.turns;
-        let asked = json!({"listen": {"turn": turn, "language": language, "words": words}});
-        now.say(&asked);
-        let (answer, answered) = mpsc::channel();
-        now.answer = Some(answered);
-        let heard = Vec::new();
-        now.talk = Some(Talk { turn, asked, heard, is_ending: false, has_fallen: false, answer });
-        now.has_heard = true;
+        {
+            let mut now = lock(&self.now);
+            now.turns += 1;
+            let turn = now.turns;
+            let asked = json!({"listen": {"turn": turn, "language": language, "words": words}});
+            let (answer, answered) = mpsc::channel();
+            now.answer = Some(answered);
+            now.talk = Some(Talk {
+                turn,
+                asked,
+                heard: Vec::new(),
+                is_told: false,
+                is_ending: false,
+                has_fallen: false,
+                answer,
+            });
+        }
+        if !self.place.is_ready() {
+            self.get_ready();
+        }
+        self.begin()
+    }
+
+    /// What is being said, to the one that hears, as soon as there can be one.
+    fn begin(self: &Arc<Self>) -> Res<()> {
+        let mut now = lock(&self.now);
+        if self.place.is_ready() && now.talk.as_ref().is_some_and(|talk| !talk.is_told) {
+            self.open(&mut now)?;
+            now.tell();
+        }
         Ok(())
     }
 
@@ -266,7 +305,7 @@ impl Voice {
     pub fn hear(&self, samples: &[u8]) {
         let v = json!({"hear": BASE64_STANDARD.encode(samples)});
         let mut now = lock(&self.now);
-        if now.talk.is_some() {
+        if now.talk.as_ref().is_some_and(|talk| talk.is_told) {
             now.say(&v);
         }
         if let Some(talk) = &mut now.talk {
@@ -276,15 +315,30 @@ impl Voice {
 
     /// All that was said, once the last of it is written.
     pub fn stop(&self) -> Res<String> {
-        let (answer, turn) = {
+        let (answer, turn, long) = {
             let mut now = lock(&self.now);
+            let is_told = now.talk.as_ref().is_some_and(|talk| talk.is_told);
+            if is_told {
+                now.say(&json!({"stop": true}));
+            }
+            let mut long = 0;
             if let Some(talk) = &mut now.talk {
                 talk.is_ending = true;
+                // One that begins now has all of it left to hear.
+                long = if is_told { 0 } else { talk.heard.len() };
             }
-            now.say(&json!({"stop": true}));
-            (now.answer.take().ok_or(Reason::VoiceFailed)?, now.turns)
+            (now.answer.take().ok_or(Reason::VoiceFailed)?, now.turns, long as u32)
         };
-        let said = answer.recv_timeout(PATIENCE);
+        let first = if self.place.speed().is_none() { FIRST } else { Duration::ZERO };
+        let mut left = PATIENCE + first + PIECE * long;
+        let said = loop {
+            match answer.recv_timeout(BEAT) {
+                // As long as it takes to come: whoever does not want to wait leaves it.
+                Err(RecvTimeoutError::Timeout) if self.is_coming.load(SeqCst) => {}
+                Err(RecvTimeoutError::Timeout) if left > BEAT => left -= BEAT,
+                said => break said,
+            }
+        };
         let mut now = lock(&self.now);
         now.used_at = Some(Instant::now());
         // Another one may have begun meanwhile, and it goes on.
@@ -345,12 +399,8 @@ impl Voice {
         };
         if !talk.has_fallen && !is_plain && self.open(&mut now).is_ok() {
             talk.has_fallen = true;
-            now.say(&talk.asked);
-            talk.heard.iter().for_each(|v| now.say(v));
-            if talk.is_ending {
-                now.say(&json!({"stop": true}));
-            }
             now.talk = Some(talk);
+            now.tell();
             return;
         }
         drop(now);
@@ -367,10 +417,7 @@ impl Voice {
             if now.ear.as_ref().is_none_or(|(own, _)| *own != id) {
                 return;
             }
-            // While it is tried out nobody speaks, and an old computer takes its time.
-            let is_unused = !now.has_heard && self.place.speed().is_some();
-            let patience = if is_unused { UNUSED } else { IDLE };
-            let is_idle = now.used_at.is_some_and(|at| at.elapsed() > patience);
+            let is_idle = now.used_at.is_some_and(|at| at.elapsed() > IDLE);
             if now.talk.is_none() && is_idle {
                 if let Some((_, input)) = now.ear.take() {
                     input.close();

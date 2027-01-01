@@ -5,8 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SHELL: &str = r#""C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe""#;
-
 /// A copy with a file in it, next to something that is not its business.
 fn copy() -> (TestFolder, PathBuf) {
     let place = TestFolder::new();
@@ -18,47 +16,7 @@ fn copy() -> (TestFolder, PathBuf) {
 }
 
 fn reads(script: &str, from: &Path, copy: &Path) -> bool {
-    is_plain_read(script, &Reach { folder: copy, given: &[], from }, true)
-}
-
-fn alone(line: &str, copy: &Path) -> bool {
-    only_reads(line, &Reach { folder: copy, given: &[], from: copy }, true)
-}
-
-#[test]
-#[cfg(unix)]
-fn out_of_windows_its_shell_is_one_more_file_and_is_shown_as_it_is() {
-    let (_place, copy) = copy();
-    let shell = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
-    for shell in [shell, SHELL, "/bin/bash"] {
-        let line = format!("{shell} -Command 'rg --files'");
-        assert_eq!(script(&line), None, "{shell}");
-        assert!(!alone(&line, &copy), "{shell}");
-    }
-}
-
-#[test]
-#[cfg(windows)]
-fn the_person_reads_what_runs_and_not_the_shell() {
-    let of = |rest: &str| script(&format!("{SHELL} {rest}"));
-    assert_eq!(of("-Command 'rg --files'").unwrap(), "rg --files");
-    let quoted = r#"-Command "git commit -m \"Add note\"; Get-Content src\\a.ts""#;
-    assert_eq!(of(quoted).unwrap(), r#"git commit -m "Add note"; Get-Content src\a.ts"#);
-    assert_eq!(of("-NoProfile -Command 'node --test'").unwrap(), "node --test");
-    // Anything else is shown whole, as it came.
-    for odd in ["-EncodedCommand abc", "-Command a b", "-File x.ps1", "-Command 'open"] {
-        assert_eq!(of(odd), None, "{odd}");
-    }
-    assert_eq!(script("cmd.exe /c dir"), None);
-    // One that is not of Windows is shown: it can be anything with that name.
-    for own in [
-        "C:/copy/powershell.exe",
-        "powershell.exe",
-        "C:/Windows/../copy/pwsh.exe",
-        "'C:/Program Files/PowerShell/../../copy/pwsh.exe'",
-    ] {
-        assert_eq!(script(&format!("{own} -Command 'npm test'")), None, "{own}");
-    }
+    only_looks(script, &Reach { folder: copy, given: &[], from }, true)
 }
 
 #[test]
@@ -91,6 +49,86 @@ fn plain_readings_of_the_copy_do_not_wait() {
     assert!(reads("Get-Content ../README.md", &copy.join("src"), &copy));
     // An edit names its file as it is: there, a bracket is only a letter.
     assert!(is_inside(&copy, &copy, "app/[id]/page.tsx"));
+}
+
+#[test]
+fn what_the_computer_says_of_itself_does_not_wait() {
+    let (_place, copy) = copy();
+    for s in [
+        // As Claude asked for the hour, and the person had to say yes.
+        r#"Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; (Get-TimeZone).DisplayName"#,
+        "Get-Date",
+        "(Get-Date).DayOfWeek",
+        "Get-Process | Select-Object -First 3",
+        "Get-Process -Name node | Sort-Object CPU -Descending | Select-Object -First 5",
+        "(Get-Process | Select-Object -First 1).Name",
+        "$PSVersionTable",
+        "$PSVersionTable.PSVersion",
+        "($PSVersionTable).PSVersion.Major",
+        "node --version",
+        "node --version; node -v; git --version; python --version",
+        "(Get-Content src/cart.ts).Length",
+        "(Get-ChildItem src | Select-String total).Count",
+    ] {
+        assert!(reads(s, &copy, &copy), "{s}");
+        assert!(says_it_looks(s), "{s}");
+    }
+    // Told by its words, it does not matter where it looked: nobody is letting it through.
+    assert!(says_it_looks("Get-Content C:/other/a.txt") && !says_it_looks("npm test"));
+}
+
+#[test]
+fn what_only_looks_like_it_waits() {
+    let (_place, copy) = copy();
+    for s in [
+        // With nothing behind them they run what comes next, or a program of the project.
+        "node",
+        "python",
+        "python -v",
+        "node --version x.js",
+        "node x.js --version",
+        "node '--version'",
+        "./node --version",
+        "./node.exe --version",
+        // Its ".npmrc" can say where the npm to run is, and that one was run (npm 11, Windows).
+        "npm --version",
+        "npm -v",
+        "yarn --version",
+        "pnpm --version",
+        "cargo --version",
+        "dotnet --version",
+        "npx tool --version",
+        "npm --version --prefix x",
+        "Get-Content a.ts | node --version",
+        "Set-Date 2020-01-01",
+        "Get-Date -Date (Remove-Item a.ts)",
+        "Get-Process -ComputerName other",
+        "Get-Process node | Stop-Process",
+        "(Get-Process node).Kill()",
+        "(Get-Date).AddDays(1)",
+        "(Get-Date",
+        "(Get-Date; Remove-Item a.ts)",
+        "(Get-Date)x",
+        "(Get-Date)..x",
+        "((Get-Date))",
+        "(Remove-Item a.ts).Name",
+        "Get-Date)",
+        "$PSVersionTable.Clear()",
+        "$PSVersionTable = 1",
+        "$PSVersionTables",
+        "Get-Content $PSVersionTable.PSEdition",
+        "Get-Content a.ts | Select-String $PSVersionTable",
+        "$PSVersion",
+        "$env:USERPROFILE",
+        "($env:KEY)",
+        "$(Get-Date)",
+        "(Get-Content ../secret.txt).Length",
+    ] {
+        assert!(!reads(s, &copy, &copy), "{s:?}");
+    }
+    // Alone nobody saw what it left in the folder, and git could run it. Its version is not that.
+    let alone = |s| only_looks(s, &Reach { folder: &copy, given: &[], from: &copy }, false);
+    assert!(!alone("git status") && alone("git --version") && alone("Get-Date"));
 }
 
 #[test]
@@ -208,7 +246,7 @@ fn with_an_agent_its_skills_are_read_too_and_nothing_next_to_them() {
     let of = |path: &str| crew.join(path).display().to_string();
     let reads_from = |from: &Path, skills: Option<PathBuf>, script: &str| {
         let given: Vec<_> = skills.iter().filter_map(|s| s.canonicalize().ok()).collect();
-        is_plain_read(script, &Reach { folder: &copy, given: &given, from }, true)
+        only_looks(script, &Reach { folder: &copy, given: &given, from }, true)
     };
     let reads = |script: &str| reads_from(&copy, Some(skills.clone()), script);
     let (post, all) = (of("skills/post/SKILL.md"), of("skills"));
@@ -248,22 +286,19 @@ fn skills_that_became_a_link_are_no_longer_those_it_was_given() {
     let given = [skills.canonicalize().unwrap()];
     let reach = Reach { folder: &copy, given: &given, from: &copy };
     let secret = format!("Get-Content '{}'", skills.join("secret.txt").display());
-    assert!(is_plain_read(&secret, &reach, true), "a file that is not there yet");
+    assert!(only_looks(&secret, &reach, true), "a file that is not there yet");
     fs::remove_dir(&skills).unwrap();
     let link = skills.display().to_string().replace('/', "\\");
     let mut make = std::process::Command::new("cmd");
     make.args(["/c", "mklink", "/J", &link]).arg(&*place);
     assert!(make.output().unwrap().status.success());
-    assert!(!is_plain_read(&secret, &reach, true), "it reads whatever the link leads to");
+    assert!(!only_looks(&secret, &reach, true), "it reads whatever the link leads to");
     fs::remove_dir(&skills).unwrap();
 }
 
 #[test]
-#[cfg(windows)]
 fn a_reading_is_told_by_its_files_also_when_its_copy_is_gone() {
-    let told = |script: &str| {
-        looked_at(&format!("{SHELL} -Command \"{script}\""), r"C:\gone\src", r"C:\gone", r"C:\crew")
-    };
+    let told = |script: &str| looked_at(script, r"C:\gone\src", r"C:\gone", r"C:\crew");
     let read = |name: &str| (Verb::Read, name.to_owned());
     let searched = |text: &str| (Verb::Search, text.to_owned());
     for (script, expected) in [
@@ -289,20 +324,9 @@ fn a_reading_is_told_by_its_files_also_when_its_copy_is_gone() {
         ("Get-Location", vec![]),
         ("Get-Location; Get-Content cart.ts", vec![]),
         ("node --test", vec![]),
+        // Of the computer, and not of its files.
+        ("Get-Date; Get-Content cart.ts", vec![]),
     ] {
         assert_eq!(told(script), expected, "{script}");
     }
-    assert_eq!(looked_at("./powershell.exe -Command 'rg x'", r"C:\gone", r"C:\gone", ""), []);
-}
-
-#[test]
-fn a_shell_that_comes_from_the_copy_is_not_trusted() {
-    let (_place, copy) = copy();
-    let of_the_system = format!("{SHELL} -Command 'rg --files'");
-    assert_eq!(alone(&of_the_system, &copy), cfg!(windows));
-    // With the system inside of the copy, its shell is one more file that the agent can change.
-    assert!(!alone(&of_the_system, Path::new("C:/Windows")));
-    let own = copy.join("powershell.exe").display().to_string().replace('\\', "/");
-    assert!(!alone(&format!("{own} -Command 'rg --files'"), &copy));
-    assert!(!alone("powershell.exe -Command 'rg --files'", &copy));
 }

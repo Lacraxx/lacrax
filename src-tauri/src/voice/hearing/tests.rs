@@ -76,6 +76,13 @@ fn what_is_heard_is_told_as_it_comes_and_read_again_at_the_end() {
 }
 
 #[test]
+fn a_mark_that_was_seen_is_still_there_once_it_is_read_again() {
+    let mut w = Fake { reads: Some("hola lacrax que tal".into()), ..Default::default() };
+    let said = told(&mut w, vec![listen(), hear("Hola lacras. Que tal?"), Order::Stop]);
+    assert_eq!(said.last(), Some(&json!({"said": "Hola Lacrax. Que tal?"})));
+}
+
+#[test]
 fn if_reading_it_again_gives_nothing_what_was_heard_stays() {
     let mut w = Fake::default();
     let said = told(&mut w, vec![listen(), hear("hola"), Order::Stop]);

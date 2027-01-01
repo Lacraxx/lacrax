@@ -3,17 +3,24 @@ import { expect, test } from 'vitest';
 import type { Message, Verb } from '@lacrax/lib/api';
 import { applyLanguage } from '@lacrax/lib/i18n';
 import { message } from '@lacrax/test/backend';
-import { blocksOf, hasColumns, lastLine, marksOf, partsOf, summaryOf, turnsOf } from './turns';
+import {
+  hasColumns,
+  lastLine,
+  marksOf,
+  onlyLooked,
+  partsOf,
+  resultsOf,
+  summaryOf,
+  toldOf,
+  turnsOf,
+} from './turns';
 
 const { t } = verbaly;
 const you = (text: string) => message({ kind: 'user', text });
 const says = (text: string) => message({ text });
 const did = (verb: Verb, text: string, change: Partial<Message> = {}) =>
   message({ kind: 'action', verb, text, ...change });
-const summary = (...work: Message[]) =>
-  summaryOf(t, turnsOf(work, 'running')[0]!.work)
-    .map(({ text }) => text)
-    .join('');
+const summary = (...work: Message[]) => summaryOf(t, turnsOf(work, 'running')[0]!.work);
 
 test('where two changes met and nothing was done, that is what its work says', () => {
   const clash = message({ kind: 'clash', text: 'src/cart.ts' });
@@ -51,31 +58,61 @@ test('while it works, or if it stopped, the last thing it said is not its answer
     expect(answers(status)).toEqual(['One', 'Half wa']);
 });
 
-test('what it is on now is told once, and what may be its answer is in its place', () => {
-  const parts = (status: Parameters<typeof turnsOf>[1], ...work: Message[]) => {
-    const [turn] = turnsOf([you('Fix it'), ...work], status);
-    const { done, now, words, isBoxed } = partsOf(turn!, status === 'running');
-    return [done.map((x) => x.text), now?.text, words.map((x) => x.text), isBoxed];
+test('what it is on now is told once, and the last thing it said is in its place', () => {
+  const parts = (status: 'works' | 'asks' | 'over', ...work: Message[]) => {
+    const [turn] = turnsOf([you('Fix it'), ...work], status === 'over' ? 'idle' : 'running');
+    const { done, now, words, isWriting } = partsOf(turn!, status);
+    return [done.map((x) => x.text), now?.text, words?.text, isWriting];
   };
   const live = { live: true };
   const look = [says('Let me look'), did('read', 'a.ts')];
-  expect(parts('running')).toEqual([[], undefined, [], false]);
-  expect(parts('running', ...look)).toEqual([['Let me look', 'a.ts'], undefined, [], true]);
-  expect(parts('running', ...look, did('run', 'npm test', live))).toEqual([
-    ['Let me look', 'a.ts'],
-    'npm test',
-    [],
-    true,
-  ]);
+  const test = did('run', 'npm test', live);
+  expect(parts('works')).toEqual([[], undefined, undefined, false]);
+  // Its words stay while it goes on: they are not taken from who is reading them
+  expect(parts('works', ...look)).toEqual([['a.ts'], undefined, 'Let me look', false]);
+  expect(parts('works', ...look, test)).toEqual([['a.ts'], 'npm test', 'Let me look', false]);
   // Several at once: the last one, and the rest where they will stay
   const [one, two] = [did('read', 'b.ts', live), did('read', 'c.ts', live)];
-  expect(parts('running', one, two)).toEqual([['b.ts'], 'c.ts', [], true]);
+  expect(parts('works', one, two)).toEqual([['b.ts'], 'c.ts', undefined, false]);
   // Nothing moves when it ends: its words were already where its answer goes
   const said = ['Let me look', 'a.ts'];
-  expect(parts('running', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
-  expect(parts('idle', ...look, says('Fixed'))).toEqual([said, undefined, ['Fixed'], true]);
-  // It was stopped before doing anything: all it said is there
-  expect(parts('stopped', says('Half wa'))).toEqual([[], undefined, ['Half wa'], false]);
+  expect(parts('works', ...look, says('Fixed'))).toEqual([said, undefined, 'Fixed', true]);
+  expect(parts('over', ...look, says('Fixed'))).toEqual([said, undefined, 'Fixed', false]);
+  // What it asks for is in its card, and nowhere else
+  expect(parts('asks', ...look, test)).toEqual([['a.ts'], undefined, 'Let me look', false]);
+});
+
+test('what only looked is told from what left something different', () => {
+  const looks = { looks: true };
+  const hour = did('run', 'Get-Date', looks);
+  expect(onlyLooked([says('Let me look'), did('read', 'a.ts'), hour])).toBe(true);
+  // One that found nothing ends with an error, and it is still a look
+  expect(onlyLooked([did('run', 'grep x .', { looks: true, error: true })])).toBe(true);
+  for (const more of [
+    did('run', 'npm test'),
+    did('edit', 'a.ts'),
+    did('run', 'ls', { looks: true, denied: 'person' }),
+    message({ kind: 'said', text: 'In blue' }),
+  ])
+    expect(onlyLooked([hour, more])).toBe(false);
+});
+
+test('each thing is told with words: those of the window, or those of its AI', () => {
+  const words = (step: Message) => Object.values(toldOf(t, step));
+  const [live, about] = [{ live: true }, 'Shows the date.'];
+  expect(words(did('read', 'src/a.ts', live))).toEqual(['Reads a.ts', 'src/a.ts', true]);
+  expect(words(did('edit', 'a.ts'))).toEqual(['Edited a.ts', '', true]);
+  const test = { chore: 'test', about: 'Run Vitest' } as const;
+  expect(words(did('run', 'npm test', { ...test, ...live }))[0]).toBe('Runs the tests');
+  expect(words(did('run', 'npm test', test))).toEqual(['Ran the tests', 'npm test', true]);
+  expect(words(did('run', 'date', { about }))).toEqual(['Shows the date', 'date', true]);
+  // With no words for it, its letters are needed
+  expect(words(did('run', 'make\nall', live))).toEqual(['Runs', 'make', false]);
+  // What the person decided is told as theirs, and only once it is over
+  const allowed = { ...test, allowed: true };
+  expect(words(did('run', 'npm test', allowed))[0]).toBe('You allowed');
+  expect(words(did('run', 'npm test', { ...allowed, ...live }))[0]).toBe('Runs the tests');
+  expect(words(did('run', 'npm test', { denied: 'person', error: true }))[0]).toBe('You denied');
 });
 
 test('what is summed up between two turns is in none of them, and in the middle of one it is', () => {
@@ -86,38 +123,14 @@ test('what is summed up between two turns is in none of them, and in the middle 
   expect(rest).toEqual([]);
 
   const work = [you('Fix it'), did('edit', 'a.ts'), summed({ live: true })];
-  const [turn] = turnsOf(work, 'running');
-  const { done, now, isBoxed } = partsOf(turn!, true);
-  expect([now?.kind, done.length, isBoxed]).toEqual(['compacted', 1, true]);
-  // With nothing else done there is no box to open: its line is enough.
-  const only = turnsOf([you('Hi'), summed(), says('Hello')], 'idle')[0]!;
-  expect([partsOf(only, false).isBoxed, partsOf(only, false).done.length]).toEqual([false, 1]);
+  const { done, now } = partsOf(turnsOf(work, 'running')[0]!, 'works');
+  expect([now?.kind, done.length]).toEqual(['compacted', 1]);
 
   const marks = (change: Partial<Message>) =>
     marksOf(t, [did('edit', 'a.ts'), summed(change)]).map((x) => x.text);
   expect(marks({})).toEqual(['It compacted the conversation']);
   for (const change of [{ live: true }, { error: true }, { unfinished: true }])
     expect(marks(change)).toEqual([]);
-});
-
-test('only what it looks at goes together: a change, a command or a failure stands alone', () => {
-  const [turn] = turnsOf(
-    [
-      did('read', 'a.ts'),
-      did('search', 'cart'),
-      did('edit', 'a.ts'),
-      did('edit', 'b.ts'),
-      did('read', 'secret', { denied: 'person', error: true }),
-      did('read', 'gone.ts', { error: true }),
-      did('read', 'c.ts'),
-      did('use', 'browser click'),
-    ],
-    'running',
-  );
-  const blocks = blocksOf(turn!.work).map((block) => block.map(({ text }) => text));
-  expect(blocks[0]).toEqual(['a.ts', 'cart']);
-  expect(blocks.slice(1).every((block) => block.length === 1)).toBe(true);
-  expect(blocks).toHaveLength(7);
 });
 
 test('the summary names the files it changed and the commands it ran', async () => {
@@ -128,15 +141,18 @@ test('the summary names the files it changed and the commands it ran', async () 
     did('edit', 'src/new.ts'),
     did('edit', 'src/cart.ts'),
     did('delete', 'src/old.ts'),
-    did('run', 'npm test'),
-    did('run', 'npm test'),
+    did('run', 'npm test', { chore: 'test' }),
+    did('run', 'node a.js'),
+    did('run', 'npm test -- a', { chore: 'test' }),
+    did('run', 'git status', { looks: true }),
   ];
+  // What it only looked at is not what the person wants to know of it
   expect(summary(...work)).toBe(
-    'Wrote new.ts, edited cart.ts, deleted old.ts, ran npm test, and read 2 files',
+    'Wrote new.ts, edited cart.ts, deleted old.ts, ran node a.js, and ran the tests',
   );
   await applyLanguage('es');
   expect(summary(...work)).toBe(
-    'Escribió new.ts, editó cart.ts, borró old.ts, ejecutó npm test y leyó 2 archivos',
+    'Escribió new.ts, cambió cart.ts, borró old.ts, ejecutó node a.js y ejecutó las pruebas',
   );
 });
 
@@ -145,6 +161,9 @@ test('with many, it names the first ones and counts the rest', () => {
   expect(summary(...files)).toBe('Edited a.ts, b.ts, c.ts, and 2 more');
   expect(summary(did('read', 'src/a.ts'))).toBe('Read a.ts');
   expect(summary(did('search', 'cart'), did('search', 'price'))).toBe('Searched 2 times');
+  const [ls, pwd] = ['ls', 'pwd'].map((x) => did('run', x, { looks: true }));
+  expect(summary(did('read', 'a.ts'), ls!)).toBe('Read a.ts and ran ls');
+  expect(summary(ls!, pwd!)).toBe('Ran 2 commands');
 });
 
 test('what has not ended is not told as done, not even in the summary', () => {
@@ -161,7 +180,7 @@ test('a change that failed did not happen, and a command that failed did run', (
 });
 
 test('a plan has no name to say', () => {
-  expect(summary(did('read', 'a.ts'), did('propose', ''))).toBe('Proposed a plan and read a.ts');
+  expect(summary(did('read', 'a.ts'), did('propose', ''))).toBe('Proposed a plan');
 });
 
 test('a command that failed and then passed is no longer news', () => {
@@ -169,11 +188,24 @@ test('a command that failed and then passed is no longer news', () => {
   const failed = did('run', 'npm test', { error: true });
   expect(marks(failed)).toEqual([{ text: '1 command failed', isBad: true }]);
   expect(marks(failed, did('run', 'npm test'))).toEqual([]);
+  // One that only looks and finds nothing says it with an error
+  expect(marks(did('run', 'grep x .', { looks: true, error: true }))).toEqual([]);
   expect(marks(did('run', 'rm all', { denied: 'person', error: true }))).toEqual([
     { text: 'You denied 1', isBad: false },
   ]);
   expect(marks(did('run', 'npm test', { unfinished: true }))).toEqual([
     { text: 'It did not finish', isBad: false },
+  ]);
+});
+
+test('what came of a part is what it changed and ran, each thing once', () => {
+  const lines = { added: 2, removed: 1 };
+  const test = did('run', 'npm test', { chore: 'test' });
+  const look = did('run', 'ls', { looks: true });
+  const edits = [did('edit', 'src/a.ts', { lines }), did('edit', 'src/a.ts', { lines })];
+  expect(resultsOf(t, [look, ...edits, test, test])).toEqual([
+    { name: 'Ran the tests' },
+    { name: 'a.ts', lines: { added: 4, removed: 2 } },
   ]);
 });
 

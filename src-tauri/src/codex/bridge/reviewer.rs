@@ -5,9 +5,8 @@ use crate::{
     ai::{Run, leaving::leaves, said},
     codex::{
         permissions::{CHANGE, plain_command},
-        reads,
         server::{Server, check_guard, guarded},
-        servers,
+        servers, shell,
     },
     common::{Reason, Res, as_list, as_text},
 };
@@ -23,7 +22,7 @@ pub(super) fn step(asked: &Value) -> Option<Value> {
     }
     // A tool of a server, or an answer to a running command: there is no way to ask for them.
     let line = plain_command(p).filter(|_| asked["method"] != "mcpServer/elicitation/request")?;
-    let script = reads::script(line).unwrap_or_else(|| line.into());
+    let script = shell::script(line).unwrap_or_else(|| line.into());
     let told = json!({"cmd": script, "workdir": p["cwd"]}).to_string();
     (!leaves(&script)).then(|| {
         json!({"type": "function_call", "call_id": "step", "name": "exec_command", "arguments": told})

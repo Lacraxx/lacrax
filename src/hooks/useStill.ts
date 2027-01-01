@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 // As long as a double click: what was pressed a moment ago was something else.
-const STILL = 500;
+export const STILL = 500;
 
 // Whether what is under the mouse has been there long enough to be what the person meant to press.
 export function useStill(shown: string) {

@@ -101,6 +101,11 @@ impl Run {
         self.0.join("message.json")
     }
 
+    /// Where Claude Code can look without asking: its hook reads it for each permission.
+    pub(crate) fn place(&self) -> PathBuf {
+        self.0.join("place.json")
+    }
+
     /// What `lacrax codex` needs to know of its turn, or `lacrax check` of what it runs.
     pub fn job(&self) -> PathBuf {
         self.0.join("job.json")

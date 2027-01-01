@@ -155,6 +155,7 @@ test('what was put aside says what nobody read, and that it goes away with the t
     change: { added: 3 },
   });
   await person.click(inMain().getByText(/^You went back\./));
+  await person.click((await inMain().findAllByRole('button', { expanded: false })).at(-1)!);
   expect(await inMain().findByText('It did not read this message')).toBeTruthy();
   await person.click(inMain().getByRole('button', { name: /^More about this/ }));
   await person.click(screen.getByRole('menuitem', { name: 'Delete…' }));

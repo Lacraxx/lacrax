@@ -1,4 +1,13 @@
-import type { Decision, Message, Prompt, RequestKind, Status, Task, Verb } from '@lacrax/lib/api';
+import type {
+  Chore,
+  Decision,
+  Message,
+  Prompt,
+  RequestKind,
+  Status,
+  Task,
+  Verb,
+} from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
 import { aiNames } from './ais';
 import { fileName, formatMoment } from './format';
@@ -139,7 +148,16 @@ const requests = (t: T, who: string): Record<RequestKind, string> => ({
   plan: t`${who} proposes a plan and asks to start`,
   tool: t`${who} wants to use a tool`,
 });
-export const requestTitle = (t: T, d: Decision, who: string) => requests(t, who)[d.kind ?? 'tool'];
+// A command that the person knows by another name.
+const wantsTo = (t: T, who: string): Record<Chore, string> => ({
+  test: t`${who} wants to run the tests`,
+  install: t`${who} wants to install packages`,
+  commit: t`${who} wants to make a commit`,
+  push: t`${who} wants to upload to GitHub`,
+  pull_request: t`${who} wants to open a pull request`,
+});
+export const requestTitle = (t: T, d: Decision, who: string, wants?: Chore | null) =>
+  wants ? wantsTo(t, who)[wants] : requests(t, who)[d.kind ?? 'tool'];
 
 const EDITS: (RequestKind | undefined)[] = ['edit', 'write', 'delete', 'changes'];
 export const isEdit = (d: Decision) => EDITS.includes(d.kind);
@@ -156,6 +174,15 @@ export const verbs = (t: T): Record<Verb, [now: string, done: string]> => ({
   delegate: [t`Delegates`, t`Delegated`],
   use: [t`Uses`, t`Used`],
   propose: [t`Proposes a plan`, t`Proposed a plan`],
+});
+
+// What a command is for says more than its letters.
+export const chores = (t: T): Record<Chore, [now: string, done: string]> => ({
+  test: [t`Runs the tests`, t`Ran the tests`],
+  install: [t`Installs packages`, t`Installed packages`],
+  commit: [t`Makes a commit`, t`Made a commit`],
+  push: [t`Uploads to GitHub`, t`Uploaded to GitHub`],
+  pull_request: [t`Opens a pull request`, t`Opened a pull request`],
 });
 
 // A denied action never happened: it was asked. And of one that was cut short nobody knows.

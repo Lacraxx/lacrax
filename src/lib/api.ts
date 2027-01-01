@@ -40,7 +40,6 @@ export type * from './backend';
 export const api = {
   loadState: () => invoke<AppState>('load_state'),
   voiceInfo: () => invoke<VoiceInfo>('voice_info'),
-  bringVoice: () => invoke<void>('bring_voice'),
   prepareVoice: () => invoke<void>('prepare_voice'),
   // `names`: how those of what the person works with are written.
   listen: (language: string, names: string[]) => invoke<void>('listen', { language, names }),

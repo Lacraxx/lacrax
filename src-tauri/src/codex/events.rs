@@ -1,6 +1,6 @@
 //! What the events of a turn of Codex mean. The ones named `lacrax/` are written by `bridge/`.
 
-use super::{account::read_limits, reads};
+use super::{account::read_limits, shell};
 use crate::{
     ai::{Ai, EventReader, Finish, Lines, Message, MessageKind, Verb, permissions, said_in},
     common::{Reason, as_list, as_text, relative_path},
@@ -169,9 +169,9 @@ fn actions(folder: &str, agent: &str, item: &Value) -> Vec<(Verb, String)> {
         "commandExecution" => {
             let line = as_text(&item["command"]);
             let from = item["cwd"].as_str().unwrap_or(folder);
-            match reads::looked_at(line, from, folder, agent) {
+            match shell::looked_at(line, from, folder, agent) {
                 looks if !looks.is_empty() => looks,
-                _ => one(Verb::Run, reads::script(line).unwrap_or_else(|| line.into())),
+                _ => one(Verb::Run, shell::script(line).unwrap_or_else(|| line.into())),
             }
         }
         "fileChange" => {

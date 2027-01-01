@@ -1,6 +1,6 @@
 //! The short list of commands that only read, and what each one can be given.
 
-use super::line::Token;
+use super::line::{Token, VERSIONS};
 
 /// What each value has to be for its command to stay a reading.
 #[derive(Clone, Copy, PartialEq)]
@@ -132,6 +132,52 @@ const SOURCES: &[Reader] = &[
         is_exact: true,
     },
 ];
+
+/// What the computer says of itself: the hour, what is open in it, and its PowerShell.
+const SYSTEM: &[Reader] = &[
+    Reader {
+        names: &["get-date"],
+        switches: &["-asutc"],
+        flags: &[("-format", Text), ("-uformat", Text), ("-displayhint", Name)],
+        values: None,
+        is_exact: false,
+    },
+    Reader {
+        names: &["get-timezone", "gtz"],
+        switches: &["-listavailable"],
+        flags: &[("-id", Text), ("-name", Text)],
+        values: None,
+        is_exact: false,
+    },
+    Reader {
+        names: &["get-process", "gps", "ps"],
+        switches: &[],
+        flags: &[("-name", Text), ("-id", Number)],
+        values: Some((Text, Text)),
+        is_exact: false,
+    },
+    Reader { names: &[VERSIONS], switches: &[], flags: &[], values: None, is_exact: false },
+];
+
+/// Never npm, yarn, pnpm, cargo or dotnet: a file of the project can say which one to run.
+const VERSIONED: &[&str] = &[
+    "node", "bun", "deno", "python", "python3", "py", "pip", "git", "gh", "docker", "java", "php",
+    "ruby",
+];
+const VERSION: Reader = Reader {
+    names: VERSIONED,
+    switches: &["--version", "-v"],
+    flags: &[],
+    values: None,
+    is_exact: true,
+};
+
+/// Only that, and once: with nothing behind it, many of them wait to be told what to run.
+fn asks_version(name: &str, rest: &[Token]) -> bool {
+    let [Token::Word { text, quoted: false }] = rest else { return false };
+    // For Python that letter is another thing.
+    text == "--version" || (text == "-v" && name == "node")
+}
 
 /// With `--files`, or with what it looks for behind `-e`, everything without a flag is a place.
 const RG_FILES: Reader = Reader {
@@ -278,13 +324,17 @@ pub(super) fn reader_of(
         rest.iter().any(|t| matches!(t, Token::Word { text, .. } if flags.contains(&&**text)))
     };
     match (name.as_str(), rest) {
+        (name, rest) if is_first && VERSIONED.contains(&name) && asks_version(name, rest) => {
+            Some((&VERSION, rest))
+        }
         ("git", [Token::Word { text, quoted: false }, rest @ ..]) if is_first && with_git => {
             GIT.names.contains(&text.as_str()).then_some((&GIT, rest))
         }
         ("rg", rest) if is_first && says(&["--files", "-e", "--regexp"]) => Some((&RG_FILES, rest)),
         (name, rest) => {
-            let known = if is_first { SOURCES } else { FILTERS };
-            Some((known.iter().find(|r| r.names.contains(&name))?, rest))
+            let known = if is_first { [SOURCES, SYSTEM] } else { [FILTERS, &[]] };
+            let is_it = |r: &&Reader| r.names.iter().any(|n| n.eq_ignore_ascii_case(name));
+            Some((known.into_iter().flatten().find(is_it)?, rest))
         }
     }
 }

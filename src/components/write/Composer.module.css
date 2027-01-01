@@ -32,6 +32,15 @@
 .text[hidden] {
   display: none;
 }
+/* Only while there is not a word yet: most of the time they are there before it is seen. */
+.coming {
+  animation: late var(--base) 400ms backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
 .heard {
   overflow-y: auto;
   white-space: pre-wrap;

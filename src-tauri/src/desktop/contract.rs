@@ -46,6 +46,7 @@ fn types() -> String {
         db::ModelRecord,
         ai::MessageKind,
         ai::Verb,
+        ai::Chore,
         ai::Doing,
         engine::News,
         ai::Aside,

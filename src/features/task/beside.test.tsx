@@ -157,11 +157,12 @@ test('each file that the chat names leads to its changes, as many times as it is
     seen.push(this.dataset.path);
   });
   const go = (name: RegExp) => person.click(within(chat()!).getByRole('button', { name }));
-  await waitFor(() => go(/^Edited.*b\.ts/));
+  await waitFor(() => go(/^(What it has done|Edited )/));
+  await go(/^Edited b\.ts/);
   expect(seen).toEqual(['src/b.ts']);
-  await go(/^Edited.*a\.ts/);
-  await go(/^Edited.*b\.ts/);
-  await go(/^Edited.*b\.ts/);
+  await go(/^Edited a\.ts/);
+  await go(/^Edited b\.ts/);
+  await go(/^Edited b\.ts/);
   expect(seen).toEqual(['src/b.ts', 'src/a.ts', 'src/b.ts', 'src/b.ts']);
   // The keyboard goes on from that file
   const file = inPanel().getByRole('region', { name: 'src/b.ts' });

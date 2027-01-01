@@ -34,13 +34,15 @@ What Claude Code or Codex allows through its own settings, without asking, does 
 You choose it for each task, for each agent and for the new tasks. Lacrax never raises it by itself.
 
 - **Auto**, where new tasks begin. The agent works without asking you, and its own AI looks at each step before it runs: with Claude Code, its auto mode, and with Codex, its reviewer, which Lacrax asks one step at a time. What that reviewer does not let go on comes to you, and so does everything if it fails or is not there. With Codex, the edits of plain files of the project need no review, and the tools of a server always ask you. Some models of Claude have no auto mode: with those, it asks as in the next one.
-- **Ask for permission.** It asks before changing or running anything. With Codex, the commands that plainly read files of the project, the skills of its agent or what you attached do not wait.
+- **Ask for permission.** It asks before changing or running anything, but not before looking.
 - **Without asking.** It does everything, also deleting, uploading and publishing, with what your account can do. Nobody looks at it, and what you attached can be changed too. Choose it only if you would let that agent use your computer with nobody in front. Claude Code still asks before deleting what it takes for critical, such as your home folder.
-- **Plan only.** It reads and proposes. What it needs to run for that, it asks.
+- **Plan only.** It reads and proposes. What it needs to run for that, and does more than look, it asks.
+
+**Looking never asks, in any mode**: reading and searching in the project, in the skills of its agent or in what you attached, the state of git, the hour, what is open in your computer, or the version of a program. Lacrax has a short list of commands that do only that, and any command that is not plainly one of them asks as its mode says. Claude Code has its own list too, for the rest of its tools. In Auto, git is not in the list of Lacrax.
 
 In every mode but Without asking, what takes work out of your computer is asked for each time: `git push`, a pull request or a release with `gh`, and publishing with `npm`, `pnpm`, `yarn`, `bun`, `cargo` or `docker`. Lacrax knows them by the words of the command. Inside of a script or of another shell, only the reviewer can see them.
 
-What you attached is asked for in the same way: any edit in a folder of yours, and any command that names it and does more than plainly read it. With Claude Code also one that only reads, so it is told to look there with its own tools, which do not ask. A command that hides the name of that folder is only seen by the reviewer.
+What you attached is asked for in the same way: any edit in a folder of yours, and any command that names it and does more than plainly read it. With Claude Code also one that only reads, if it is not in PowerShell, so it is told to look there with its own tools, which do not ask. A command that hides the name of that folder is only seen by the reviewer.
 
 **A reviewer is an AI, and it can be wrong.** It stops what looks dangerous or what you did not ask for, but it is not a wall. A program that it or you let run, such as the tests of a project, can do anything your account can.
 
@@ -59,7 +61,7 @@ A task works in the folder of your project, on the branch that you have open, as
 
 - **It is told that what it did not change is yours**, and not to reset, restore, clean or stash it. It is told to commit, change branch, upload or publish only if you ask for it, and to put in a commit only the files that it changed. That is what its instructions say, and an AI can get it wrong: the reviewer and your permissions are what stops it.
 - **You can go back** to before any message. Only the files that the agent changed go back, each one to how it was, and what you have ready for a commit stays ready. A commit that is already made stays. If others changed those same files since then, Lacrax refuses instead of undoing it.
-- **What git ignores cannot come back**, such as a local database, nor a file over 50 MB that git does not know yet. In a folder without git that holds more than 1 GB, the largest files stay out too. That is why a `.env` file that git ignores is asked for before it is changed, also in Auto: any edit of it, and any command that names it. Inside of a script, only the reviewer can see it.
+- **What git ignores cannot come back**, such as a local database, nor a file over 50 MB that git does not know yet. In a folder without git that holds more than 1 GB, the largest files stay out too. That is why a `.env` file that git ignores is asked for before it is changed, also in Auto: any edit of it, and any command that names it and does more than plainly read it. Inside of a script, only the reviewer can see it.
 - What a command changed while the agent worked counts as its own. If you save a file of yours at that same moment, it can be told as changed by it, and going back would take your change away too. The window shows which files go back before you say yes, and what is put aside can be recovered.
 
 ### The checks of a project
@@ -84,7 +86,7 @@ After going back, what to avoid the next time can be proposed by an AI, only whe
 
 You can speak instead of typing: press the microphone of a box, or Ctrl and M. What you say is written down on your computer, and none of it is sent anywhere until you send the message, as text.
 
-- **The microphone is on only while you see the wave.** Stopping, sending, Escape and leaving that page turn it off. The sound is never saved: it is forgotten as soon as it is written.
+- **The microphone is on only while you see the wave.** Stopping, sending, Escape and leaving that page turn it off. The sound is never saved: it is forgotten as soon as it is written. If what understands you is still on its way, it waits for it in memory, and goes away with the page or with Lacrax.
 - **Nothing is sent by itself**, and speaking never allows nor denies anything: a permission is still a button.
 - **What understands you comes from two places**, 500 MB in all: its engine, [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0, from its releases on GitHub, and its model, [Nemotron Labs Unified ASR](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf) of NVIDIA, from Hugging Face. The installer brings them, or Lacrax by itself when it opens if they are missing. Each one is an exact file: Lacrax knows its SHA-256, and throws away whatever else comes. They go to `~/.lacrax/voice`, and uninstalling Lacrax removes that folder.
 - That engine runs apart from Lacrax, with what your account can do. It closes after five minutes with nobody speaking.

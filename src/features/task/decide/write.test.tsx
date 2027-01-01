@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { message, permission, state, task } from '@lacrax/test/backend';
 import { moveClock, stopClock } from '@lacrax/test/clock';
@@ -56,17 +56,12 @@ test('a permission that comes while the person sends something is not denied by 
   expect(rust.asked('answer_permission')).toMatchObject([{ allow: false }]);
 });
 
-test.each([
-  ['Allow', 'running'],
-  ['Stop', 'stopped'],
-] as const)('what was written is not lost by pressing %s', async (name, status) => {
-  const { rust, person } = await open({ load_state: state([permission({ id: name })]) });
+test('what was written is not lost by allowing', async () => {
+  const { rust, person } = await open({ load_state: state([permission({ id: 'kept' })]) });
   await person.type(box(), 'And then the tests');
-  await person.click(inMain().getByRole('button', { name }));
-  expect(rust.asked('answer_permission').map(({ message }) => message)).toEqual(
-    name === 'Allow' ? [''] : [],
-  );
-  rust.answer('load_state', state([task(status, { id: name })]));
+  await person.click(inMain().getByRole('button', { name: 'Allow' }));
+  expect(rust.asked('answer_permission').map(({ message }) => message)).toEqual(['']);
+  rust.answer('load_state', state([task('running', { id: 'kept' })]));
   await rust.tell('tasks');
   await waitFor(() => expect(box().value).toBe('And then the tests'));
 });
@@ -137,7 +132,7 @@ test('what is written while it works is there to send when it finishes', async (
   await person.type(box(), 'And the');
   rust.answer('load_state', at('idle', 2));
   await rust.tell('tasks');
-  await waitFor(() => expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull());
+  await waitFor(() => expect(inMain().queryByText('Thinking…')).toBeNull());
   // Still writing: nothing moved from under the person
   await person.keyboard(' tests');
   expect(box().value).toBe('And the tests');
@@ -153,7 +148,7 @@ test('what is sent just as it finishes goes at once: it is one more message', as
   await person.type(box(), 'And the tests');
   rust.answer('load_state', at('idle', 2));
   await rust.tell('tasks');
-  await waitFor(() => expect(inMain().queryByRole('button', { name: 'Stop' })).toBeNull());
+  await waitFor(() => expect(inMain().queryByText('Thinking…')).toBeNull());
   clock.pass(100);
   await person.click(inMain().getByRole('button', { name: 'Send' }));
   expect(rust.asked('send_message')).toMatchObject([{ prompt: { text: 'And the tests' } }]);
@@ -186,4 +181,72 @@ test('a stopped task goes on with what was written, or with nothing', async () =
   const texts = rust.asked('resume_task').map(({ prompt }) => (prompt as { text: string }).text);
   expect(texts).toEqual(['', 'Skip the emails']);
   expect(rust.asked('resume_task')[0]!.otherwise).toBeTruthy();
+});
+
+const button = (name: string) => inMain().queryByRole<HTMLButtonElement>('button', { name });
+
+test('with nothing written, the button that sends is the one that stops it', async () => {
+  const clock = stopClock();
+  const { rust, person } = await open({ load_state: state([task('running', { id: 'square' })]) });
+  await person.clear(box());
+  expect(button('Send')).toBeNull();
+  // Only its name says it, for who waits over it and for a screen reader
+  expect(button('Stop')!.textContent).toBe('');
+  expect(button('Stop')!.dataset.tip).toBe('Stop');
+  await person.type(box(), 'And the tests');
+  expect(button('Stop')).toBeNull();
+  expect(button('Send')!.disabled).toBe(false);
+  await person.clear(box());
+  clock.pass(500);
+  await person.click(button('Stop')!);
+  expect(rust.asked('stop_task')).toEqual([{ task: 'square' }]);
+  // It is about to be gone, and what comes next is to tell it something
+  expect(document.activeElement).toBe(box());
+});
+
+test('pressing twice to send does not stop what has just begun', async () => {
+  const clock = stopClock();
+  const at = (status: 'running' | 'idle', since: number) =>
+    state([task(status, { id: 'twice', since })]);
+  const { rust, person } = await open({ load_state: at('idle', 1) });
+  await person.type(box(), 'And the tests');
+  rust.answer('load_state', at('running', 2));
+  await person.click(button('Send')!);
+  await rust.tell('tasks');
+  const stop = await inMain().findByRole('button', { name: 'Stop' });
+  clock.pass(200);
+  await person.click(stop);
+  expect(rust.asked('stop_task')).toEqual([]);
+  // With the key still down it is the same press
+  clock.pass(400);
+  expect(fireEvent.keyDown(stop, { key: 'Enter', repeat: true })).toBe(false);
+  await person.click(stop);
+  expect(rust.asked('stop_task')).toHaveLength(1);
+});
+
+test('while it waits for a permission it can be stopped, and with words that is denied', async () => {
+  const { person } = await open({ load_state: state([permission({ id: 'asks-first' })]) });
+  await person.clear(box());
+  expect(button('Stop')).toBeTruthy();
+  await person.type(box(), 'Use another one');
+  expect(button('Stop')).toBeNull();
+  expect(button('Deny and send')).toBeTruthy();
+});
+
+test('while a message is on its way, pressing again does not stop who is at work', async () => {
+  const clock = stopClock();
+  let arrives = () => {};
+  const { rust, person } = await open({
+    load_state: state([task('running', { id: 'slow-to-go' })]),
+    send_message: () => new Promise<void>((done) => (arrives = done)),
+  });
+  await person.type(box(), 'With a large file');
+  await person.click(button('Send')!);
+  clock.pass(2000);
+  expect(button('Stop')).toBeNull();
+  expect(button('Send')!.disabled).toBe(true);
+  await act(async () => arrives());
+  await waitFor(() => expect(box().value).toBe(''));
+  await person.click(await inMain().findByRole('button', { name: 'Stop' }));
+  expect(rust.asked('stop_task')).toEqual([]);
 });

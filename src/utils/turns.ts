@@ -1,7 +1,7 @@
-import type { Aside, Lines, Message, Status, Todo, Verb } from '@lacrax/lib/api';
+import type { Aside, Chore, Lines, Message, Status, Todo, Verb } from '@lacrax/lib/api';
 import { currentLocale, type T } from '@lacrax/lib/i18n';
 import { fileName, shorten } from './format';
-import { verbFor, verbs } from './tasks';
+import { chores, OF_A_FILE, subjectOf, verbFor, verbs } from './tasks';
 
 // A message, and its place in the whole conversation.
 export type Step = Message & { at: number };
@@ -48,7 +48,10 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
 
 // It happened. A command that failed did run; a file that could not be edited is as it was.
 const isDone = (m: Message) => m.kind === 'action' && !m.denied && (!m.error || m.verb === 'run');
-const isLook = (m: Message) => isDone(m) && (m.verb === 'read' || m.verb === 'search');
+const LOOKS: (Verb | null)[] = ['read', 'search', 'open'];
+// After it all is as it was, also if it found nothing.
+const isLook = (m: Message) =>
+  m.kind === 'action' && !m.denied && (m.looks || LOOKS.includes(m.verb));
 const CHANGES: (Verb | null)[] = ['edit', 'write', 'delete'];
 export const isChange = (m: Message) => isDone(m) && CHANGES.includes(m.verb);
 
@@ -69,26 +72,20 @@ export function commandsSince(messages: Message[], message: Message) {
   return [...new Set(ran.map((m) => m.text))];
 }
 
-// Something was done, and not only said: that goes in a box.
-const hasSteps = (work: Step[]) =>
-  work.some((step) => step.kind !== 'text' && step.kind !== 'compacted');
+// It only looked, and said what it was doing: none of that is worth a line of its own.
+export const onlyLooked = (work: Message[]) => work.every((m) => m.kind === 'text' || isLook(m));
 
-// What is told of a turn: what it did, what it is on now, and what it says beside its name.
-export function partsOf({ work, todos, answer }: Turn, isWorking: boolean) {
-  const isListed = todos.length > 0;
-  if (!isWorking) {
-    const isOnlySaid = !answer && !isListed && !hasSteps(work);
-    const [done, words] = isOnlySaid ? [[], work] : [work, answer ? [answer] : []];
-    return { done, words, isBoxed: isListed || hasSteps(done) };
-  }
-  // Nothing came after those words: they may be its answer, and then they are in their place.
-  const last = work.at(-1);
-  const words = last?.kind === 'text' ? [last] : [];
-  // Of several at once, one. The others are told where they will stay.
+// What is told of a turn: what it did, what it is on now, and the last thing that it said.
+export function partsOf({ work, answer }: Turn, status: 'works' | 'asks' | 'over') {
+  const words = answer ?? work.findLast((m) => m.kind === 'text');
   const isNow = (x: Step) => x.live && (x.kind === 'action' || x.kind === 'compacted');
-  const now = words.length ? undefined : work.findLast(isNow);
-  const done = work.filter((step) => step !== now && !words.includes(step));
-  return { done, now, words, isBoxed: isListed || hasSteps(done) };
+  const isWriting = status === 'works' && !!words && words === work.at(-1);
+  // Of several at once, one. The others are told where they will stay.
+  const now = status === 'works' && !isWriting ? work.findLast(isNow) : undefined;
+  // What it asks for is in its card, and only there.
+  const isAsked = (step: Step) => status === 'asks' && isNow(step);
+  const done = work.filter((step) => step !== now && step !== words && !isAsked(step));
+  return { done, now, words, isWriting };
 }
 
 // What was done before the list was made, and what for each part of it.
@@ -105,9 +102,9 @@ export function listedOf(work: Step[], todos: Todo[]) {
 }
 
 // What is left of a part once it is done: what it ran, and each file that it changed, once.
-export function resultsOf(steps: Message[]) {
-  const done = steps.filter((m) => isDone(m) && !m.live && !m.unfinished);
-  const ran = new Set(done.filter((m) => m.verb === 'run').map((m) => m.text));
+export function resultsOf(t: T, steps: Message[]) {
+  const done = steps.filter((m) => isDone(m) && !m.live && !m.unfinished && !isLook(m));
+  const ran = new Set(done.filter((m) => m.verb === 'run').map((m) => shortOf(t, m)));
   const files = new Map<string, Lines>();
   for (const { text, lines } of done.filter(isChange)) {
     const { added, removed } = files.get(text) ?? { added: 0, removed: 0 };
@@ -117,30 +114,39 @@ export function resultsOf(steps: Message[]) {
     });
   }
   const results: { name: string; lines?: Lines }[] = [];
-  ran.forEach((text) => results.push({ name: shorten(text, LONGEST) }));
+  ran.forEach((name) => results.push({ name }));
   files.forEach((lines, path) => results.push({ name: fileName(path), lines }));
   return results;
 }
 
-// What it looks at in a row goes together. What it changes or runs is never put away.
-export function blocksOf(work: Step[]): Step[][] {
-  const blocks: Step[][] = [];
-  for (const step of work) {
-    const last = blocks.at(-1);
-    if (last && isLook(step) && isLook(last[0]!)) last.push(step);
-    else blocks.push([step]);
-  }
-  return blocks;
-}
+// A command in its place: by what it is for, or by its first letters.
+const shortOf = (t: T, { chore, text }: Message) =>
+  chore ? chores(t)[chore][1] : shorten(text, LONGEST);
 
-// A piece of a sentence, and whether it is the name of something.
-export interface Words {
-  text: string;
-  isName?: boolean;
+// What it does, in words, and the letters of it. Of what nobody has words for, both are needed.
+export function toldOf(t: T, step: Message): { words: string; code: string; isWhole: boolean } {
+  const { verb, about, chore, text } = step;
+  const code = text.split('\n', 1)[0]!;
+  // What the person decided is told as theirs, once it is over: here they look for it later.
+  if (step.denied)
+    return {
+      words: step.denied === 'person' ? t`You denied` : verbFor(t, step),
+      code,
+      isWhole: false,
+    };
+  const isOver = !step.live && !step.unfinished;
+  if (step.allowed && isOver) return { words: t`You allowed`, code, isWhole: false };
+  if (chore) return { words: chores(t)[chore][isOver ? 1 : 0], code, isWhole: true };
+  if (about) return { words: about.replace(/[.…]+$/, ''), code, isWhole: true };
+  const name = subjectOf(step);
+  if (verb && OF_A_FILE.includes(verb))
+    return { words: `${verbFor(t, step)} ${name}`, code: name === code ? '' : code, isWhole: true };
+  return { words: verbFor(t, step), code, isWhole: !code };
 }
 
 const inOrder = () => new Intl.ListFormat(currentLocale());
-const ORDER: Verb[] = ['write', 'edit', 'delete', 'run', 'delegate', 'use', 'open', 'propose'];
+const CHORES: Chore[] = ['install', 'test', 'commit', 'push', 'pull_request'];
+const AFTER: Verb[] = ['delegate', 'use', 'propose'];
 const NAMED = 3;
 const LONGEST = 40;
 
@@ -150,55 +156,61 @@ function named(t: T, all: string[]) {
   return inOrder().format(more > 0 ? [...names.slice(0, NAMED), t`${more} more`] : names);
 }
 
-// "Edited cart.ts, ran npm test, and read 2 files": all it did, without opening it.
-export function summaryOf(t: T, work: Message[]): Words[] {
+// "Edited cart.ts and ran the tests": what is different now or, with nothing, what it looked at.
+export function summaryOf(t: T, work: Message[]): string {
   const done = work.filter((m) => isDone(m) && !m.live && !m.unfinished);
-  const of = (verb: Verb) => done.filter((m) => m.verb === verb).map((m) => m.text);
-  const written = new Set(of('write'));
-  const parts: { verb: Verb; what: string; isName: boolean }[] = [];
-  for (const verb of ORDER) {
-    const all = verb === 'edit' ? of(verb).filter((path) => !written.has(path)) : of(verb);
-    const names = all.map((x) => (CHANGES.includes(verb) ? fileName(x) : shorten(x, LONGEST)));
-    if (all.length) parts.push({ verb, what: named(t, names), isName: true });
-  }
-  const read = new Set(of('read'));
-  if (read.size === 1) parts.push({ verb: 'read', what: fileName([...read][0]!), isName: true });
-  else if (read.size)
-    parts.push({
-      verb: 'read',
-      what: t`{${read.size} | one: # file | other: # files}`,
-      isName: false,
-    });
-  const searches = of('search').length;
-  if (searches)
-    parts.push({
-      verb: 'search',
-      what: t`{${searches} | one: once | other: # times}`,
-      isName: false,
-    });
+  const own = done.filter((m) => !isLook(m));
+  const of = (verb: Verb, all: Message[]) => all.filter((m) => m.verb === verb).map((m) => m.text);
+  const parts: string[] = [];
+  const add = (verb: Verb, what: string) => parts.push(`${verbs(t)[verb][1]} ${what}`.trim());
 
-  // Nothing has ended yet: it says what it is on, or what it was not allowed.
-  const last = work.findLast((m) => m.kind === 'action');
-  if (!parts.length) {
-    if (last)
-      return [
-        { text: `${verbFor(t, last)} ` },
-        { text: shorten(last.text, LONGEST), isName: true },
-      ];
-    const clash = work.findLast((m) => m.kind === 'clash');
-    return clash ? [{ text: clashLine(t, clash) }] : [];
+  const written = new Set(of('write', own));
+  for (const verb of ['write', 'edit', 'delete'] as const) {
+    const all = of(verb, own).filter((path) => verb !== 'edit' || !written.has(path));
+    if (all.length) add(verb, named(t, all.map(fileName)));
   }
-  return inOrder()
-    .formatToParts(parts.map((_, i) => String(i)))
-    .flatMap(({ type, value }): Words[] => {
-      if (type === 'literal') return [{ text: value }];
-      const { verb, what, isName } = parts[Number(value)]!;
-      const [, said] = verbs(t)[verb];
-      return [
-        { text: `${value === '0' ? said : said.toLocaleLowerCase()}${what && ' '}` },
-        { text: what, isName },
-      ];
-    });
+  const ran = own.filter((m) => m.verb === 'run');
+  const unknown = ran.filter((m) => !m.chore).map((m) => shorten(m.text, LONGEST));
+  if (unknown.length) add('run', named(t, unknown));
+  for (const chore of CHORES)
+    if (ran.some((m) => m.chore === chore)) parts.push(chores(t)[chore][1]);
+  for (const verb of AFTER) {
+    const all = of(verb, own);
+    if (all.length)
+      add(
+        verb,
+        named(
+          t,
+          all.map((x) => shorten(x, LONGEST)),
+        ),
+      );
+  }
+
+  if (!parts.length) {
+    const [read, looked] = [new Set(of('read', done)), of('run', done)];
+    const [files, commands] = [read.size, looked.length];
+    const times = of('search', done).length;
+    const opened = of('open', done).map((x) => shorten(x, LONGEST));
+    if (files > 1) add('read', t`{${files} | one: # file | other: # files}`);
+    else if (files) add('read', fileName([...read][0]!));
+    if (times) add('search', t`{${times} | one: once | other: # times}`);
+    if (opened.length) add('open', named(t, opened));
+    if (commands > 1) add('run', t`{${commands} | one: # command | other: # commands}`);
+    else if (commands) add('run', shorten(looked[0]!, LONGEST));
+  }
+  if (!parts.length) {
+    // Nothing has ended yet: it says what it is on, or what it was not allowed.
+    const last = work.findLast((m) => m.kind === 'action');
+    if (last) return `${verbFor(t, last)} ${shorten(last.text, LONGEST)}`;
+    const clash = work.findLast((m) => m.kind === 'clash');
+    if (clash) return clashLine(t, clash);
+    const said = work.findLast((m) => m.kind === 'said');
+    if (said) return said.waiting ? t`It did not read this message` : t`It read your message`;
+    return '';
+  }
+  // Only the first one begins the sentence.
+  const begun = ([first = '', ...rest]: string) => first.toLocaleLowerCase() + rest.join('');
+  return inOrder().format(parts.map((part, i) => (i ? begun(part) : part)));
 }
 
 // Two agents, or one and the person, changed the same: its AI puts both together from there on.
@@ -214,7 +226,8 @@ export function marksOf(t: T, work: Message[]) {
   // One that failed and then passed is no longer news.
   const failed = new Set(
     actions
-      .filter((m) => m.verb === 'run' && actions.findLast((x) => isDone(x) && isSame(x, m))?.error)
+      .filter((m) => m.verb === 'run' && !isLook(m))
+      .filter((m) => actions.findLast((x) => isDone(x) && isSame(x, m))?.error)
       .map((m) => m.text),
   ).size;
   const denied = actions.filter((m) => m.denied).length;

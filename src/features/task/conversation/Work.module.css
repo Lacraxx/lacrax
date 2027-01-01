@@ -1,39 +1,42 @@
 .work {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: clip;
+  margin-top: 18px;
 }
-.work > summary {
-  display: flex;
+/* With no box: what it did is under what it says, and not the other way round. */
+.line {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 6px 12px;
+  gap: 2px 8px;
+  min-height: 28px;
+  margin-left: -8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
   font-size: var(--text-m);
   line-height: 1.45;
   color: var(--muted);
-  list-style: none;
+  text-align: left;
   overflow-wrap: anywhere;
 }
-.work > summary:hover {
+.line:hover {
   background: var(--hover);
+  color: var(--text);
 }
-.work > summary:focus-visible {
-  outline-offset: -2px;
-}
-.chevron {
+.line svg {
+  flex: none;
   transition: transform var(--base) var(--ease);
 }
-.work[open] > summary > .chevron {
+.line[aria-expanded='true'] svg {
   transform: rotate(90deg);
 }
 .mark {
   flex: none;
   font-size: var(--text-s);
 }
+/* Its icons fall under the first letter of what is over them. */
 .steps {
-  padding: 8px 6px 10px;
-  border-top: 1px solid var(--border);
+  margin: 4px 0 0 -8px;
 }
 .said {
   margin: 8px;

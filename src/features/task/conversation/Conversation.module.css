@@ -1,16 +1,8 @@
-/* As a turn: what was asked for, on the right, its work, and who did it with what they said. */
+/* As a turn: what was asked for, on the right, and under it what it said. */
 .coming {
   display: grid;
-  gap: 18px;
+  gap: 22px;
 }
 .coming > i {
   justify-self: end;
-}
-.coming > div {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
-}
-.coming > div > i:only-child {
-  grid-column: 2;
 }

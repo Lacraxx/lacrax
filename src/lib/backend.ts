@@ -58,6 +58,8 @@ export type Task = {
   is_compacting: boolean;
   // The last thing its agent did, while it works. It is not in the history.
   doing: Doing | null;
+  // What the command that waits for the person is for, when the window has words for it.
+  wants: Chore | null;
   // The task that has its folder, when it has to wait for that one to end. Nor is this one.
   behind: string;
   // It ended, and what it did is still in its copy: somebody else changed the same.
@@ -280,6 +282,8 @@ export type MessageKind =
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
 
+export type Chore = 'test' | 'install' | 'commit' | 'push' | 'pull_request';
+
 export type Doing = { verb: Verb; text: string };
 
 export type News = {
@@ -323,6 +327,12 @@ export type Message = {
   text: string;
   // Only for an action.
   verb: Verb | null;
+  // What a command is for, as its AI says it, in its own language.
+  about: string;
+  // The same, when it is one that the window has words for.
+  chore: Chore | null;
+  // A command that only looks: after it all is as it was.
+  looks: boolean;
   // How it ended. Of a long one, only its end.
   result: string;
   // How many lines of it came before those.
@@ -548,8 +558,6 @@ export type VoiceStage = 'none' | 'missing' | 'coming' | 'ready';
 
 export type VoiceInfo = {
   stage: VoiceStage;
-  // From 0 to 1, how much of it is here.
-  share: number;
   // Why it could not come, or why it stopped hearing.
   error: Problem | null;
 };

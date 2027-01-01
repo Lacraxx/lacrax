@@ -1,6 +1,6 @@
 .aside {
   position: relative;
-  margin: 20px 0 18px 36px;
+  margin: 20px 0 18px;
   color: var(--muted);
 }
 .folded {

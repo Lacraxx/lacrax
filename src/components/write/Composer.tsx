@@ -71,7 +71,7 @@ export function Composer({
   // The person begins to speak, and needs all of the box.
   onDictate?: () => void;
   // At the end: what sends it. While the person speaks, first it is all written down.
-  after?: (send: () => void) => ReactNode;
+  after?: (send: () => void, isSpeaking: boolean) => ReactNode;
 }) {
   const t = useT();
   const { isOver, attach, onPaste } = useAttach(prompt, onChange, onlyText);
@@ -163,6 +163,11 @@ export function Composer({
           <span className="muted">
             {unsure || (!sure && stage === 'listening' && t`I am listening…`)}
           </span>
+          {!sure && stage === 'reading' && (
+            <span role="status" className={classes(styles.coming, 'muted')}>
+              {t`Writing down what you said…`}
+            </span>
+          )}
         </div>
       )}
       <textarea
@@ -173,8 +178,11 @@ export function Composer({
         placeholder={isOver ? t`Drop it to attach it` : placeholder}
         value={prompt.text}
         onPaste={onPaste}
+        // And not with the focus, which it also gets on its own when its page opens.
+        onPointerDown={dictation.prepare}
         onChange={(e) => {
           onWrite(e);
+          dictation.prepare();
           onChange({ ...prompt, text: e.target.value });
         }}
         onKeyDown={(e) => {
@@ -205,7 +213,7 @@ export function Composer({
             {canSpeak && <DictateButton dictation={{ ...dictation, begin: speak }} />}
           </>
         )}
-        {after?.(sendIt)}
+        {after?.(sendIt, isSpeaking)}
       </div>
     </div>
   );

@@ -161,11 +161,36 @@ fn always_leaves_the_task_alone_from_that_very_moment() {
     assert_eq!(asks.permissions, "auto");
     let d = asked(&asks);
     assert_eq!(d["code"], "git push origin");
+    // The window has words for it, and they are not kept with what it waits for.
+    let told = m.engine.load_state().unwrap().tasks.into_iter().find(|x| x.id == t.id).unwrap();
+    assert_eq!((told.wants, d["wants"].is_null()), (Some(Chore::Push), true));
     assert!(d["once"] == true && d["leaves"] == true, "{d}");
     m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
     m.wait_for(&t.id, Status::Idle);
     assert_eq!(m.engine.conversation(&t.id).unwrap().last().unwrap().text, "[true,true,false]");
     assert!(m.engine.db().allowed().unwrap().is_empty(), "nothing is kept for other tasks");
+}
+
+#[test]
+#[cfg(windows)]
+fn what_only_looks_is_never_asked_for() {
+    let m = bench();
+    fs::write(m.dir.join("shop/.env"), "KEY=1").unwrap();
+    let looks = "powershell Get-Date -Format \"HH:mm\"; (Get-TimeZone).DisplayName ; \
+        powershell node --version ; powershell Get-Content .env";
+    for how in ["default", "plan"] {
+        let text = format!("several {looks} ; powershell Remove-Item .env");
+        let prompt = Prompt { text, permissions: how.into(), ..Default::default() };
+        let t = m.engine.create(&m.project, prompt).unwrap();
+        let asks = m.wait_for(&t.id, Status::Permission);
+        assert_eq!(asked(&asks)["code"], "Remove-Item .env", "{how}");
+        m.engine.answer(&t.id, &Bench::id(&asks), false, None, false).unwrap();
+        m.wait_for(&t.id, Status::Idle);
+        let said = m.engine.conversation(&t.id).unwrap();
+        assert!(said.iter().any(|x| x.text == "[true,true,true,false]"), "{how}");
+        // Nobody allowed them, and it is not told that they did.
+        assert!(!said.iter().any(|x| x.allowed));
+    }
 }
 
 #[test]

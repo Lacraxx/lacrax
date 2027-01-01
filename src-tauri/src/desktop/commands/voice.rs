@@ -19,12 +19,6 @@ pub(crate) fn voice_info(voice: Ear) -> VoiceInfo {
     voice.info()
 }
 
-/// It could not come, and the person tries again.
-#[tauri::command(async)]
-pub(crate) fn bring_voice(voice: Ear) {
-    voice.get_ready();
-}
-
 #[tauri::command(async)]
 pub(crate) fn prepare_voice(voice: Ear) -> Res<()> {
     voice.prepare()

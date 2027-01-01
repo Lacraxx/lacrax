@@ -281,8 +281,11 @@ test('one that waits for another in the same folder says for which', async () =>
 
 test('an action that was cut short is not told as done', async () => {
   const cut = message({ kind: 'action', text: 'rm all', verb: 'run', unfinished: true });
-  await open({ load_state: state([task('stopped')]), conversation: [cut] });
-  // On its own row, and in the line that sums the turn up
-  for (const text of await screen.findAllByText('rm all'))
-    expect(text.closest('details')!.textContent).toMatch(/^Runs.*It did not finish/);
+  const { person } = await open({ load_state: state([task('stopped')]), conversation: [cut] });
+  // In the line that sums the turn up, and on its own row
+  const line = await chat().findByRole('button', { name: /^Runs rm all/ });
+  expect(line.textContent).toBe('Runs rm allIt did not finish');
+  await person.click(line);
+  const row = chat().getByText('rm all').closest('summary')!;
+  expect(row.textContent).toBe('Runsrm allIt did not finish');
 });

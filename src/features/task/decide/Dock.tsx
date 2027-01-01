@@ -6,7 +6,6 @@ import { MissingGit } from '@lacrax/components/page/MissingGit';
 import { Composer } from '@lacrax/components/write/Composer';
 import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
-import { Button } from '@lacrax/components/ui/Button';
 import { useContextBar } from '@lacrax/features/task/context/useContextBar';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
@@ -57,6 +56,7 @@ export function Dock({
     idle: isEmpty(task) ? t`Write what you need` : t`Reply, or ask for something else`,
   }[status];
   const isAsking = status === 'permission';
+  const canStop = isActive(task) || task.is_compacting;
   const many = unsent.length;
   return (
     <div ref={dock} className={styles.dock}>
@@ -122,19 +122,14 @@ export function Dock({
           }
           gauge={context.ring}
           onDictate={context.close}
-          after={(send) => (
-            <>
-              {(isActive(task) || task.is_compacting) && (
-                <Button variant="quiet" onClick={stop}>
-                  {t`Stop`}
-                </Button>
-              )}
-              <SendButton
-                name={isAsking ? t`Deny and send` : t`Send`}
-                disabled={busy || !canSend}
-                onClick={send}
-              />
-            </>
+          after={(send, isSpeaking) => (
+            <SendButton
+              name={isAsking ? t`Deny and send` : t`Send`}
+              disabled={busy || !canSend}
+              onClick={send}
+              // While something is on its way, what was pressed is not yet something else.
+              onStop={canStop && !isSpeaking && !busy ? () => void (stop(), toBox()) : undefined}
+            />
           )}
         />
       </section>

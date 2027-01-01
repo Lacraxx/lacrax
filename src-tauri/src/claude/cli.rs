@@ -2,7 +2,7 @@
 
 use super::plugin;
 use crate::{
-    ai::{self, FEWEST, Launch, RULES, Run, leaving, permissions::FREE},
+    ai::{self, FEWEST, Launch, RULES, Run, leaving, permissions::FREE, reads::Place},
     common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text, winget},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
@@ -157,6 +157,9 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
     fs::create_dir_all(l.run.permissions()).map_err(failed)?;
     fs::write(l.run.settings(), settings(program, l).to_string()).map_err(failed)?;
+    let skills = l.plugin.and_then(plugin::skills);
+    let place = Place::new(l.folder, l.reads.iter().chain(&skills));
+    fs::write(l.run.place(), json!(place).to_string()).map_err(failed)?;
 
     let mut c = command(claude);
     c.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
@@ -192,7 +195,6 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     if let Some(folder) = l.plugin {
         c.arg("--plugin-dir").arg(folder);
         // Its skills open their documents. What acts by itself stays out of what it can touch.
-        let skills = plugin::skills(folder);
         c.args(skills.iter().flat_map(|folder| ["--add-dir".as_ref(), folder.as_os_str()]));
     }
     if !l.model.is_empty() {

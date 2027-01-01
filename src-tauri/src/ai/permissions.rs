@@ -1,6 +1,6 @@
 //! A permission waits on disk and outlives the window. Any failure or silence is a no.
 
-use super::{Run, leaving::leaves};
+use super::{Chore, Run, known, leaving::leaves};
 use crate::common::{Reason, Res, truncate_text, write_whole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -87,6 +87,11 @@ impl PermissionRequest {
         let leaves = command.as_deref().is_some_and(leaves);
         let (everywhere, once, outside) = (false, false, String::new());
         Self { id, kind, code, detail, subject, everywhere, outside, command, leaves, once }
+    }
+
+    /// What its command is for. It is not kept: after an update, it would look like another one.
+    pub(crate) fn chore(&self) -> Option<Chore> {
+        (self.kind == RequestKind::Command).then(|| known::chore(&self.code))?
     }
 
     /// `mode` is the one it was working in when it asked for this.

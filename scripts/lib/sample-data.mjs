@@ -56,6 +56,7 @@ const task = (id, project, title, status, model, minutes, counts, decision = nul
   is_compacting: false,
   doing: DOING[id] ?? null,
   behind: '',
+  wants: null,
   is_apart: false,
 });
 const OPUS = 'claude-opus-5-6';
@@ -111,6 +112,9 @@ const message = (kind, text, verb = null, more = {}) => ({
   kind,
   text,
   verb,
+  about: '',
+  chore: null,
+  looks: false,
   result: '',
   left_out: 0,
   is_cut: false,
@@ -148,7 +152,7 @@ const models = (...all) =>
   }));
 
 export const sampleAnswers = {
-  voice_info: { stage: 'ready', share: 1, error: null },
+  voice_info: { stage: 'ready', error: null },
   load_state: {
     projects: [
       { id: 'l', name: 'landing', path: '', is_pinned: false },
@@ -335,7 +339,11 @@ export const sampleAnswers = {
     message('action', 'db/schema.sql', 'read'),
     message('action', 'db/migrations/014_shipping_status.sql', 'write', lines(6)),
     message('action', 'src/orders/model.ts', 'edit', lines(3, 1)),
-    message('action', 'npm test', 'run', { result: 'Tests  24 passed (24)', took: 8200 }),
+    message('action', 'npm test', 'run', {
+      chore: 'test',
+      result: 'Tests  24 passed (24)',
+      took: 8200,
+    }),
     message('action', 'npm run migrate -- --env local', 'run', { live: true }),
   ],
   pictures: [],

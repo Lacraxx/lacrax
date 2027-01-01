@@ -2,7 +2,7 @@
 
 use super::Decision;
 use crate::{
-    ai::{Ai, Attached, Comment, Doing, permissions::AUTO},
+    ai::{Ai, Attached, Chore, Comment, Doing, permissions::AUTO},
     common::{Problem, unless_blank},
     git::{Before, Loose},
 };
@@ -105,6 +105,8 @@ pub struct Task {
     pub is_compacting: bool,
     /// The last thing its agent did, while it works. It is not in the history.
     pub doing: Option<Doing>,
+    /// What the command that waits for the person is for, when the window has words for it.
+    pub wants: Option<Chore>,
     /// The task that has its folder, when it has to wait for that one to end. Nor is this one.
     pub behind: String,
     /// It ended, and what it did is still in its copy: somebody else changed the same.

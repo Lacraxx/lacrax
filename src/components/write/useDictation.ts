@@ -13,8 +13,8 @@ import {
 import { hereOf } from '@lacrax/utils/agents';
 import { type Problem, toProblem } from '@lacrax/utils/problems';
 
-// "waiting" is for the voice, which is still on its way, and "reading", for its last words.
-export type Dictating = 'off' | 'waiting' | 'listening' | 'reading';
+// "reading" is for the last words, once the person stops.
+export type Dictating = 'off' | 'listening' | 'reading';
 // Why the person cannot speak.
 export type NoVoice = NoMicrophone | Problem;
 
@@ -22,6 +22,8 @@ const NOTHING: Heard = { sure: '', unsure: '' };
 // Nobody is silent this long after pressing it to speak.
 const SILENCE = 4000;
 const QUIET = 0.03;
+// While they write it stays open, and it is not asked for with each letter.
+const AGAIN = 60_000;
 
 // After what was already written, without sticking to it.
 const joined = (before: string, said: string) =>
@@ -42,41 +44,40 @@ export function useDictation(text: string, write: (text: string) => void) {
   // One at a time. What arrives late of another one is of nobody.
   const now = useRef({
     turn: 0,
-    // Also while it opens, which can take longer than the person stays on the page.
-    isOpen: false,
+    // From the moment it is pressed until its last word is written, or it is left.
+    isOn: false,
     microphone: undefined as Microphone | undefined,
   });
   const sent = useRef<Promise<unknown>>(Promise.resolve());
+  const asked = useRef(0);
 
   const close = async () => {
     now.current.turn++;
-    now.current.isOpen = false;
     const { microphone } = now.current;
     now.current.microphone = undefined;
     await microphone?.close();
   };
-  const fail = (why: unknown) => {
+  const drop = () => {
+    now.current.isOn = false;
     void close();
     void api.forgetListening().catch(() => {});
     setStage('off');
+  };
+  const fail = (why: unknown) => {
+    drop();
     setLack(whyNone(why) ?? toProblem(why));
   };
 
-  const begin = async (info = voice) => {
+  // Also with the voice still on its way: what is said meanwhile is kept, and written later.
+  const begin = async () => {
     setLack(undefined);
     setHeard(NOTHING);
     setBefore(text);
-    if (info?.stage !== 'ready') {
-      setStage('waiting');
-      // On its way it is only a matter of time. Missing, it is asked for again.
-      if (info?.stage === 'missing') await api.bringVoice().catch(fail);
-      return;
-    }
     setStage('listening');
     setSilent(false);
     loud.current = [];
     const turn = ++now.current.turn;
-    now.current.isOpen = true;
+    now.current.isOn = true;
     const isMine = () => now.current.turn === turn;
     // How the names of what they work with are written.
     const names = [...app.projects, ...hereOf(app.agents)].map((x) => x.name);
@@ -97,44 +98,52 @@ export function useDictation(text: string, write: (text: string) => void) {
     }
   };
 
+  // It takes a second to open: it does when the person goes to write, and may speak instead.
+  const prepare = () => {
+    if (voice?.stage !== 'ready' || Date.now() - asked.current < AGAIN) return;
+    asked.current = Date.now();
+    void api.prepareVoice().catch(() => {});
+  };
+
   // Back to how it was before speaking.
   const leave = () => {
-    if (stage === 'listening') {
-      void close();
-      void api.forgetListening().catch(() => {});
-      write(before);
-    }
-    setStage('off');
+    drop();
+    write(before);
   };
 
   const stop = async () => {
-    if (stage === 'waiting') return leave();
     if (stage !== 'listening') return;
     setStage('reading');
-    await close();
-    await sent.current;
+    const closed = close();
     const { turn } = now.current;
+    const isMine = () => now.current.turn === turn;
+    await closed;
+    await sent.current;
+    // The person may leave it meanwhile, and then nobody waits for it.
+    if (!isMine()) return;
     try {
       const said = await api.stopListening();
-      if (now.current.turn === turn) write(joined(before, said));
+      if (isMine()) write(joined(before, said));
     } catch (e) {
       // What was heard so far is already in the box.
-      setLack(toProblem(e));
+      if (isMine()) setLack(toProblem(e));
     }
-    if (now.current.turn === turn) setStage('off');
+    if (!isMine()) return;
+    now.current.isOn = false;
+    setStage('off');
   };
 
   useBackendEvent<Heard>('heard', (said) => {
-    if (stage !== 'listening') return;
+    // One that is late, after the last words were written, would take their place.
+    if (!now.current.isOn) return;
     setHeard(said);
     setSilent(false);
     write(joined(before, said.sure + said.unsure));
   });
 
-  // It has just come, and the person already pressed it. Or it could not, or it fell.
+  // It could not come, or it fell.
   useBackendEvent<VoiceInfo>('voice', (info) => {
-    if (stage === 'waiting' && info.stage === 'ready') void begin(info);
-    else if (info.error && (stage === 'waiting' || stage === 'listening')) fail(info.error);
+    if (info.error && stage === 'listening') fail(info.error);
   });
 
   // With no window there is no wave, and nobody would know that it goes on.
@@ -147,11 +156,11 @@ export function useDictation(text: string, write: (text: string) => void) {
     return () => clearTimeout(i);
   }, [isListening]);
 
-  // The box is gone, with somebody speaking to it.
+  // The box is gone, with somebody speaking to it, or with their last words still to come.
   useEffect(() => {
     const own = now.current;
     return () => {
-      if (!own.isOpen) return;
+      if (!own.isOn) return;
       own.turn++;
       void own.microphone?.close();
       void api.forgetListening().catch(() => {});
@@ -167,8 +176,7 @@ export function useDictation(text: string, write: (text: string) => void) {
     sure: stage === 'listening' ? joined(before, heard.sure) : text,
     unsure: stage === 'listening' ? heard.unsure : '',
     canSpeak: !!voice && voice.stage !== 'none',
-    share: voice?.share ?? 0,
-    prepare: () => void (voice?.stage === 'ready' && api.prepareVoice().catch(() => {})),
+    prepare,
     begin: (): void => void begin(),
     leave,
     stop,
