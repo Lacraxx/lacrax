@@ -9,6 +9,7 @@ export function Choice({
   name,
   mark,
   note,
+  end,
   isChosen,
   onChoose,
 }: {
@@ -17,6 +18,8 @@ export function Choice({
   // Next to its name.
   mark?: ReactNode;
   note?: ReactNode;
+  // At its end, before the mark of the one that is chosen.
+  end?: ReactNode;
   isChosen: boolean;
   onChoose: () => void;
 }) {
@@ -36,7 +39,10 @@ export function Choice({
         </b>
         {note && <small className="muted">{note}</small>}
       </span>
-      {isChosen && <Check size={16} aria-hidden />}
+      {end}
+      {(isChosen || end) && (
+        <Check size={16} aria-hidden className={isChosen ? undefined : styles.unchosen} />
+      )}
     </Option>
   );
 }

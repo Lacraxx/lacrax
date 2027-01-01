@@ -136,6 +136,9 @@ person allows it. Change nothing in them unless asked)",
         fs::write(run.instruction(), full).map_err(failed)?;
         Ok(Turn {
             id,
+            ai: t.ai,
+            model: t.model.clone(),
+            effort: t.effort.clone(),
             instruction: text.clone(),
             images: images.len() as u32,
             attached,

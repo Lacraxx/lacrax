@@ -91,6 +91,7 @@ export const task = (status: Status, change: Partial<Task> = {}): Task => ({
   behind: '',
   wants: null,
   is_apart: false,
+  running: [],
   doing: null,
   ...change,
 });
@@ -288,6 +289,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   result: '',
   left_out: 0,
   is_cut: false,
+  by: null,
   took: null,
   lines: null,
   images: 0,
@@ -307,6 +309,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   todos: [],
   todo: null,
   between_turns: false,
+  again: false,
   ...change,
 });
 

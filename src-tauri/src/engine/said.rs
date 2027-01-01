@@ -2,7 +2,7 @@
 
 use super::{Engine, ImageAttachment, Prompt, attached, copies::names_git, turns::valid_mode};
 use crate::{
-    ai::{Attached, Comment, Run, permissions::AUTO, said},
+    ai::{Ai, Attached, Comment, Run, permissions::AUTO, said},
     common::{Reason, Res, write_whole},
     db::{Status, Task, Turn},
 };
@@ -24,9 +24,12 @@ pub struct Said {
     pub how: Option<How>,
 }
 
-/// With which model, how hard it tries, and what it does without asking.
+/// Who answers, with which model, how hard it tries, and what it does without asking.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct How {
+    /// Nothing: whoever does it now.
+    #[serde(default)]
+    pub ai: Option<Ai>,
     pub model: String,
     pub effort: String,
     pub permissions: String,
@@ -35,7 +38,7 @@ pub struct How {
 impl How {
     pub(super) fn of(t: &Task) -> Self {
         let [model, effort, permissions] = [&t.model, &t.effort, &t.permissions].map(Clone::clone);
-        Self { model, effort, permissions }
+        Self { ai: Some(t.ai), model, effort, permissions }
     }
 }
 
@@ -104,6 +107,7 @@ impl Engine {
         let t = self.db().task(id)?;
         let status = t.status;
         let how = How {
+            ai: Some(p.ai.unwrap_or(t.ai)),
             model: p.model.clone(),
             effort: p.effort.clone(),
             permissions: valid_mode(&p.permissions)?.into(),
@@ -193,20 +197,26 @@ impl Engine {
             return Ok(false);
         }
         let all = Said::join(left);
-        let next = self.prepare_turn(t, &all)?;
-        self.begin_next(t, turn, &next, all.how.as_ref())?;
+        let How { ai, model, effort, permissions } = all.how.clone().unwrap_or_else(|| How::of(t));
+        let turns = self.db().turns(&t.id)?;
+        let ai = ai.unwrap_or(t.ai);
+        let to = if ai == t.ai { t.clone() } else { self.hand_to(t, ai, &turns)? };
+        let to = Task { model, effort, permissions, ..to };
+        let next = self.prepare_turn(&to, &all)?;
+        self.brief(&to, &turns, &next)?;
+        self.begin_next(t, turn, &next, Some(&to))?;
         // Now that they are in the history: closing Lacrax in between loses none.
         self.forget_unsaid(turn);
         Ok(true)
     }
 
-    /// One more turn right after another, which ends here with nobody told.
+    /// One more turn right after another, which ends here with nobody told. `to`: as it goes on.
     pub(super) fn begin_next(
         &self,
         t: &Task,
         turn: &Turn,
         next: &Turn,
-        how: Option<&How>,
+        to: Option<&Task>,
     ) -> Res<()> {
         self.end_turn(t, turn)?;
         let next = self.at_point(t, next.clone());
@@ -214,8 +224,11 @@ impl Engine {
             let db = self.db();
             db.together(|| {
                 db.create_turn(&t.id, &next)?;
-                if let Some(How { model, effort, permissions }) = how {
-                    db.set_options(&t.id, model, effort, permissions)?;
+                if let Some(to) = to {
+                    if to.ai != t.ai {
+                        db.set_session(to)?;
+                    }
+                    db.set_options(&t.id, &to.model, &to.effort, &to.permissions)?;
                 }
                 db.set_start(&t.id, 0)?;
                 db.set_status(&t.id, Status::Queued, None).map(drop)

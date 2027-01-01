@@ -79,6 +79,7 @@ impl Engine {
             Ok(())
         });
         self.guard("watching who sums up", || self.check_compactions());
+        self.guard("watching what they left running", || self.check_running());
         self.guard("watching the agents", || self.check_builders());
         self.dispatch_unless_moving();
     }
@@ -101,12 +102,12 @@ impl Engine {
     /// What its AI wrote since the last round, in a turn or to sum it up.
     pub(super) fn progress(&self, t: &Task, run: &str) -> Res<Progress> {
         let events = self.run(run).events();
-        let (is_new, moved_on, limits, (model, session), progress) =
+        let (is_new, moved_on, (ai, limits), (model, session), progress) =
             self.with_reader(t, run, |l| {
                 let is_new = l.read(&events);
                 let progress = Progress { initialized: l.initialized, finish: l.finish.clone() };
                 let names = (l.model.clone(), l.session.clone());
-                (is_new, is_new && l.moved_on(), l.new_limits(), names, progress)
+                (is_new, is_new && l.moved_on(), (l.ai(), l.new_limits()), names, progress)
             });
         if is_new {
             self.conversation_changed(&t.id);
@@ -114,11 +115,13 @@ impl Engine {
         if moved_on {
             self.tasks_changed();
         }
-        if progress.initialized && self.db().mark_session_started(t, &model, &session)? {
+        // The one that sums it up may not be who goes on with it.
+        let is_its_own = progress.initialized && ai == t.ai;
+        if is_its_own && self.db().mark_session_started(t, &model, &session)? {
             self.tasks_changed();
         }
         // Not only when new: the window could have read them first, and each one comes once.
-        self.learn_limits(t.ai, limits)?;
+        self.learn_limits(ai, limits)?;
         Ok(progress)
     }
 
@@ -130,7 +133,11 @@ impl Engine {
         let live = ai::is_alive(turn.pid, turn.started_at);
         let progress = self.progress(t, &turn.id)?;
         if live {
-            self.check_permission(t, &run)
+            self.note_running(t, &turn)?;
+            match self.at_rest(t, &turn) {
+                Some(answers) => self.rest(t, turn, &progress, answers),
+                None => self.check_permission(t, &run),
+            }
         } else if self.is_in_copy(t) {
             // First what it did has to get to the folder, which nobody waits for here.
             Ok(())
@@ -140,7 +147,7 @@ impl Engine {
     }
 
     /// It is at work, unless it waits for a permission that the person did not give for good.
-    fn check_permission(&self, t: &Task, run: &Run) -> Res<()> {
+    pub(super) fn check_permission(&self, t: &Task, run: &Run) -> Res<()> {
         let Some(asked) = t.ai.pending(run, Path::new(&t.folder)) else {
             return self.change_status(t, Status::Running, None);
         };
@@ -160,7 +167,7 @@ impl Engine {
     }
 
     /// Its agent is gone: it goes on with what is left to read, or it ends for the person.
-    fn conclude(&self, t: &Task, turn: &Turn, progress: &Progress) -> Res<()> {
+    pub(super) fn conclude(&self, t: &Task, turn: &Turn, progress: &Progress) -> Res<()> {
         let (status, decision) = self.how_it_ended(t, turn, progress)?;
         // Whatever it left unread is next. If that cannot go, it is told as ended all the same.
         let is_done = status == Status::Idle && !self.was_stopped(turn);
@@ -197,7 +204,8 @@ impl Engine {
     /// Its figures and its changes, once its agent is gone.
     pub(super) fn end_turn(&self, t: &Task, turn: &Turn) -> Res<()> {
         let run = self.run(&turn.id);
-        if !self.was_stopped(turn) {
+        // One that stays may still ask for something.
+        if turn.rests == 0 && !self.was_stopped(turn) {
             let _ = fs::write(run.done(), "");
         }
         let tokens = self.with_reader(t, &turn.id, |l| {
@@ -299,6 +307,8 @@ impl Engine {
             known.remove(&turn.id);
         }
         self.tell_place(t, &turn)?;
+        // Nobody else acts in that folder from now on, nor in that conversation.
+        self.leave_all(|x| x.folder == t.folder)?;
         self.drop_checks_in(&t.folder)?;
         self.db().set_status(&t.id, Status::Running, None)?;
         let (pid, started_at) = self.launch(t, &self.run(&turn.id), false)?;

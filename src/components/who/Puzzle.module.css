@@ -1,20 +1,29 @@
 /* 24 px: four pieces of 9.6, with 2 between them. */
 .puzzle {
+  --side: 24px;
+  --piece: 9.6px;
   --step: 11.6px;
   position: relative;
   flex: none;
   display: block;
-  width: 24px;
-  height: 24px;
+  width: var(--side);
+  height: var(--side);
   color: var(--text);
+}
+/* The same at 16 px, in a row that says other things first. */
+.small {
+  --side: 16px;
+  --piece: 6.4px;
+  --step: 7.7px;
+  color: var(--muted);
 }
 .puzzle i {
   position: absolute;
-  top: 1.4px;
-  left: 1.4px;
-  width: 9.6px;
-  height: 9.6px;
-  border-radius: 2.4px;
+  top: calc((var(--side) - var(--piece) - var(--step)) / 2);
+  left: calc((var(--side) - var(--piece) - var(--step)) / 2);
+  width: var(--piece);
+  height: var(--piece);
+  border-radius: calc(var(--piece) / 4);
   background: currentColor;
 }
 .puzzle i:nth-child(2) {

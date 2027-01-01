@@ -2,20 +2,20 @@
 
 use super::Engine;
 use crate::{
-    ai::{self, Message, MessageKind},
+    ai::{self, Ai, Message, MessageKind},
     common::{Reason, Res, now},
     db::{Compaction, Status, Task, Turn},
 };
 use std::fs;
 use uuid::Uuid;
 
-/// What its AI did for a turn, and then to sum up what was said until there, by its folder.
+/// What an AI did for a turn, and then to sum up what was said until there: where, and which one.
 pub(super) fn runs_of<'a>(
     turn: &'a Turn,
     all: &'a [Compaction],
-) -> impl DoubleEndedIterator<Item = &'a str> {
-    let after = all.iter().filter(|c| c.place == turn.id).map(|c| c.id.as_str());
-    std::iter::once(turn.id.as_str()).chain(after)
+) -> impl DoubleEndedIterator<Item = (&'a str, Ai)> {
+    let after = all.iter().filter(|c| c.place == turn.id).map(|c| (c.id.as_str(), c.ai));
+    std::iter::once((turn.id.as_str(), turn.ai)).chain(after)
 }
 
 impl Engine {
@@ -64,9 +64,12 @@ impl Engine {
             id: Uuid::new_v4().to_string(),
             task: t.id.clone(),
             place: self.last_turn(&t.id)?.id,
+            ai: t.ai,
             asked_at: now(),
             ..Default::default()
         };
+        // Two at once in the same conversation would write over each other.
+        self.leave_all(|x| x.id == t.id)?;
         let run = self.run(&one.id);
         let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
         fs::create_dir_all(run.folder()).map_err(failed)?;
@@ -107,8 +110,8 @@ impl Engine {
             return Ok(());
         }
         if let Some(f) = &finish {
-            self.learn_session(t.ai, f)?;
-            super::watch::ran_out(f).map(|limit| self.spent(t.ai, limit)).transpose()?;
+            self.learn_session(one.ai, f)?;
+            super::watch::ran_out(f).map(|limit| self.spent(one.ai, limit)).transpose()?;
         }
         self.end_compacting(&t, one)
     }

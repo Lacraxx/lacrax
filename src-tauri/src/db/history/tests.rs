@@ -311,6 +311,23 @@ fn a_conversation_of_before_is_summed_up_where_its_ai_does_it() {
 }
 
 #[test]
+fn each_turn_of_before_is_of_the_ai_that_had_its_task() {
+    let h = History::version_1(1);
+    let before = h.open(&MIGRATIONS[..MIGRATIONS.len() - 1]).unwrap();
+    before.0.execute("update tasks set ai = 'codex', model = 'gpt', effort = 'low'", []).unwrap();
+    let summed = "insert into compactions (id, task, place, asked_at) values ('c', 't1', 'r1', 1)";
+    before.0.execute(summed, []).unwrap();
+    drop(before);
+    let db = h.open(MIGRATIONS).unwrap();
+    let turn = db.last_turn("t1").unwrap().unwrap();
+    let how = (turn.ai, turn.model.as_str(), turn.effort.as_str(), turn.rests);
+    assert_eq!(how, (Ai::Codex, "gpt", "low", 0));
+    assert_eq!(db.ai_of("r1").unwrap(), Some(Ai::Codex));
+    assert_eq!(db.ai_of("c").unwrap(), Some(Ai::Codex), "what summed it up, too");
+    assert!(db.running().unwrap().is_empty());
+}
+
+#[test]
 fn each_step_runs_once_and_leaves_a_copy_of_before() {
     let h = History::version_1(1);
     // While someone else has it open, the latest change stays in the "-wal" file.

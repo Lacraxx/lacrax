@@ -5,6 +5,10 @@
     gap: 8px;
     font-weight: 500;
   }
+  /* Its place is kept: what goes before it lines up with the others. */
+  .unchosen {
+    visibility: hidden;
+  }
   .choice small {
     display: block;
     overflow-wrap: anywhere;

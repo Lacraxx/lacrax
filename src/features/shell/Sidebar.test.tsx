@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { permission, state, task } from '@lacrax/test/backend';
+import type { Status } from '@lacrax/lib/api';
+import { agent, permission, state, task } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
 import { list, open, openKeeping, opened, projects, sidebar } from '@lacrax/test/window';
 
@@ -68,7 +69,7 @@ test('a chat that waits stays in the sidebar, however old it is', async () => {
   const names = sidebar().getAllByRole('button', { name: /^Chat (\d|that)/ });
   expect(names.map((x) => x.textContent)).toEqual([
     ...[5, 4, 3, 2].map((i) => `Chat ${i}`),
-    'Chat that waits',
+    'Chat that waitsPermission',
   ]);
 });
 
@@ -86,6 +87,53 @@ test('an answer that nobody has read is told apart, and only until it is opened'
   // Nor is it said again
   dispatchEvent(new Event('focus'));
   expect(rust.asked('see_task')).toHaveLength(1);
+});
+
+test('a row says what goes on with it at its end, and never which AI it is', async () => {
+  const chat = (status: Status, title: string, is_seen = true) =>
+    task(status, { id: title, project: '', title, is_seen });
+  const noa = agent({ id: 'noa', name: 'Noa' });
+  const chats = [
+    chat('running', 'Works'),
+    chat('question', 'Asks'),
+    chat('idle', 'Unread', false),
+    chat('idle', 'Calm'),
+    { ...chat('idle', 'Of Noa'), agent: 'noa' },
+  ];
+  const { person } = await open({ load_state: state(chats, { agents: [noa] }) }, false);
+  const row = (name: string) => sidebar().getByRole('button', { name: new RegExp(`^${name}`) });
+  const sign = (name: string) =>
+    row(name).querySelector('[data-sign]')?.getAttribute('data-sign') ?? '';
+  expect(['Works', 'Asks', 'Unread', 'Calm', 'Of Noa'].map(sign)).toEqual([
+    'works',
+    'waits',
+    'unread',
+    '',
+    '',
+  ]);
+  const part = sidebar().getByRole('region', { name: 'Chats' });
+  expect(part.querySelector('canvas')).toBeNull();
+  expect(row('Of Noa').textContent).toContain('Noa');
+  // The one in front calls nobody, unless it asks for something
+  await person.click(row('Works'));
+  expect(sign('Works')).toBe('');
+  expect(row('Works').textContent).toContain('In progress');
+  await person.click(row('Asks'));
+  expect([sign('Works'), sign('Asks')]).toEqual(['works', 'waits']);
+});
+
+test('folded, the chats are one icon with what is most urgent, and it opens their list', async () => {
+  const chats = ['About dates', 'About ports'].map((title, i) =>
+    task(i ? 'question' : 'running', { id: title, project: '', title }),
+  );
+  const { person } = await openKeeping({ tasks: chats });
+  await person.click(screen.getByRole('button', { name: 'Fold the sidebar' }));
+  expect(sidebar().queryByRole('button', { name: /^About/ })).toBeNull();
+  const all = sidebar().getByRole('button', { name: 'Chats, Question' });
+  expect(all.querySelector('[data-sign]')?.getAttribute('data-sign')).toBe('waits');
+  const menu = within(sidebar().getByRole('menu', { name: 'Chats', hidden: true }));
+  await person.click(menu.getByRole('menuitem', { name: /^About dates/, hidden: true }));
+  expect(opened()).toBe('About dates');
 });
 
 test('what ended needs the person until it is opened', async () => {

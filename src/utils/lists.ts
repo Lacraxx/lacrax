@@ -1,5 +1,5 @@
 import type { Task } from '@lacrax/lib/api';
-import { isActive, isBlocked, isChat, needsYou } from './tasks';
+import { isActive, isBlocked, isChat, isUnread, needsYou } from './tasks';
 
 // "home" is where Lacrax begins, and "task", one of them, or a chat, with the whole sheet for it.
 export type ViewName = 'home' | 'task' | 'chats' | 'ais' | 'agent' | 'new-agent' | 'project';
@@ -43,3 +43,19 @@ export function leavesOf(tasks: Task[], open: string | undefined, most: number) 
   // By when they were asked for: one that changes does not move from under the mouse.
   return [...tasks.filter(stays), ...last].sort((a, b) => b.created_at - a.created_at);
 }
+
+// What its row says of it without a word, and nothing while all is calm.
+export type Sign = 'waits' | 'works' | 'unread';
+export const signOf = (task: Task): Sign | undefined =>
+  needsYou(task)
+    ? 'waits'
+    : task.status === 'running'
+      ? 'works'
+      : isUnread(task)
+        ? 'unread'
+        : undefined;
+
+// The one that says it for all of them.
+const URGENCY: Sign[] = ['waits', 'works', 'unread'];
+export const mostUrgent = (tasks: Task[]) =>
+  URGENCY.map((sign) => tasks.find((task) => signOf(task) === sign)).find(Boolean);

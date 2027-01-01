@@ -144,6 +144,43 @@ fn finish(t: &str, error: bool) {
         "modelUsage": {"fake-claude-1": {"contextWindow": 1_000_000}}}));
 }
 
+/// As many servers as it is told, each one with a file for what it says.
+fn serve(prompt: &str) {
+    let many: usize = prompt.split_whitespace().nth(1).and_then(|n| n.parse().ok()).unwrap_or(1);
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    let (mut servers, mut tasks) = (Vec::new(), Vec::new());
+    let session = SESSION.get().unwrap();
+    for i in 0..many {
+        let (id, tool) = (format!("b{i}-{session}"), format!("serve-{i}"));
+        let output = history(&format!("{id}.output"));
+        say(
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tool, "name": "Bash",
+            "input": {"command": format!("npm run dev {i}"), "description": "Starts it", "run_in_background": true}}]}}),
+        );
+        let said = fs::File::create(&output).unwrap();
+        let mut c = Command::new(env::current_exe().unwrap());
+        c.arg("serve").stdin(Stdio::null()).stdout(said).stderr(Stdio::null());
+        let since = now().as_millis() as i64;
+        servers.push(c.spawn().unwrap());
+        tasks.push(json!({"task_id": id, "task_type": "local_bash", "description": "Starts it", "start_time": since}));
+        say(json!({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks}));
+        say(
+            json!({"type": "system", "subtype": "task_started", "task_id": id, "tool_use_id": tool}),
+        );
+        say(
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tool,
+            "content": format!("Command running in background with ID: {id}. Output is being written to: {}. You will be notified.", output.display())}]}}),
+        );
+    }
+    change("served.txt", Some("one\n"));
+    text("They are up");
+    finish("They are up", false);
+    servers.iter_mut().for_each(|c| drop(c.wait()));
+    say(json!({"type": "system", "subtype": "background_tasks_changed", "tasks": []}));
+    text("They ended");
+    finish("They ended", false);
+}
+
 /// Runs a hook as Claude does: what happened on stdin, and what it says on stdout.
 fn run_hook(settings: &str, name: &str, event: Value) -> Value {
     let a: Value = serde_json::from_str(&fs::read_to_string(settings).unwrap()).unwrap();
@@ -313,6 +350,14 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "app-server") {
         return fake_codex::run();
     }
+    // What one of them left running: a server, until somebody stops it or the test says so.
+    if args.get(1).is_some_and(|a| a == "serve") {
+        println!("  Local:   http://localhost:5173/");
+        while !Path::new("end-it").exists() {
+            sleep(Duration::from_millis(20));
+        }
+        return;
+    }
     // One program for the three: Claude Code is never asked for these.
     if args.get(1).is_some_and(|a| a == "api") || args.iter().any(|a| a == "--hostname") {
         return fake_gh::run(&args);
@@ -418,6 +463,9 @@ fn main() {
             }
         }
     }
+    if prompt.starts_with("[Until now another AI") || prompt.starts_with("[Since your last") {
+        prompt = prompt.rsplit_once("now:]\n\n").unwrap().1.to_owned();
+    }
     let word = prompt.split_whitespace().next().unwrap_or_default();
     match word {
         "permission" | "draft" | "later" => {
@@ -507,6 +555,8 @@ fn main() {
             text(&end);
             finish(&end, false);
         }
+        // It leaves servers and answers. It stays for them, and when one ends it says so.
+        "serves" => serve(&prompt),
         // It runs what it is told, and then says what is different now.
         "ran" => {
             fs::write("new.txt", "one\n").unwrap();

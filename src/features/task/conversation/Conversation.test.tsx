@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { App } from '@lacrax/app/App';
 import type { Message, Status, Task } from '@lacrax/lib/api';
 import { backend, fileChange, goToTasks, message, state, task } from '@lacrax/test/backend';
-import { beside, openBeside } from '@lacrax/test/window';
+import { beside, details, openBeside } from '@lacrax/test/window';
 
 const you = (text: string, images = 0) => message({ kind: 'user', text, images });
 const says = (text: string) => message({ text });
@@ -310,8 +310,8 @@ test('the header says where it is, what it is called and what it changed', async
   expect(header.queryByText(/In progress|Claude|Opus/)).toBeNull();
   const box = within(screen.getByRole('region', { name: 'Write to the agent' }));
   expect(box.getByRole('button', { name: /^Model: Opus/ })).toBeTruthy();
-  await person.click(await header.findByRole('button', { name: 'Changes 2 +89 −2' }));
-  expect(beside().getByRole('tab', { name: 'Changes', selected: true })).toBeTruthy();
+  await person.click(await header.findByRole('button', { name: 'Details +89 −2' }));
+  expect(details().getByRole('button', { name: /^a\.ts/ })).toBeTruthy();
   await person.click(header.getByRole('button', { name: 'Project: shop' }));
   expect(await screen.findByRole('main', { name: 'shop' })).toBeTruthy();
 });

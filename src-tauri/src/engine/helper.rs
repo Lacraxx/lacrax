@@ -15,9 +15,14 @@ pub(super) fn helpers_in_use(home: &Path, db: &Db) -> Option<String> {
     let mut settings = String::new();
     // The one of Codex is open from beginning to end, and Windows does not delete what is open.
     let of_claude = |t: &&Task| t.status != Status::Queued && t.ai == Ai::Claude;
+    let mut turns = Vec::new();
     for t in db.open_tasks().ok()?.iter().filter(of_claude) {
-        let turn = db.last_turn(&t.id).ok()??;
-        let file = Run::of(home, &turn.id).settings();
+        turns.push(db.last_turn(&t.id).ok()??.id);
+    }
+    // Those that stay for what they left running can still ask.
+    turns.extend(db.resting().ok()?.into_iter().map(|(_, turn)| turn));
+    for turn in turns {
+        let file = Run::of(home, &turn).settings();
         settings.push_str(&fs::read_to_string(file).ok()?);
     }
     Some(settings)

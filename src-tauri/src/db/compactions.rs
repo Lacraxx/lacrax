@@ -1,17 +1,18 @@
 //! Each time that an AI was opened only to sum up a conversation, between two turns.
 
-use super::{Compaction, Db};
+use super::{Compaction, Db, ai};
 use crate::common::Res;
 use rusqlite::{Row, params};
 
 const COMPACTIONS: &str =
-    "select id, task, place, pid, started_at, closed, asked_at from compactions";
+    "select id, task, place, ai, pid, started_at, closed, asked_at from compactions";
 
 fn read_compaction(r: &Row) -> rusqlite::Result<Compaction> {
     Ok(Compaction {
         id: r.get("id")?,
         task: r.get("task")?,
         place: r.get("place")?,
+        ai: ai(r)?,
         pid: r.get("pid")?,
         started_at: r.get::<_, i64>("started_at")? as u64,
         closed: r.get("closed")?,
@@ -33,8 +34,8 @@ impl Db {
     pub fn create_compaction(&self, c: &Compaction) -> Res<()> {
         self.together(|| {
             self.change(
-                "insert into compactions (id, task, place, asked_at) values (?1, ?2, ?3, ?4)",
-                params![c.id, c.task, c.place, c.asked_at],
+                "insert into compactions (id, task, place, asked_at, ai) values (?1, ?2, ?3, ?4, ?5)",
+                params![c.id, c.task, c.place, c.asked_at, c.ai.as_str()],
             )?;
             self.set_compacts_next(&c.task, false).map(drop)
         })

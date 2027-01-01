@@ -7,12 +7,12 @@ import { Option } from '@lacrax/components/ui/Option';
 import { Popover } from '@lacrax/components/ui/Popover';
 import { Face } from '@lacrax/components/who/Face';
 import { useLeftOut } from '@lacrax/hooks/useLeftOut';
-import { useUsage } from '@lacrax/hooks/useUsage';
 import type { Prompt } from '@lacrax/lib/api';
 import { askedOf, crewOf } from '@lacrax/utils/agents';
-import { type AiInfo, aiNames, aiOf, canWork, offeredAis } from '@lacrax/utils/ais';
+import { aiNames, aiOf, canWork, offeredAis } from '@lacrax/utils/ais';
 import { moveFocus } from '@lacrax/utils/focus';
 import { choiceFor } from '@lacrax/utils/models';
+import { AiLine } from './AiLine';
 import styles from './WhoMenu.module.css';
 
 // Who does it: an AI as it comes, or an agent of the person, with its model and what it can do.
@@ -95,26 +95,5 @@ export function WhoMenu({
         );
       }}
     </Popover>
-  );
-}
-
-function AiLine({
-  ai,
-  isChosen,
-  onChoose,
-}: {
-  ai: AiInfo;
-  isChosen: boolean;
-  onChoose: () => void;
-}) {
-  const { words, tone } = useUsage(ai);
-  return (
-    <Choice
-      picture={<Face ai={ai.id} size={24} />}
-      name={aiNames[ai.id]}
-      note={words && <span className={tone}>{words}</span>}
-      isChosen={isChosen}
-      onChoose={onChoose}
-    />
   );
 }

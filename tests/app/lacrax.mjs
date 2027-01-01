@@ -308,6 +308,7 @@ export async function open({ home, complaints, env = process.env }, size) {
       page.run(`
         const isGoing = document.querySelector('[data-parting]');
         return !!isGoing || getComputedStyle(document.querySelector('main')).opacity !== '1';`),
+    gone: (text) => until(`"${text}" gone`, async () => !(await app.shows(text))),
     shows: (text) => page.run(`return document.body.innerText.includes(${JSON.stringify(text)})`),
     ask: (command, args = {}) =>
       page.run(

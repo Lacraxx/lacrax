@@ -35,9 +35,23 @@ struct Turning<'a> {
     files: Vec<Before>,
     /// What its agent had in a copy, and leaves with it.
     leaves: Option<Apart>,
-    session: String,
-    session_started: bool,
-    forks_at: String,
+    /// The task as it goes on: whose conversation it is again, and from where.
+    then: Task,
+}
+
+/// Whoever answered last in it does it again. Its model is of it, and not of whoever came later.
+fn in_hands_of(t: &Task, last: Option<&Turn>) -> Task {
+    match last {
+        Some(x) if x.ai != t.ai => Task {
+            ai: x.ai,
+            model: x.model.clone(),
+            effort: x.effort.clone(),
+            actual_model: String::new(),
+            session: String::new(),
+            ..t.clone()
+        },
+        _ => t.clone(),
+    }
 }
 
 /// Where a message is in its conversation, if everything can be again as it was before it.
@@ -95,6 +109,14 @@ impl Engine {
         self.is_alone(&Task { folder, ..t.clone() })
     }
 
+    /// The same when they are about to move: whoever stays there for a server leaves first.
+    fn clear_home(&self, t: &Task) -> Res<()> {
+        let folder = self.own_folder(t).to_string_lossy().into_owned();
+        let _step = self.lock_step();
+        self.leave_all(|x| x.folder == folder)?;
+        self.is_alone_at_home(t)
+    }
+
     pub fn check_rewind(&self, id: &str, turn: &str) -> Res<RewindCheck> {
         let _folders = self.lock_folders();
         let (t, turns, _) = self.read_whole(id)?;
@@ -129,7 +151,7 @@ impl Engine {
         let (c, first) = self.copy_in_use(&t, &turns)?;
         // What is only in its copy moves nothing in the folder, whoever is at work there.
         if at < first {
-            self.is_alone_at_home(&t)?;
+            self.clear_home(&t)?;
         }
         let (t, leaves) = self.stop_at_home(t, c.as_ref())?;
         // Again: what its agent did until it stopped counts too.
@@ -138,9 +160,7 @@ impl Engine {
         let (before, aside) = turns.split_at(at);
         let first = first_in(&turns, c.as_ref());
         let files = self.files_before(&t, &turns[at..first.max(at)])?;
-        let (session, forks_at) = self.last_known(&t, before)?.unwrap_or_default();
-        let session_started = !session.is_empty();
-        let session = if session_started { session } else { Uuid::new_v4().to_string() };
+        let then = self.begin_after(&in_hands_of(&t, before.last()), before)?;
         self.turn_to(
             &t,
             &Turning {
@@ -149,9 +169,7 @@ impl Engine {
                 back: None,
                 files,
                 leaves,
-                session,
-                session_started,
-                forks_at,
+                then,
             },
         )?;
         let asked = &aside[0];
@@ -172,7 +190,7 @@ impl Engine {
         if t.status.is_open() {
             return Err(Reason::TaskBusy.into());
         }
-        self.is_alone_at_home(&t)?;
+        self.clear_home(&t)?;
         let r = rewinds.iter().find(|r| r.id == rewind).ok_or(Reason::RequestGone)?;
         if r.point.is_empty() {
             return Err(Reason::PointMissing.into());
@@ -192,18 +210,17 @@ impl Engine {
         let files = git::first_of(back.into_iter().chain(since));
         let came = git::brought(folder, &r.base, r.created_at / 1000);
         undoes_nothing(&t, &r.base, came, &files)?;
+        let all = self.db().every_turn(id)?;
+        let last = all.iter().rfind(|x| x.aside == r.id).or(turns[..at].last());
+        let then = Task {
+            session: r.session.clone(),
+            session_started: r.session_started,
+            forks_at: r.forks_at.clone(),
+            ..in_hands_of(&t, last)
+        };
         self.turn_to(
             &t,
-            &Turning {
-                place: &r.place,
-                aside: &turns[at..],
-                back: Some(r),
-                files,
-                leaves,
-                session: r.session.clone(),
-                session_started: r.session_started,
-                forks_at: r.forks_at.clone(),
-            },
+            &Turning { place: &r.place, aside: &turns[at..], back: Some(r), files, leaves, then },
         )
     }
 
@@ -305,13 +322,7 @@ impl Engine {
                 if is_empty {
                     db.forget_rewind(&left.id)?;
                 }
-                let now = Task {
-                    session: to.session.clone(),
-                    session_started: to.session_started,
-                    forks_at: to.forks_at.clone(),
-                    ..t.clone()
-                };
-                db.set_session(&t.id, &now)?;
+                db.set_session(&to.then)?;
                 if to.leaves.is_some() {
                     db.set_folder(&t.id, &t.folder)?;
                     db.forget_copy(&t.id)?;
@@ -333,7 +344,7 @@ impl Engine {
             self.guard("bringing what git does not keep", || self.bring_loose(a, folder));
             let _ = git::keep(folder, [&t.id, &a.turn], &bare);
         }
-        self.stand(t)?;
+        self.stand(&to.then)?;
         self.tasks_changed();
         self.settled(&t.id);
         self.conversation_changed(&t.id);
@@ -363,10 +374,11 @@ impl Engine {
     }
 
     /// The session that its AI goes on from, and the last thing of these turns that it keeps in it.
-    fn last_known(&self, t: &Task, turns: &[Turn]) -> Res<Option<(String, String)>> {
+    pub(super) fn last_known(&self, t: &Task, turns: &[Turn]) -> Res<Option<(String, String)>> {
         let compactions = self.db().compactions(&t.id)?;
         // Summed up after one of them, it goes on from there and not from all that was said.
-        for run in turns.iter().flat_map(|x| runs_of(x, &compactions)).rev() {
+        let all = turns.iter().flat_map(|x| runs_of(x, &compactions));
+        for (run, _) in all.rev().filter(|(_, ai)| *ai == t.ai) {
             let (session, kept, ended_well) = self.with_reader(t, run, |l| {
                 l.read(&self.run(run).events());
                 let ended_well = l.finish.as_ref().is_some_and(|f| !f.error);
@@ -394,7 +406,7 @@ impl Engine {
                 !t.forks_at.is_empty() && l.kept.contains(&t.forks_at)
             })
         };
-        let is_kept = |turn: &Turn| runs_of(turn, &compactions).any(has_it);
+        let is_kept = |turn: &Turn| runs_of(turn, &compactions).any(|(run, _)| has_it(run));
         let first = turns.iter().rposition(is_kept).map_or(0, |i| i + 1);
         &turns[first..]
     }

@@ -18,6 +18,7 @@ mod key;
 mod projects;
 mod records;
 mod rewinds;
+mod running;
 mod saved;
 mod seen;
 mod tasks;

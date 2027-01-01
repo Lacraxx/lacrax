@@ -29,7 +29,9 @@ mod conversation;
 mod copies;
 mod folder;
 mod github;
+mod handover;
 mod helper;
+mod left;
 mod programs;
 mod projects;
 mod review;
@@ -101,9 +103,10 @@ pub struct Prompt {
     pub attached: Vec<Attached>,
     /// Those of its comments that go with it, by their id. A new task has none.
     pub comments: Vec<String>,
-    /// Only for a new task: one that goes on keeps its own.
-    pub ai: Ai,
-    /// The same: who does it, if it is not the AI as it comes.
+    /// Nothing: whoever does it now. Another one reads first all that was said.
+    #[cfg_attr(test, ts(type = "Ai"))]
+    pub ai: Option<Ai>,
+    /// Only for a new task: who does it, if it is not the AI as it comes.
     pub agent: String,
     pub model: String,
     pub effort: String,
@@ -240,8 +243,10 @@ impl Engine {
     pub fn load_state(&self) -> Res<AppState> {
         let mut tasks = self.db().tasks()?;
         let behind: Vec<_> = tasks.iter().map(|t| self.behind(t, &tasks)).collect();
+        let running = self.db().running()?;
         for (t, behind) in tasks.iter_mut().zip(behind) {
             t.behind = behind;
+            t.running = running.iter().filter(|r| r.task == t.id).cloned().collect();
             t.is_apart = self.is_in_copy(t) && !t.status.is_open();
             if let Some(Decision::Permission(asked)) = &t.decision {
                 t.wants = asked.chore();
@@ -378,6 +383,7 @@ impl Engine {
         });
         // Each one apart: if one cannot be written down, the rest stop all the same.
         self.guard("stopping who sums up", || self.stop_all_compacting());
+        self.guard("stopping what they left running", || self.stop_all_running());
         self.guard("stopping who builds agents", || self.stop_builders());
         self.guard("stopping the checks", || self.stop_all_checks());
         self.guard("stopping who proposes checks", || self.stop_all_proposing());
@@ -418,7 +424,8 @@ impl Engine {
         self.stop_compacting(id)?;
         let t = self.db().task(id)?;
         if !t.status.is_open() {
-            return Ok(());
+            // It may stay for what it left running, which goes on.
+            return self.leave_all(|x| x.id == t.id);
         }
         let turn = self.last_turn(id)?;
         ai::stop(turn.pid, turn.started_at);

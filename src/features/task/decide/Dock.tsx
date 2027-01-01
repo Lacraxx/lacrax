@@ -3,12 +3,14 @@ import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { MissingGit } from '@lacrax/components/page/MissingGit';
+import { AnswerMenu } from '@lacrax/components/write/AnswerMenu';
 import { Composer } from '@lacrax/components/write/Composer';
 import { HowMenus } from '@lacrax/components/write/HowMenus';
 import { SendButton } from '@lacrax/components/write/SendButton';
 import { useContextBar } from '@lacrax/features/task/context/useContextBar';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
+import { aiNames } from '@lacrax/utils/ais';
 import { waitingOf } from '@lacrax/utils/lists';
 import { isActive, isBlocked, isChat, isEmpty, titleOf } from '@lacrax/utils/tasks';
 import { Comments } from './Comments';
@@ -28,6 +30,7 @@ export function Dock({
   // The one that the person has just gone back from.
   attempt?: Aside;
 }) {
+  const app = useApp();
   const t = useT();
   const { status } = task;
   const { prompt, write, canSend, unsent, busy, isWorking, send, stop } = answer;
@@ -58,6 +61,9 @@ export function Dock({
   const isAsking = status === 'permission';
   const canStop = isActive(task) || task.is_compacting;
   const many = unsent.length;
+  const agent = app.agent(task.agent)?.name;
+  const other = aiNames[prompt.ai];
+  const isOther = prompt.ai !== task.ai && !isAsking && !isEmpty(task);
   return (
     <div ref={dock} className={styles.dock}>
       <Next task={task} isOffered={answer.hasDecided} />
@@ -99,6 +105,13 @@ export function Dock({
               ? t`On sending it you deny this permission, and it goes on with what you tell it.`
               : undefined
           }
+          notice={
+            !isOther
+              ? undefined
+              : agent
+                ? t`${agent} will go on with ${other}. First it reads the whole conversation.`
+                : t`${other} will answer. First it reads the whole conversation.`
+          }
           onlyText={isAsking}
           files={
             isChat(task)
@@ -112,13 +125,22 @@ export function Dock({
           strip={context.strip}
           instead={context.line}
           tools={
-            <HowMenus
-              prompt={prompt}
-              inChat={isChat(task)}
-              saysAi
-              isLater={isWorking || isAsking}
-              onChange={write}
-            />
+            <>
+              <AnswerMenu
+                task={task}
+                prompt={prompt}
+                isLater={isWorking || isAsking}
+                onChange={write}
+              />
+              <HowMenus
+                prompt={prompt}
+                inChat={isChat(task)}
+                // Its agent has its face in the other button.
+                saysAi={!!agent}
+                isLater={isWorking || isAsking}
+                onChange={write}
+              />
+            </>
           }
           gauge={context.ring}
           onDictate={context.close}

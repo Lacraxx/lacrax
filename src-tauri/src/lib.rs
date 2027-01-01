@@ -219,6 +219,7 @@ pub fn run() {
             commands::open_folder,
             commands::answer_permission,
             commands::stop_task,
+            commands::stop_running,
             commands::resume_task,
             commands::wait_for_limit,
             commands::github_info,

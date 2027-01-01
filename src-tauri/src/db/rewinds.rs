@@ -60,11 +60,12 @@ impl Db {
         self.change("update turns set aside = ?2 where id = ?1", [turn, aside])
     }
 
-    /// Where its conversation goes on from.
-    pub fn set_session(&self, task: &str, now: &Task) -> Res<()> {
+    /// Where its conversation goes on from, and with whom.
+    pub fn set_session(&self, now: &Task) -> Res<()> {
         self.change(
-            "update tasks set session = ?2, session_started = ?3, forks_at = ?4 where id = ?1",
-            params![task, now.session, now.session_started, now.forks_at],
+            "update tasks set session = ?2, session_started = ?3, forks_at = ?4, ai = ?5, model = ?6, effort = ?7, actual_model = ?8
+             where id = ?1",
+            params![now.id, now.session, now.session_started, now.forks_at, now.ai.as_str(), now.model, now.effort, now.actual_model],
         )
     }
 }

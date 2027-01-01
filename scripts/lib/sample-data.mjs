@@ -58,6 +58,7 @@ const task = (id, project, title, status, model, minutes, counts, decision = nul
   behind: '',
   wants: null,
   is_apart: false,
+  running: [],
 });
 const OPUS = 'claude-opus-5-6';
 const SONNET = 'claude-sonnet-5-6';
@@ -118,6 +119,8 @@ const message = (kind, text, verb = null, more = {}) => ({
   result: '',
   left_out: 0,
   is_cut: false,
+  by: null,
+  again: false,
   took: null,
   lines: null,
   images: 0,

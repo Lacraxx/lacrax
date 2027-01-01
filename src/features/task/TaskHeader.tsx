@@ -1,5 +1,5 @@
 import { useT } from '@verbaly/react';
-import { FileDiff } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { type RefObject, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
@@ -61,14 +61,13 @@ export function TaskHeader({
         <Button
           ref={opener}
           variant="quiet"
-          className={styles.changes}
+          className={styles.details}
           aria-expanded={isOpen}
           onClick={onTurn}
         >
-          <FileDiff size={15} aria-hidden />
-          <span className={styles.word}>{t`Changes`}</span>
-          {changes.length > 0 && changes.length}
-          {lines > 0 && (
+          <PanelRight size={15} aria-hidden />
+          <span className={styles.word}>{t`Details`}</span>
+          {lines > 0 && !isOpen && (
             <span key={count.grew} className={styles.count} data-grew={count.grew > 0 || undefined}>
               <ChangeCount added={added} removed={removed} />
             </span>

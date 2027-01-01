@@ -67,6 +67,14 @@ impl Ai {
         }
     }
 
+    /// As whoever reads it knows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "Codex",
+        }
+    }
+
     pub fn from_text(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|ai| ai.as_str() == text)
     }

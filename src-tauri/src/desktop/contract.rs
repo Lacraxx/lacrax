@@ -22,6 +22,7 @@ fn types() -> String {
         db::Pinnable,
         db::Status,
         db::Task,
+        db::Running,
         db::Agent,
         db::SavedTask,
         db::Settings,

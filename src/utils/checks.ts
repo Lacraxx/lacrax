@@ -62,6 +62,26 @@ export function standingOf(rows: CheckRow[]) {
 }
 const isByPlace = ({ check, gone }: CheckRow) => check.when === 'paths' && !gone;
 
+// The same in a line. Nothing when there is nothing to say: none is set, or none looks at it.
+export function saidOf(
+  t: T,
+  { due, failed, isRunning }: ReturnType<typeof standingOf>,
+): { words: string; mark: MarkState } | undefined {
+  const [many, bad] = [due.length, failed.length];
+  if (isRunning) return { words: t`Checking…`, mark: 'busy' };
+  if (bad) return { words: t`{${bad} | one: A check fails | other: # checks fail}`, mark: 'bad' };
+  if (!many) return undefined;
+  if (due.every((r) => r.state === 'passed'))
+    return {
+      words: t`{${many} | one: The check passed | other: The # checks passed}`,
+      mark: 'good',
+    };
+  const isHalf = due.some((r) => r.state === 'unfinished');
+  return isHalf
+    ? { words: t`A check did not finish`, mark: 'wait' }
+    : { words: t`Not checked yet`, mark: 'none' };
+}
+
 const LINES = 60;
 const LETTERS = 4000;
 

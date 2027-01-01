@@ -71,6 +71,8 @@ impl Engine {
             }
             self.stop_compacting(id)?;
             self.drop_checks(id)?;
+            // Nobody could stop it later.
+            self.stop_running_of(id)?;
             let turns = self.db().every_turn(id)?;
             let summed = self.db().compactions(id)?;
             // First what is on disk: if Lacrax closes right here, it can be deleted again.

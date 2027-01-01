@@ -106,7 +106,7 @@ fn its_ai_names_a_conversation_once_there_is_a_subject_and_the_person_has_the_la
     let t = m.create("fix it");
     m.engine.name(&t.id);
     assert_eq!(title(&t.id), ("fix it".into(), true));
-    let codex = Prompt { ai: Ai::Codex, ..ask("the cart adds up wrong") };
+    let codex = Prompt { ai: Some(Ai::Codex), ..ask("the cart adds up wrong") };
     let t = m.engine.create("", codex).unwrap();
     m.engine.name(&t.id);
     assert_eq!(title(&t.id), ("About the cart".into(), true));

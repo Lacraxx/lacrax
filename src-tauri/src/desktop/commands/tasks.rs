@@ -108,6 +108,12 @@ pub(crate) fn stop_task(engine: Backend, task: String) -> Res<()> {
     engine.stop(&task)
 }
 
+/// One of the commands that its agent left running.
+#[tauri::command(async)]
+pub(crate) fn stop_running(engine: Backend, task: String, id: String) -> Res<()> {
+    engine.stop_running(&task, &id)
+}
+
 #[tauri::command(async)]
 pub(crate) fn resume_task(
     engine: Backend,

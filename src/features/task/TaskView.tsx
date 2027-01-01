@@ -2,6 +2,7 @@ import { useT } from '@verbaly/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type BesideName, useApp } from '@lacrax/state/context';
+import { Aside } from '@lacrax/components/page/Aside';
 import { COVERS } from '@lacrax/components/ui/SidePanel';
 import { land, receive } from '@lacrax/components/write/parting';
 import { useTaskChecks } from '@lacrax/features/task/check/useTaskChecks';
@@ -11,6 +12,7 @@ import { Decision } from '@lacrax/features/task/decide/Decision';
 import { Dock } from '@lacrax/features/task/decide/Dock';
 import { useAnswer } from '@lacrax/features/task/decide/useAnswer';
 import { Files } from '@lacrax/features/task/code/Files';
+import { Details } from '@lacrax/features/task/details/Details';
 import { RewindDialog } from '@lacrax/features/task/rewind/RewindDialog';
 import { useNarrow } from '@lacrax/hooks/useNarrow';
 import type { Message, Task } from '@lacrax/lib/api';
@@ -36,7 +38,7 @@ export function TaskView({ task }: { task: Task }) {
   // Where what is next to it goes. Another one each time: it may be the same file again.
   const [start, setStart] = useState({ path: '' });
   const [widened, setWidened] = useState(false);
-  const isWide = widened && !!beside;
+  const isWide = widened && !!beside && beside !== 'details';
   const [sheet, isNarrow] = useNarrow<HTMLDivElement>(COVERS);
   const opener = useRef<HTMLButtonElement>(null);
   const chat = useRef<HTMLElement>(null);
@@ -49,7 +51,7 @@ export function TaskView({ task }: { task: Task }) {
   }, [isRead]);
   const show = (next: BesideName, path = '') => {
     // It opens next to the chat, however it was the last time.
-    if (!beside) setWidened(false);
+    if (!beside || next === 'details') setWidened(false);
     setStart({ path });
     showBeside(next);
   };
@@ -73,7 +75,7 @@ export function TaskView({ task }: { task: Task }) {
         changes={changes.last ?? []}
         opener={opener}
         isOpen={!!beside}
-        onTurn={() => (beside ? close() : openChanges())}
+        onTurn={() => (beside ? close() : show('details'))}
       />
       <div ref={sheet} className={styles.sheet} data-wide={isWide || undefined}>
         <section
@@ -119,7 +121,18 @@ export function TaskView({ task }: { task: Task }) {
             attempt={lastAttempt(thread.data)}
           />
         </div>
-        {beside && (
+        {beside === 'details' && (
+          <Aside title={t`Details`} onClose={close} fills className={styles.beside}>
+            <Details
+              task={task}
+              changes={changes.last}
+              checks={checks}
+              openChanges={openChanges}
+              openFiles={() => show('files')}
+            />
+          </Aside>
+        )}
+        {beside && beside !== 'details' && (
           <BesidePanel
             task={task}
             shown={beside}

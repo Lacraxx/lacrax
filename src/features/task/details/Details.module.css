@@ -1,0 +1,63 @@
+.details {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 20px;
+  overflow-y: auto;
+}
+.part {
+  padding: 12px 0 14px;
+}
+.part + .part {
+  border-top: 1px solid var(--border);
+}
+.part:first-child {
+  padding-top: 2px;
+}
+.part h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 4px;
+  font-size: var(--text-s);
+  font-weight: 500;
+  color: var(--muted);
+}
+.part svg {
+  flex: none;
+  color: var(--muted);
+}
+.part small {
+  flex: none;
+  font-size: var(--text-s);
+}
+.line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+small.line {
+  color: var(--muted);
+}
+/* Where it is seen and since when do not fit in one line of a narrow panel. */
+.fact small.line {
+  white-space: normal;
+}
+.fact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 3px 10px;
+}
+.none {
+  padding: 4px 10px;
+  color: var(--muted);
+}
+/* In the place of an icon. */
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 15px;
+}

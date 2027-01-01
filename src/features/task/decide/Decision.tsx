@@ -4,12 +4,13 @@ import { Button } from '@lacrax/components/ui/Button';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
-import { aiNames, aiOf } from '@lacrax/utils/ais';
+import { type AiInfo, aiNames, aiOf, canWork } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
+import { choiceFor } from '@lacrax/utils/models';
 import { explain, toProblem } from '@lacrax/utils/problems';
 import { isEdit, isSignedOut, requestTitle, waitsForLimit } from '@lacrax/utils/tasks';
-import { limitTitle } from '@lacrax/utils/usage';
+import { limitTitle, tightest, usedOf } from '@lacrax/utils/usage';
 import { CheckNews } from '@lacrax/features/task/check/CheckNews';
 import type { Checks } from '@lacrax/features/task/check/useTaskChecks';
 import { Card, type Parts } from './Card';
@@ -140,7 +141,7 @@ function Stopped({ task, answer }: Parts) {
               {t`Sign in`}
             </Button>
           )}
-          <Button variant={isOut ? undefined : 'primary'} disabled={busy} onClick={resume}>
+          <Button variant={isOut ? undefined : 'primary'} disabled={busy} onClick={() => resume()}>
             {t`Resume`}
           </Button>
         </>
@@ -157,9 +158,10 @@ function Stopped({ task, answer }: Parts) {
 
 // Its AI has no plan left: the task waits for it by itself, or the person goes on another way.
 function Limit({ task, answer }: Parts) {
+  const app = useApp();
   const t = useT();
   const now = useNow(60000);
-  const { busy, wait, resume, stop } = answer;
+  const { prompt, busy, wait, resume, tryAgain, stop } = answer;
   const name = aiNames[task.ai];
   const limit = task.decision?.limit;
   const resets_at = limit?.resets_at ?? 0;
@@ -177,27 +179,47 @@ function Limit({ task, answer }: Parts) {
       </Card>
     );
   const canWait = resets_at > now;
+  // Another one that has some left goes on now, and is told all that was said.
+  const hasPlan = (ai: AiInfo) => {
+    const most = tightest(ai.limits, now);
+    return !most || usedOf(most, now) < 1;
+  };
+  const other = app.ais.find((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai));
+  const otherName = other && aiNames[other.id];
+  // As it is in the box, if the person has already chosen it there.
+  const goOn = () => resume(prompt.ai === other!.id ? {} : choiceFor(t, other!, app.settings));
   return (
     <Card
       answer={answer}
       title={limitTitle(t, task.ai, limit)}
       actions={
         <>
+          {other && (
+            <Button variant="decide" disabled={busy} onClick={goOn}>
+              {t`Go on with ${otherName}`}
+            </Button>
+          )}
           {canWait && (
-            <Button variant="primary" disabled={busy} onClick={wait}>
+            <Button variant={other ? undefined : 'primary'} disabled={busy} onClick={wait}>
               {t`Wait until ${back}`}
             </Button>
           )}
-          <Button variant={canWait ? undefined : 'primary'} disabled={busy} onClick={resume}>
+          <Button
+            variant={other ? 'quiet' : canWait ? undefined : 'primary'}
+            disabled={busy}
+            onClick={tryAgain}
+          >
             {canWait ? t`Try now` : t`Resume`}
           </Button>
         </>
       }
     >
       <p className={styles.reason}>
-        {canWait
-          ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
-          : t`What it did is saved. You can go on now, or try with another model.`}
+        {other
+          ? t`What it did is saved. You can go on now with ${otherName}: first it reads the whole conversation.`
+          : canWait
+            ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
+            : t`What it did is saved. You can go on now, or try with another model.`}
       </p>
     </Card>
   );

@@ -48,9 +48,13 @@ export const choose = (person: UserEvent, title: string) =>
 export const chat = () => within(screen.getByRole('region', { name: 'Conversation' }));
 export const beside = () =>
   within(screen.getByRole('complementary', { name: 'Changes and files' }));
+export const details = () => within(screen.getByRole('complementary', { name: 'Details' }));
+export const openDetails = async (person: UserEvent) =>
+  person.click(await inMain().findByRole('button', { name: /^Details/, expanded: false }));
 export async function openBeside(person: UserEvent, part: 'Changes' | 'Files', isBigger = false) {
-  await person.click(await inMain().findByRole('button', { name: /^Changes/, expanded: false }));
-  if (part === 'Files') await person.click(beside().getByRole('tab', { name: part }));
+  await openDetails(person);
+  await person.click(details().getByRole('button', { name: 'See its files' }));
+  if (part === 'Changes') await person.click(beside().getByRole('tab', { name: part }));
   if (isBigger) await person.click(beside().getByRole('button', { name: 'Make it bigger' }));
 }
 export const opened = () => screen.getByRole('main').querySelector('h1')!.textContent;

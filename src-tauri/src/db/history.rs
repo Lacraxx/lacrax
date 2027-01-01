@@ -127,6 +127,20 @@ const MIGRATIONS: &[&str] = &[
      create table arrivals (
        turn text primary key, task text not null references tasks (id), folder text not null, before text not null, after text not null,
        copy text not null, is_done integer not null default 0);",
+    // Who answers can change in the middle of a conversation: each turn says whose it was.
+    "alter table turns add column ai text not null default 'claude';
+     alter table turns add column model text not null default '';
+     alter table turns add column effort text not null default '';
+     alter table turns add column rests integer not null default 0;
+     alter table turns add column woke integer not null default 0;
+     update turns set (ai, model, effort) = (select ai, model, effort from tasks where id = turns.task);
+     alter table compactions add column ai text not null default 'claude';
+     update compactions set ai = (select ai from tasks where id = compactions.task);
+     create table running (
+       id text primary key, task text not null references tasks (id), turn text not null, command text not null, output text not null,
+       address text not null default '', pid integer not null, started_at integer not null, since integer not null);
+     create index running_of_a_task on running (task);
+     create index turns_at_rest on turns (rests) where rests > 0;",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

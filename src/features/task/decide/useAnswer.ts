@@ -5,6 +5,7 @@ import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
 import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import type { Review } from '@lacrax/features/task/code/useReview';
+import type { Choice } from '@lacrax/utils/models';
 import { AUTO, emptyPrompt, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
@@ -84,8 +85,19 @@ export function useAnswer(task: Task, review: Review) {
       () => write({ ...latest.current, permissions: AUTO }),
     );
   const deny = () => decide(() => api.answer(id, request, false));
-  const resume = () => decide(() => api.resume(id, whole, goOn), sent);
-  const wait = () => decide(() => api.waitForLimit(id, whole, goOn), sent);
+  // Whoever goes on is the one that answers from then on, also in the box.
+  const goOnWith = (by: Partial<Choice>, action: typeof api.resume) =>
+    decide(
+      () => action(id, { ...whole, ...by }, goOn),
+      () => {
+        latest.current = { ...latest.current, ...by };
+        sent();
+      },
+    );
+  const resume = (by: Partial<Choice> = {}) => goOnWith(by, api.resume);
+  // For the plan of the one that has it, also with another one chosen in the box.
+  const own = prompt.ai === task.ai ? {} : { ai: task.ai, model: task.model, effort: task.effort };
+  const wait = () => goOnWith(own, api.waitForLimit);
 
   const send = () => {
     if (!canSend || isSending) return;
@@ -126,6 +138,8 @@ export function useAnswer(task: Task, review: Review) {
     leaveAlone,
     deny,
     resume,
+    // With the same one, whatever is chosen in the box.
+    tryAgain: () => resume(own),
     wait,
     // What is sent may still have to be read from somewhere.
     reply: (text: string | Promise<string>) =>

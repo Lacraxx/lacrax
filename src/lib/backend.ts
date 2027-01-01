@@ -29,7 +29,7 @@ export type Task = {
   folder: string;
   session: string;
   session_started: boolean;
-  // Who does it, from its first instruction to the last.
+  // Who does it from its last message on. Each turn says whose it was.
   ai: Ai;
   // The agent of the person that does it, if it is not the AI as it comes.
   agent: string;
@@ -64,6 +64,17 @@ export type Task = {
   behind: string;
   // It ended, and what it did is still in its copy: somebody else changed the same.
   is_apart: boolean;
+  // What its agent left running, also after it answered. It is in a table of its own.
+  running: Array<Running>;
+};
+
+export type Running = {
+  // The name that its AI gives to it.
+  id: string;
+  command: string;
+  // Where it can be seen, if it has said it: "localhost:5173".
+  address: string;
+  since: number;
 };
 
 export type Agent = {
@@ -178,9 +189,9 @@ export type Prompt = {
   attached: Array<Attached>;
   // Those of its comments that go with it, by their id. A new task has none.
   comments: Array<string>;
-  // Only for a new task: one that goes on keeps its own.
+  // Nothing: whoever does it now. Another one reads first all that was said.
   ai: Ai;
-  // The same: who does it, if it is not the AI as it comes.
+  // Only for a new task: who does it, if it is not the AI as it comes.
   agent: string;
   model: string;
   effort: string;
@@ -277,7 +288,7 @@ export type ModelRecord = {
 };
 
 export type MessageKind =
-  'user' | 'text' | 'action' | 'said' | 'aside' | 'todos' | 'compacted' | 'clash';
+  'user' | 'text' | 'action' | 'said' | 'aside' | 'todos' | 'compacted' | 'clash' | 'switched';
 
 export type Verb =
   'read' | 'edit' | 'write' | 'delete' | 'run' | 'search' | 'open' | 'delegate' | 'use' | 'propose';
@@ -337,8 +348,10 @@ export type Message = {
   result: string;
   // How many lines of it came before those.
   left_out: number;
-  // Its AI did not bring its end: what there is of it is the start.
+  // There is only its start or, of what another AI read on coming, only its end.
   is_cut: boolean;
+  // Who answers it or, when that changes, from here on.
+  by: Ai | null;
   // How long a command took, in milliseconds, if its AI says it.
   took: number | null;
   // Of a file that it changed, if its AI says it.
@@ -373,6 +386,8 @@ export type Message = {
   todo: string | null;
   // It is no step of a turn: it came once the one before was over.
   between_turns: boolean;
+  // Its AI had already answered, and goes on by itself: what it left running has ended.
+  again: boolean;
 };
 
 export type ContextKind = 'talk' | 'tools' | 'rules';

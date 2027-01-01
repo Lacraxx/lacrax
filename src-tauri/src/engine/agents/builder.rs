@@ -53,7 +53,7 @@ impl Engine {
 
     fn ask_builder(&self, a: &Agent, p: &Prompt, told: &[AgentTurn]) -> Res<()> {
         let text = p.words()?;
-        let program = self.program(p.ai)?;
+        let program = self.program(p.ai.unwrap_or_default())?;
         let id = Uuid::new_v4().to_string();
         let run = self.run(&id);
         self.open_builder(a, p, text, told, &program, &id).inspect_err(|_| {
@@ -97,11 +97,12 @@ impl Engine {
             compact_at: 0,
             compacts: false,
         };
-        let (pid, started_at) = p.ai.launch(program, &self.program, &launch)?;
+        let ai = p.ai.unwrap_or_default();
+        let (pid, started_at) = ai.launch(program, &self.program, &launch)?;
         let saved = self.db().create_agent_turn(&AgentTurn {
             id: id.into(),
             agent: a.id.clone(),
-            ai: p.ai,
+            ai,
             instruction: text.into(),
             answer: String::new(),
             pid,

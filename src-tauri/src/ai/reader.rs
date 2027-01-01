@@ -1,7 +1,10 @@
 //! Reads what the agent of a turn writes, in parts: only what is new since last time.
 
 use super::{Ai, Doing, Limit, Message, MessageKind, Run, Todos, Verb, permissions, took};
-use crate::common::{Reason, as_list, truncate_text};
+use crate::{
+    common::{Reason, as_list, truncate_text},
+    db::Running,
+};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -18,6 +21,20 @@ pub struct Finish {
     pub limit: Option<Limit>,
     /// What went wrong, when it was not the AI who said it.
     pub reason: Option<Reason>,
+}
+
+/// Something that goes on while its AI does something else, or nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Left {
+    pub(crate) id: String,
+    /// Another AI that helps it is at work, and is not this.
+    pub(crate) is_command: bool,
+    /// The action that began it.
+    pub(crate) action: String,
+    pub(crate) name: String,
+    pub(crate) since: i64,
+    /// Where what it says is left.
+    pub(crate) output: String,
 }
 
 /// What a turn has said so far. Each AI fills it in from its own events.
@@ -53,6 +70,16 @@ pub struct EventReader {
     /// The window of the plan that let nothing else through.
     pub(crate) spent: Option<Limit>,
     pub finish: Option<Finish>,
+    /// The commands that go on by themselves, as it last said them.
+    pub(crate) left: Vec<Left>,
+    /// There is something new to know of them.
+    pub(crate) has_new_left: bool,
+    /// How many times it has answered: once for each message, and for each of those that end.
+    answers: u32,
+    /// Nothing of its own has come since then.
+    has_answered: bool,
+    /// What it says next is the first thing after an answer.
+    pub(crate) is_again: bool,
     /// How many actions the window was told about.
     told: usize,
     /// Its turn is over, and what its events do not say was added for good.
@@ -68,6 +95,45 @@ pub(crate) fn said_in(content: &Value) -> String {
 impl EventReader {
     pub fn new(ai: Ai, folder: &str) -> Self {
         Self { ai, folder: folder.to_owned(), ..Default::default() }
+    }
+
+    pub fn ai(&self) -> Ai {
+        self.ai
+    }
+
+    /// It has said its last word, for now.
+    pub(crate) fn answers_now(&mut self) {
+        self.answers += 1;
+        self.has_answered = true;
+    }
+
+    /// It says or does something else.
+    pub(crate) fn goes_on(&mut self) {
+        self.is_again |= self.has_answered;
+        self.has_answered = false;
+    }
+
+    /// One more than that while it is at it again: its answer is not there yet.
+    pub fn answers(&self) -> u32 {
+        self.answers + u32::from(!self.has_answered)
+    }
+
+    /// How many times it has answered, if all it stays for are commands that go on by themselves.
+    pub fn at_rest(&self) -> Option<u32> {
+        let is_waiting = self.has_answered && !self.left.is_empty();
+        (is_waiting && self.left.iter().all(|x| x.is_command)).then_some(self.answers)
+    }
+
+    /// Those commands, once for each time that there is something new of them.
+    pub fn new_left(&mut self) -> Option<Vec<Running>> {
+        let commands = self.left.iter().filter(|x| x.is_command).map(|x| {
+            let begun = self.messages.iter().find(|m| m.id == x.action && !x.action.is_empty());
+            let command = begun.map_or_else(|| x.name.clone(), |m| m.text.clone());
+            let (id, output, since) = (x.id.clone(), x.output.clone(), x.since);
+            Running { id, command, output, since, ..Default::default() }
+        });
+        let commands = commands.collect();
+        std::mem::take(&mut self.has_new_left).then_some(commands)
     }
 
     /// Returns true when there was something new.
@@ -108,7 +174,8 @@ impl EventReader {
 
     /// One more, for the part of its work that it is on.
     pub(crate) fn tell(&mut self, message: Message) {
-        self.messages.push(Message { todo: self.todos.now(), ..message });
+        let (todo, again) = (self.todos.now(), std::mem::take(&mut self.is_again));
+        self.messages.push(Message { todo, again, ..message });
     }
 
     /// It begins to sum up what was said, by itself or because the person asked for it.

@@ -44,6 +44,13 @@ async function goTo(title) {
   await app.press(title);
   await app.opened(title);
 }
+// Next to the chat there is first where it works, what it changed and what runs
+async function openChanges() {
+  await app.press('Details');
+  await app.see('Where it works');
+  await app.press('See its files');
+  await app.press('Changes');
+}
 // How an agent is. Where it would cover the conversation, it waits to be asked for
 async function openSheet() {
   await app.see('You are changing how');
@@ -255,7 +262,7 @@ describe.for([
     await app.press('@README.md');
     await app.see('Read only');
     await app.see('# Shop');
-    await app.press('Changes 1');
+    await app.press('Details');
     await app.write('Your message', 'hello @nam');
     await app.floats();
     await app.press('named.txt');
@@ -263,21 +270,58 @@ describe.for([
     await app.key('Enter');
     await app.see('Got: hello @named.txt again');
     await app.press('@named.txt');
-    await app.press('Changes 3');
+    await app.press('Details');
     await app.see('Got: hello @named.txt again');
+  });
+
+  walk(
+    'a task that leaves a server running ends, and the server is stopped from its details',
+    async () => {
+      await create('serves');
+      await app.see('They are up');
+      const { id } = await ended('serves');
+      await app.press('Details');
+      await app.see('What is running');
+      await app.see('localhost:5173');
+      // Something else is asked for, and the server goes on
+      await app.write('Your message', 'write again.txt two');
+      await app.decide('Send');
+      await app.see('Written');
+      await ended('serves');
+      await app.press('Stop npm run dev 0');
+      await app.gone('What is running');
+      const left = (await app.ask('load_state')).tasks.find((task) => task.id === id);
+      expect(left.running).toEqual([]);
+      await app.press('Details');
+    },
+  );
+
+  walk('another AI goes on in the middle of a conversation, and reads what was said', async () => {
+    await create('hello from Claude');
+    await app.see('Got: hello from Claude');
+    await app.press('Who answers: Claude');
+    await app.floats();
+    await app.press('Codex');
+    await app.see('Codex will answer. First it reads the whole conversation.');
+    await app.write('Your message', 'and now you');
+    await app.press('Send');
+    await app.see('From here on Codex answers. It read the whole conversation.');
+    await app.see('Got: and now you');
+    const { ai } = await ended('About hello from Claude');
+    expect(ai).toBe('codex');
   });
 
   walk('a line of the changes is commented, and its agent is told which one', async () => {
     await create('fix it');
     await app.see('Got: fix it');
-    await app.press('Changes');
+    await openChanges();
     await app.press('Comment on line 2');
     await app.write('Comment for Claude', 'Better three');
     await app.press('Save');
     await app.see('Not sent');
     await app.press('Send');
     // The same button that opened them closes them: in a narrow window they are over the chat
-    await app.press('Changes 2');
+    await app.press('Details');
     await app.see('1 comment on the changes');
     await app.see('new.txt, line 2: two Better three');
     await ended('fix it');
@@ -312,7 +356,7 @@ describe.for([
   walk('the review shows what changed, line by line', async () => {
     await create('change the title');
     await app.see('Got: change the title');
-    await app.press('Changes');
+    await openChanges();
     await app.see('# Shop');
     await app.see('# Changed');
     // In the place of the chat there is room for the list of its files

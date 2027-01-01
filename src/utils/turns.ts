@@ -13,6 +13,8 @@ export interface Turn {
   aside?: Aside;
   // The same: its AI summed up all that came before.
   compacted?: Step;
+  // Another AI answers from here on.
+  switched?: Step;
   work: Step[];
   // The list that its AI made of that work, if it made one.
   todos: Todo[];
@@ -31,10 +33,13 @@ export function turnsOf(messages: Message[], status: Status): Turn[] {
     if (message.aside) return void turns.push({ ...empty, aside: message.aside });
     if (message.between_turns) return void turns.push({ ...empty, compacted: step });
     const isAsked = message.kind === 'user';
-    if (isAsked || !turns.length)
+    // What it said before is its answer, and this does not take its place.
+    const isAgain = message.again && !!turns.at(-1)?.work.length;
+    if (isAsked || isAgain || !turns.length)
       turns.push({ ...empty, work: [], asked: isAsked ? step : undefined });
     const turn = turns.at(-1)!;
     if (message.kind === 'todos') turn.todos = message.todos;
+    else if (message.kind === 'switched') turn.switched = step;
     else if (!isAsked) turn.work.push(step);
   });
   const last = turns.findLast((turn) => !turn.aside && !turn.compacted);

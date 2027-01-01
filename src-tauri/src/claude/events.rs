@@ -1,7 +1,7 @@
 //! What the events of a turn of Claude Code mean.
 
 use crate::{
-    ai::{Ai, EventReader, Finish, Limit, Lines, Message, Verb, permissions, said_in},
+    ai::{Ai, EventReader, Finish, Left, Limit, Lines, Message, Verb, permissions, said_in},
     common::{as_list, as_moment, as_text, relative_path},
 };
 use serde_json::Value;
@@ -17,7 +17,17 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
     if matches!(e["type"].as_str(), Some("assistant" | "user")) && is_kept {
         r.kept.extend(e["uuid"].as_str().map(str::to_owned));
     }
+    if matches!(e["type"].as_str(), Some("assistant" | "user" | "stream_event")) {
+        r.goes_on();
+    }
     match as_text(&e["type"]) {
+        "system" if e["subtype"] == "background_tasks_changed" => know_left(r, &e["tasks"]),
+        "system" if e["subtype"] == "task_started" => {
+            if let Some(x) = r.left.iter_mut().find(|x| e["task_id"] == *x.id) {
+                x.action = as_text(&e["tool_use_id"]).into();
+                r.has_new_left = true;
+            }
+        }
         "system" if e["subtype"] == "init" => {
             r.initialized = true;
             r.model = as_text(&e["model"]).into();
@@ -52,9 +62,33 @@ pub(crate) fn on_event(r: &mut EventReader, e: &Value) {
             ends.into_iter().for_each(|c| end_action(r, c, came));
         }
         "rate_limit_event" => know_limits(r, &e["rate_limit_info"]),
-        "result" => finish(r, e),
+        "result" => {
+            finish(r, e);
+            r.answers_now();
+        }
         _ => {}
     }
+}
+
+/// What goes on by itself, each time all of it: a command, or a helper at work.
+fn know_left(r: &mut EventReader, all: &Value) {
+    let before = std::mem::take(&mut r.left);
+    let known = |id: &str| before.iter().find(|x| x.id == id).cloned().unwrap_or_default();
+    let now = as_list(all).map(|x| Left {
+        id: as_text(&x["task_id"]).into(),
+        is_command: x["task_type"] == "local_bash",
+        name: as_text(&x["description"]).into(),
+        since: x["start_time"].as_i64().unwrap_or(0),
+        ..known(as_text(&x["task_id"]))
+    });
+    r.left = now.collect();
+    r.has_new_left = true;
+}
+
+/// Where Claude Code leaves what a command says, by what it says as that begins.
+fn output_of(result: &str) -> Option<&str> {
+    let path = result.split_once("Output is being written to: ")?.1;
+    Some(&path[..path.find(".output")? + ".output".len()])
 }
 
 /// All that went into its last answer, and that answer: what the conversation takes now.
@@ -134,6 +168,12 @@ fn end_action(r: &mut EventReader, c: &Value, came: &Value) {
     let number = || number_of(&result, came).filter(|_| c["is_error"] != true);
     if r.todos.is_made(as_text(id), number) {
         return;
+    }
+    if let Some(x) = r.left.iter_mut().find(|x| !x.action.is_empty() && *id == *x.action)
+        && let Some(output) = output_of(&result)
+    {
+        x.output = output.into();
+        r.has_new_left = true;
     }
     let Some(m) = r.messages.iter_mut().rfind(|m| *id == *m.id) else { return };
     m.live = false;

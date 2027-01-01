@@ -32,16 +32,16 @@
   font-weight: 500;
   color: var(--muted);
 }
-/* Folded, each icon stays where it was: only what it says goes away. */
+/* Folded, each icon stays where it was: only what it says goes away. What floats is whole. */
 .sidebar[data-folded] {
   width: 56px;
   scrollbar-width: none;
 }
-.sidebar[data-folded] button {
+.sidebar[data-folded] button:not([popover] button) {
   gap: 0;
   width: 100%;
   padding-inline: 6px;
 }
-.sidebar[data-folded] button > svg {
+.sidebar[data-folded] button:not([popover] button) > svg {
   margin-inline: 4px;
 }

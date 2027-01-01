@@ -21,7 +21,7 @@ use std::{
 };
 
 fn prompt(ai: Ai, text: &str) -> Prompt {
-    Prompt { ai, text: text.into(), ..Default::default() }
+    Prompt { ai: Some(ai), text: text.into(), ..Default::default() }
 }
 
 /// It will work with whoever builds it.

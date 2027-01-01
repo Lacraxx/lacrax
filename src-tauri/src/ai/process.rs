@@ -91,12 +91,74 @@ pub fn is_alive(pid: u32, since: u64) -> bool {
 
 /// With everything it opened.
 pub fn stop(pid: u32, since: u64) {
+    leave(pid, since, &[]);
+}
+
+/// The same, but these of its children go on, each with everything that it opened.
+pub fn leave(pid: u32, since: u64, kept: &[(u32, u64)]) {
     if is_alive(pid, since) {
+        let kept: Vec<_> = kept.iter().filter(|(pid, since)| is_alive(*pid, *since)).collect();
+        let kept: Vec<_> = kept.into_iter().map(|(pid, _)| Pid::from_u32(*pid)).collect();
         #[cfg(windows)]
-        stop_family(pid, since);
+        stop_family(pid, since, &kept);
         #[cfg(unix)]
-        stop_family(pid);
+        stop_family(pid, &kept);
     }
+}
+
+/// What a process opened nearest to that moment, in milliseconds, and when it began.
+pub fn child_since(pid: u32, moment: i64, taken: &[u32]) -> Option<(u32, u64)> {
+    /// Its AI says it a few milliseconds after it began, or before.
+    const NEAR: i64 = 1500;
+    let mut s = System::new().ok()?;
+    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let mut level = vec![Pid::from_u32(pid)];
+    // By levels: what it opens itself comes before what those open. One with a `.cmd` has one more.
+    for _ in 0..3 {
+        let all = s.processes().values();
+        let below: Vec<_> =
+            all.filter(|p| p.parent().is_some_and(|of| level.contains(&of))).collect();
+        let free = below.iter().filter(|p| !taken.contains(&p.pid().as_u32()));
+        let nearest = free.map(|p| ((began_at(p) - moment).abs(), p.pid().as_u32())).min();
+        if let Some((_, child)) = nearest.filter(|(apart, _)| *apart <= NEAR) {
+            return Some((child, since(child)));
+        }
+        level = below.iter().map(|p| p.pid()).filter(|p| !taken.contains(&p.as_u32())).collect();
+    }
+    None
+}
+
+/// In milliseconds: several that begin one after another are told apart by them.
+#[cfg(windows)]
+fn began_at(p: &sysinfo::Process) -> i64 {
+    use windows::Win32::{
+        Foundation::{CloseHandle, FILETIME},
+        System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+    };
+    /// From 1601, where Windows begins to count, to 1970.
+    const TO_1970: i64 = 11_644_473_600_000;
+    let mut times = [FILETIME::default(); 4];
+    let [began, ended, kernel, user] = &mut times;
+    // SAFETY: the handle is only of this function, which closes it, and the four places are ours.
+    let is_known = unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.pid().as_u32()).is_ok_and(
+            |process| {
+                let known = GetProcessTimes(process, began, ended, kernel, user).is_ok();
+                let _ = CloseHandle(process);
+                known
+            },
+        )
+    };
+    if !is_known {
+        return p.start_time() as i64 * 1000;
+    }
+    let count = (i64::from(began.dwHighDateTime) << 32) | i64::from(began.dwLowDateTime);
+    count / 10_000 - TO_1970
+}
+
+#[cfg(unix)]
+fn began_at(p: &sysinfo::Process) -> i64 {
+    p.start_time() as i64 * 1000
 }
 
 /// Who opened another one ends first: if its command ends, a shell goes on with its line.
@@ -108,7 +170,7 @@ fn generation(s: &System, pid: Pid, is_family: impl Fn(&Pid) -> bool) -> usize {
 
 /// Its children and those of each one, also of one that is gone: they go on naming it.
 #[cfg(windows)]
-fn stop_family(pid: u32, since: u64) {
+fn stop_family(pid: u32, since: u64, kept: &[Pid]) {
     use std::{collections::HashMap, thread::sleep, time::Duration};
     // With when each one began: a pid is used again, and somebody older can name it too.
     let mut family = HashMap::from([(Pid::from_u32(pid), since)]);
@@ -121,7 +183,8 @@ fn stop_family(pid: u32, since: u64) {
             known = family.len();
             for (pid, p) in s.processes() {
                 let parent = p.parent().and_then(|of| family.get(&of));
-                if parent.is_some_and(|since| p.start_time() >= *since) {
+                let is_of_it = parent.is_some_and(|since| p.start_time() >= *since);
+                if is_of_it && !kept.contains(pid) {
                     family.entry(*pid).or_insert(p.start_time());
                 }
             }
@@ -158,7 +221,7 @@ fn end(pid: u32) {
 
 /// Its children, those of each one, and who was left in its session when their parent ended.
 #[cfg(unix)]
-fn stop_family(pid: u32) {
+fn stop_family(pid: u32, kept: &[Pid]) {
     use std::{collections::HashSet, thread::sleep, time::Duration};
     use sysinfo::ProcessStatus;
     let mut family = HashSet::from([Pid::from_u32(pid)]);
@@ -166,12 +229,16 @@ fn stop_family(pid: u32) {
     for _ in 0..200 {
         let Ok(mut s) = System::new() else { return };
         s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        // Theirs are in the same session: first whose they are.
+        let parent = |pid: &Pid| s.process(*pid)?.parent();
+        let goes_on =
+            |pid: &Pid| successors(Some(*pid), parent).take(100).any(|x| kept.contains(&x));
         let mut known = 0;
         while known < family.len() {
             known = family.len();
             for (pid, p) in s.processes() {
                 let of = [p.parent(), p.session_id()];
-                if of.iter().flatten().any(|id| family.contains(id)) {
+                if of.iter().flatten().any(|id| family.contains(id)) && !goes_on(pid) {
                     family.insert(*pid);
                 }
             }

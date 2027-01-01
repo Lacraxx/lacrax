@@ -48,6 +48,24 @@ test('a turn goes from what was asked to what the agent says at the end', () => 
   ]);
 });
 
+test('what it says once what it left running ends goes after its answer, and not in its place', () => {
+  const again = message({ text: 'The server ended.', again: true });
+  const all = [you('Start it'), did('run', 'npm run dev'), says('It is at localhost:5173.'), again];
+  const turns = turnsOf(all, 'idle');
+  expect(turns.map((turn) => turn.answer?.text)).toEqual([
+    'It is at localhost:5173.',
+    'The server ended.',
+  ]);
+  expect(turns.map((turn) => [!!turn.asked, turn.isLast])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  // Also while it is still saying it
+  expect(turnsOf(all, 'running')[0]!.answer?.text).toBe('It is at localhost:5173.');
+  // With nothing said before, it is its answer like any other
+  expect(turnsOf([you('Go on'), { ...again, text: 'Done' }], 'idle')).toHaveLength(1);
+});
+
 test('while it works, or if it stopped, the last thing it said is not its answer', () => {
   const said = [you('Fix it'), says('One'), you('And?'), says('Half wa')];
   const answers = (status: Parameters<typeof turnsOf>[1]) =>

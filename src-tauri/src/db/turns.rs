@@ -1,15 +1,17 @@
 //! The turns of a task: what the person asked for each time, and the process that answers it.
 
-use super::{Db, Turn, from_json};
-use crate::{common::Res, git::Before};
+use super::{Db, Turn, ai, from_json};
+use crate::{ai::Ai, common::Res, git::Before};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, own, aside, copy, clash \
+const TURNS: &str = "select id, instruction, images, attached, comments, pid, started_at, closed, asked_at, point, base, own, aside, copy, clash, ai, model, effort, rests, woke \
 from turns where task = ?1";
 
 /// What the person put aside is out of the conversation until they bring it back.
 const LIVE: &str = "and aside = ''";
+
+const RESTING: &str = "select task, id from turns where rests > 0";
 
 const LAST: &str = "and aside = '' order by n desc limit 1";
 
@@ -30,6 +32,11 @@ fn read_turn(r: &Row) -> rusqlite::Result<Turn> {
         aside: r.get("aside")?,
         copy: r.get("copy")?,
         clash: from_json(r, "clash")?,
+        ai: ai(r)?,
+        model: r.get("model")?,
+        effort: r.get("effort")?,
+        rests: r.get("rests")?,
+        woke: r.get("woke")?,
     })
 }
 
@@ -50,8 +57,8 @@ impl Db {
 
     pub fn create_turn(&self, task: &str, t: &Turn) -> Res<()> {
         self.change(
-            "insert into turns (id, task, instruction, images, attached, asked_at, point, base, comments, copy, clash)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "insert into turns (id, task, instruction, images, attached, asked_at, point, base, comments, copy, clash, ai, model, effort)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 t.id,
                 task,
@@ -63,7 +70,10 @@ impl Db {
                 t.base,
                 json!(t.comments).to_string(),
                 t.copy,
-                json!(t.clash).to_string()
+                json!(t.clash).to_string(),
+                t.ai.as_str(),
+                t.model,
+                t.effort
             ],
         )
     }
@@ -84,6 +94,28 @@ impl Db {
                 [task, session],
             )
         })
+    }
+
+    /// Who wrote that run: a turn, or what was opened only to sum up.
+    pub fn ai_of(&self, run: &str) -> Res<Option<Ai>> {
+        let ask =
+            "select ai from turns where id = ?1 union all select ai from compactions where id = ?1";
+        self.one(ask, [run], ai)
+    }
+
+    /// The turns that ended here while their AI stays for what it left running, with their task.
+    pub fn resting(&self) -> Res<Vec<(String, String)>> {
+        self.all(RESTING, [], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+
+    /// With 0, nobody stays any more.
+    pub fn set_rests(&self, turn: &str, answers: u32) -> Res<()> {
+        self.change("update turns set rests = ?2 where id = ?1", params![turn, answers])
+    }
+
+    /// Its AI goes on by itself: what it left running ended, and it has something to say.
+    pub fn reopen_turn(&self, turn: &str) -> Res<()> {
+        self.change("update turns set closed = 0, rests = 0, woke = 1 where id = ?1", [turn])
     }
 
     pub fn set_process(&self, turn: &str, pid: u32, started_at: u64) -> Res<()> {
@@ -127,6 +159,10 @@ mod tests {
         let ask = format!("explain query plan {TURNS} {LAST}");
         let plan = db.all(&ask, ["t"], |r| r.get::<_, String>("detail")).unwrap();
         assert_eq!(plan, ["SEARCH turns USING INDEX turns_of_a_task (task=?)"]);
+        // And the watcher asks for these on each round.
+        let plan =
+            db.all(&format!("explain query plan {RESTING}"), [], |r| r.get::<_, String>("detail"));
+        assert!(plan.unwrap()[0].contains("USING INDEX turns_at_rest"));
         db.0.execute("update turns set aside = 'r' where id = 'b'", []).unwrap();
         assert_eq!(db.last_turn("t").unwrap().unwrap().id, "a", "b was put aside");
         let ids = |all: Vec<Turn>| all.into_iter().map(|t| t.id).collect::<Vec<_>>();

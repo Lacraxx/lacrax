@@ -20,7 +20,7 @@ const chosen = () => within(found()!).getByRole('option', { selected: true }).te
 test('an @ brings the files, first what the task changed, and Enter writes the one chosen', async () => {
   const list_changes = [fileChange('src/orders/list.ts')];
   const { rust, person } = await open({ load_state: own('first'), list_files, list_changes });
-  await inMain().findByRole('button', { name: /^Changes 1/ });
+  await inMain().findByRole('button', { name: /^Details \+/ });
   await person.type(box(), 'As in ');
   expect(rust.asked('list_files')).toEqual([]);
   await person.type(box(), '@lis');

@@ -29,15 +29,15 @@
 .slash {
   color: var(--field);
 }
-.changes {
+.details {
   flex: none;
   margin-right: 4px;
 }
-.changes svg {
+.details svg {
   color: var(--muted);
 }
-.changes[aria-expanded='true'],
-.changes[aria-expanded='true']:hover {
+.details[aria-expanded='true'],
+.details[aria-expanded='true']:hover {
   background: var(--selected);
 }
 /* Once, on going up: slow enough to be seen by who is reading something else. */
@@ -54,6 +54,10 @@
 /* The task tells its own width, whatever the window and the sidebar take. */
 @container (max-width: 560px) {
   .word {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

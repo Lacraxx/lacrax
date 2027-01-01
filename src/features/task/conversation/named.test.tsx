@@ -58,7 +58,7 @@ test('also in what waits to be read, and in what it read halfway', async () => {
 test('with nothing named by the person, nobody asks for the files', async () => {
   const says = message({ kind: 'text', text: 'It uses @types/node' });
   const { rust } = await open({ ...answers, conversation: [you('Do it'), did, says] });
-  await inMain().findByRole('button', { name: /^Changes 1/ });
+  await inMain().findByRole('button', { name: /^Details \+/ });
   expect(rust.asked('list_files')).toEqual([]);
 });
 
@@ -99,9 +99,9 @@ test('while its agent goes on changing more, what leads to a file still does', a
   rust.answer('list_files', () => new Promise(() => {}));
   rust.answer(
     'list_changes',
-    ['src/a.ts', 'src/new.ts'].map((path) => fileChange(path)),
+    ['src/a.ts', 'src/new.ts'].map((path) => fileChange(path, { added: 7 })),
   );
   await rust.tell('checks', 'running');
-  await inMain().findByRole('button', { name: /^Changes 2/ });
+  await inMain().findByRole('button', { name: 'Details +14' });
   expect(link('@src/b.ts')).toBeTruthy();
 });

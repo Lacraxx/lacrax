@@ -50,6 +50,7 @@ fn read_task(r: &Row) -> rusqlite::Result<Task> {
         wants: None,
         behind: String::new(),
         is_apart: false,
+        running: Vec::new(),
     })
 }
 
@@ -107,6 +108,7 @@ impl Db {
                 "seen_files",
                 "copies",
                 "arrivals",
+                "running",
             ] {
                 self.change(&format!("delete from {table} where task = ?1"), [id])?;
             }

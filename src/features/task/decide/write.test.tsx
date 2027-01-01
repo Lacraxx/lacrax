@@ -109,8 +109,8 @@ test('a working agent is written to, and what it has not read can be taken back'
 test('what is chosen while it works is for the next message, and says so', async () => {
   const at = (status: 'running' | 'idle') => state([task(status, { id: 'later' })]);
   const { rust, person } = await open({ load_state: at('running') });
-  // In both of its menus, and only while it works
-  expect(inMain().getAllByText('From the next message on')).toHaveLength(2);
+  // In each of its menus, and only while it works
+  expect(inMain().getAllByText('From the next message on')).toHaveLength(3);
   await person.click(inMain().getByRole('button', { name: /^Permissions: Ask/ }));
   await person.click(inMain().getByRole('menuitemradio', { name: /^Plan only/ }));
   await person.type(box(), 'And the tests{Enter}');

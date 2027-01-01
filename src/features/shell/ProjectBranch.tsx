@@ -1,7 +1,6 @@
 import { useT } from '@verbaly/react';
 import { ChevronDown, Folder } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
-import { TaskFace } from '@lacrax/components/who/TaskFace';
 import { Fold } from '@lacrax/components/ui/Fold';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { Option } from '@lacrax/components/ui/Option';
@@ -11,6 +10,7 @@ import { classes } from '@lacrax/utils/classes';
 import { leavesOf } from '@lacrax/utils/lists';
 import { needsYou, statusOf, titleOf } from '@lacrax/utils/tasks';
 import { Row } from './Row';
+import { TaskSigns } from './TaskSigns';
 import styles from './ProjectBranch.module.css';
 
 // The ones that are alive, always. With them, up to this many: the rest are in its page.
@@ -106,9 +106,9 @@ function Leaf({ task }: { task: Task }) {
       aria-current={app.selected?.id === task.id}
       onClick={() => app.openTask(task.id)}
     >
-      <TaskFace task={task} size={18} works={task.status === 'running'} waits={needsYou(task)} />
       <span className="grow truncate">{title}</span>
       <span className="visually-hidden">{`${who}. ${status}`}</span>
+      <TaskSigns task={task} />
     </Row>
   );
 }

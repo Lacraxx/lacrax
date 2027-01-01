@@ -1,6 +1,6 @@
 //! What is said in a conversation, whichever AI says it.
 
-use super::{Chore, Todo, known, permissions::Denier};
+use super::{Ai, Chore, Todo, known, permissions::Denier};
 use crate::common::{end_of, truncate_text};
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +25,8 @@ pub enum MessageKind {
     Compacted,
     /// Somebody else changed the same in these files, one in each line: it puts both together.
     Clash,
+    /// Another AI answers from here on, and it read what was said before.
+    Switched,
 }
 
 /// What an action does. The window says it in the present or in the past.
@@ -61,8 +63,10 @@ pub struct Message {
     pub result: String,
     /// How many lines of it came before those.
     pub left_out: u32,
-    /// Its AI did not bring its end: what there is of it is the start.
+    /// There is only its start or, of what another AI read on coming, only its end.
     pub is_cut: bool,
+    /// Who answers it or, when that changes, from here on.
+    pub by: Option<Ai>,
     /// How long a command took, in milliseconds, if its AI says it.
     pub took: Option<u32>,
     /// Of a file that it changed, if its AI says it.
@@ -97,6 +101,8 @@ pub struct Message {
     pub todo: Option<String>,
     /// It is no step of a turn: it came once the one before was over.
     pub between_turns: bool,
+    /// Its AI had already answered, and goes on by itself: what it left running has ended.
+    pub again: bool,
     #[serde(skip)]
     pub id: String,
     /// How much the turn had said before it.

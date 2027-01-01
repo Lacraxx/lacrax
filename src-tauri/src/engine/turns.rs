@@ -37,7 +37,9 @@ impl Engine {
             attached: p.attached.clone(),
             ..Default::default()
         };
-        let turn = self.prepare_turn(&Task { ai: p.ai, ..Default::default() }, &said)?;
+        let (ai, model, effort) = (p.ai.unwrap_or_default(), p.model.clone(), p.effort.clone());
+        let asked = Task { ai, model, effort, ..Default::default() };
+        let turn = self.prepare_turn(&asked, &said)?;
         let creating = lock(&self.creating);
         // Again: somebody may have just taken it out, and nobody would see what works in it.
         let proj = proj.map(|p| self.db().project(&p.id)).transpose()?;
@@ -59,13 +61,10 @@ impl Engine {
             status: Status::Queued,
             folder: folder.to_string_lossy().into_owned(),
             session: Uuid::new_v4().to_string(),
-            ai: p.ai,
             agent: p.agent.clone(),
-            model: p.model.clone(),
-            effort: p.effort.clone(),
             permissions: permissions.into(),
             created_at: now(),
-            ..Default::default()
+            ..asked
         };
         let turn = self.at_point(&task, turn);
         {
@@ -87,10 +86,11 @@ impl Engine {
     pub fn save_task(&self, project: &str, p: &Prompt) -> Res<()> {
         let text = p.words()?;
         let name = first_line(text, 60);
+        let ai = p.ai.unwrap_or_default();
         let db = self.db();
         // Asked for again just as it was, it is the same one.
         let is_same = |s: &SavedTask| {
-            s.instruction == text && s.project == project && s.ai == p.ai && s.agent == p.agent
+            s.instruction == text && s.project == project && s.ai == ai && s.agent == p.agent
         };
         if !db.saved_tasks()?.iter().any(is_same) {
             db.save_task(&SavedTask {
@@ -98,7 +98,7 @@ impl Engine {
                 name,
                 instruction: text.into(),
                 project: db.project(project)?.id,
-                ai: p.ai,
+                ai,
                 agent: p.agent.clone(),
             })?;
         }
@@ -125,7 +125,7 @@ impl Engine {
 
     /// The same, but in the queue until that moment.
     fn send_at(&self, id: &str, p: Prompt, starts_at: i64) -> Res<()> {
-        let permissions = valid_mode(&p.permissions)?;
+        let permissions = valid_mode(&p.permissions)?.to_owned();
         let _folders = self.lock_folders();
         let t = self.db().task(id)?;
         if t.status.is_open() {
@@ -156,17 +156,24 @@ impl Engine {
             return Err(Reason::PromptEmpty.into());
         }
         self.drop_checks(id)?;
+        let kept = &turns[..turns.len() - usize::from(unread.is_some())];
+        let ai = p.ai.unwrap_or(t.ai);
         let t = self.in_its_folder(t)?;
+        let begins = self.is_new_here(&t, ai, kept);
+        let t = if begins { self.hand_to(&t, ai, kept)? } else { t };
+        let t = Task { model: p.model, effort: p.effort, permissions, ..t };
         let turn = self.prepare_turn(&t, &all)?;
         // Before `step`: in a large project it takes a while, and the watcher goes on.
         let turn = self.at_point(&t, turn);
         let _step = self.lock_step();
-        let kept = turns.len() - usize::from(unread.is_some());
-        self.tell_again(self.untold(&t, &turns[..kept]), &turn)?;
+        self.brief(&t, kept, &turn)?;
         {
             let db = self.db();
             db.together(|| {
-                db.set_options(id, &p.model, &p.effort, permissions)?;
+                if begins {
+                    db.set_session(&t)?;
+                }
+                db.set_options(id, &t.model, &t.effort, &t.permissions)?;
                 match unread {
                     // Kept, the person and the agent would read it twice.
                     Some(before) => {
@@ -195,7 +202,7 @@ impl Engine {
     }
 
     /// Before what it is asked for now, what it was asked and does not remember.
-    fn tell_again(&self, untold: &[Turn], turn: &Turn) -> Res<()> {
+    pub(super) fn tell_again(&self, untold: &[Turn], turn: &Turn) -> Res<()> {
         if untold.is_empty() {
             return Ok(());
         }
@@ -262,9 +269,9 @@ impl Engine {
                         return Ok(());
                     }
                     let left = self.left_unsaid(&self.last_turn(&t.id)?);
-                    let How { model, effort, permissions } =
+                    let How { ai, model, effort, permissions } =
                         Said::join(left).how.unwrap_or_else(|| How::of(t));
-                    let same = Prompt { model, effort, permissions, ..Default::default() };
+                    let same = Prompt { ai, model, effort, permissions, ..Default::default() };
                     self.send(&t.id, same)
                 });
             }

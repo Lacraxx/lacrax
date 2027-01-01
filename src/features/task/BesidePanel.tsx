@@ -13,7 +13,7 @@ import styles from './BesidePanel.module.css';
 // Code cannot be read in less, and with more there is the whole sheet.
 const [NARROWEST, WIDEST] = [400, 900];
 
-// What a task changed and its files, next to its chat or in its place, as the person wants it.
+// What there is to know of a task, next to its chat. What it changed can take its place.
 export function BesidePanel({
   task,
   shown,
@@ -26,7 +26,8 @@ export function BesidePanel({
   children,
 }: {
   task: Task;
-  shown: BesideName;
+  // Its details are another panel: these two are where they lead.
+  shown: Exclude<BesideName, 'details'>;
   onShow: (shown: BesideName) => void;
   hasChanges: boolean;
   // In the place of the chat.
@@ -81,6 +82,8 @@ export function BesidePanel({
         name: isWide ? t`Back to the chat` : t`Make it bigger`,
         onTurn: () => onWiden(!isWide),
       }}
+      back={t`Back to the details`}
+      onBack={() => onShow('details')}
       close={t`Close`}
       onClose={onClose}
       width={review_width}

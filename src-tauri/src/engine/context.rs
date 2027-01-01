@@ -20,7 +20,9 @@ impl Engine {
             return Ok(None);
         }
         let (mut used, mut most) = (None, 0);
-        let runs: Vec<_> = turns.iter().flat_map(|x| runs_of(x, &compactions)).collect();
+        // What another one said of it was of its own conversation.
+        let all = turns.iter().flat_map(|x| runs_of(x, &compactions));
+        let runs: Vec<_> = all.filter(|(_, ai)| *ai == t.ai).map(|(run, _)| run).collect();
         for run in runs.iter().rev() {
             let said = self.with_reader(&t, run, |l| {
                 l.read(&self.run(run).events());

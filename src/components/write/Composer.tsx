@@ -31,6 +31,7 @@ export function Composer({
   label,
   placeholder,
   tail,
+  notice,
   onlyText,
   folder,
   files,
@@ -51,6 +52,8 @@ export function Composer({
   placeholder: string;
   // What sending it does, while there is something to send.
   tail?: string;
+  // The same, also before there is anything.
+  notice?: string;
   // Nothing can go with what is written.
   onlyText?: boolean;
   // What is read of a folder, where it is not all of it.
@@ -194,6 +197,11 @@ export function Composer({
         }}
       />
       {tail && prompt.text.trim() && <p className={styles.tail}>{tail}</p>}
+      {notice && (
+        <p role="status" className={styles.tail}>
+          {notice}
+        </p>
+      )}
       {strip}
       <div className={styles.toolbar}>
         {(!instead || isSpeaking) && !onlyText && (

@@ -76,7 +76,7 @@ pub struct Task {
     /// The last thing that its AI keeps of that session, when the person went back in it.
     #[serde(skip)]
     pub forks_at: String,
-    /// Who does it, from its first instruction to the last.
+    /// Who does it from its last message on. Each turn says whose it was.
     pub ai: Ai,
     /// The agent of the person that does it, if it is not the AI as it comes.
     pub agent: String,
@@ -111,6 +111,8 @@ pub struct Task {
     pub behind: String,
     /// It ended, and what it did is still in its copy: somebody else changed the same.
     pub is_apart: bool,
+    /// What its agent left running, also after it answered. It is in a table of its own.
+    pub running: Vec<Running>,
 }
 
 impl Task {
@@ -213,9 +215,36 @@ pub struct SavedTask {
     pub agent: String,
 }
 
+/// A command that an agent left running by itself: a server, or something long.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Running {
+    /// The name that its AI gives to it.
+    pub id: String,
+    pub command: String,
+    /// Where it can be seen, if it has said it: "localhost:5173".
+    pub address: String,
+    pub since: i64,
+    #[serde(skip)]
+    pub task: String,
+    #[serde(skip)]
+    pub turn: String,
+    /// The file where its AI leaves what it says.
+    #[serde(skip)]
+    pub output: String,
+    #[serde(skip)]
+    pub pid: u32,
+    #[serde(skip)]
+    pub started_at: u64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Turn {
     pub id: String,
+    /// Who answers it, and how.
+    pub ai: Ai,
+    pub model: String,
+    pub effort: String,
     pub instruction: String,
     pub images: u32,
     pub attached: Vec<Attached>,
@@ -236,6 +265,10 @@ pub struct Turn {
     pub copy: String,
     /// The files where two changes met: nobody asked for this turn, which puts them together.
     pub clash: Vec<String>,
+    /// The answers it had given when it ended, if its AI stays for what it left running. Or 0.
+    pub rests: u32,
+    /// It ended once, and its AI went on by itself: what came in between is not all of the agent.
+    pub woke: bool,
 }
 
 /// An AI that was opened only to sum up a conversation.
@@ -245,6 +278,7 @@ pub struct Compaction {
     pub task: String,
     /// The turn it comes after.
     pub place: String,
+    pub ai: Ai,
     pub pid: u32,
     pub started_at: u64,
     pub closed: bool,

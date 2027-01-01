@@ -39,6 +39,7 @@ fn asked_in(t: &Task, turn: &Turn) -> Message {
     let has_way_back = !t.is_chat() && turn.aside.is_empty() && is_moment;
     Message {
         kind: MessageKind::User,
+        by: Some(turn.ai),
         text: turn.instruction.clone(),
         asked_at: turn.asked_at,
         turn: has_way_back.then(|| turn.id.clone()),
@@ -139,8 +140,22 @@ impl Engine {
         let mut all: Vec<_> = if of.is_empty() { between("").collect() } else { Vec::new() };
         let mut mine = whole.turns.iter().filter(|x| x.aside == of).peekable();
         let mut known = Vec::new();
+        // Who was answering until then, also before what was put aside.
+        let place = whole.rewinds.iter().find(|r| r.id == of).map(|r| r.place.as_str());
+        let place = place.and_then(|id| whole.turns.iter().find(|x| x.id == id));
+        let mut before = place.map(|x| x.ai);
         while let Some(turn) = mine.next() {
             all.push(asked_in(t, turn));
+            let is_another = before.replace(turn.ai).is_some_and(|ai| ai != turn.ai);
+            if is_another && turn.pid != 0 {
+                all.push(Message {
+                    kind: MessageKind::Switched,
+                    by: Some(turn.ai),
+                    is_cut: self.run(&turn.id).cut().exists(),
+                    asked_at: turn.asked_at,
+                    ..Default::default()
+                });
+            }
             all.extend(self.said_in(t, turn, &mut known));
             if mine.peek().is_none() {
                 all.extend(still_unread(&self.run(&turn.id), &turn.id));
@@ -151,7 +166,7 @@ impl Engine {
     }
 
     /// All that was said in a turn after what was asked. `known`: the parts named so far.
-    fn said_in(&self, t: &Task, turn: &Turn, known: &mut Vec<Todo>) -> Vec<Message> {
+    pub(super) fn said_in(&self, t: &Task, turn: &Turn, known: &mut Vec<Todo>) -> Vec<Message> {
         let run = self.run(&turn.id);
         let (mut all, todos) = self.with_reader(t, &turn.id, |l| {
             l.read(&run.events());
@@ -159,6 +174,7 @@ impl Engine {
             let whole =
                 l.messages.iter().cloned().filter_map(|m| for_window(m, t.is_chat(), turn.closed));
             let half = half_written(&l.partial, t.is_chat(), turn.closed);
+            let half = half.map(|m| Message { again: l.is_again, ..m });
             let mut whole: Vec<_> = whole.chain(half).collect();
             if let Some(left) = l.todos.left(known) {
                 let first = whole.iter_mut().filter(|m| m.todo.is_none());
@@ -188,10 +204,15 @@ impl Engine {
     ) -> T {
         let is_known = |r: &Readers| r.tasks.get(&t.id).is_some_and(|x| x.contains_key(turn));
         // Asked for before taking the readers: whoever has the history may wait for them.
-        let place = if is_known(&self.readers()) { None } else { Some(self.place_of(t, turn)) };
+        let whose = || self.db().ai_of(turn).ok().flatten().unwrap_or(t.ai);
+        let (place, ai) = if is_known(&self.readers()) {
+            (None, t.ai)
+        } else {
+            (Some(self.place_of(t, turn)), whose())
+        };
         let mut r = self.readers();
         let turns = r.tasks.entry(t.id.clone()).or_default();
-        let new = || EventReader::new(t.ai, place.as_deref().unwrap_or(&t.folder));
+        let new = || EventReader::new(ai, place.as_deref().unwrap_or(&t.folder));
         f(turns.entry(turn.into()).or_insert_with(new))
     }
 

@@ -133,6 +133,7 @@ export const api = {
   answer: (task: string, request: string, allow: boolean, message = '', always = false) =>
     invoke<void>('answer_permission', { task, request, allow, message, always }),
   stop: (task: string) => invoke<void>('stop_task', { task }),
+  stopRunning: (task: string, id: string) => invoke<void>('stop_running', { task, id }),
   resume: (task: string, prompt: Prompt, otherwise: string) =>
     invoke<void>('resume_task', { task, prompt, otherwise }),
   waitForLimit: (task: string, prompt: Prompt, otherwise: string) =>

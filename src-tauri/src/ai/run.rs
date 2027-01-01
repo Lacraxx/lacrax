@@ -81,6 +81,11 @@ impl Run {
         self.0.join("said")
     }
 
+    /// It is there if what was said before was too long for the AI that came to answer here.
+    pub fn cut(&self) -> PathBuf {
+        self.0.join("cut")
+    }
+
     /// How long each command took, a line for each.
     pub fn took(&self) -> PathBuf {
         self.0.join("took.jsonl")

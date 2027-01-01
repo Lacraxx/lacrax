@@ -211,7 +211,7 @@ impl Engine {
             told_by(&l.messages, &l.moved_to, &t.folder)
         });
         let last_word = run.events().metadata().and_then(|m| m.modified()).ok();
-        let has_ended = !ai::is_alive(turn.pid, turn.started_at);
+        let has_ended = turn.rests > 0 || !ai::is_alive(turn.pid, turn.started_at);
         let is_later = |path: &str| {
             let touched = folder.join(path).metadata().and_then(|m| m.modified()).ok();
             let limit = last_word.filter(|_| has_ended).map(|end| end + LAST_TOUCHES);
@@ -219,7 +219,13 @@ impl Engine {
         };
         // The person goes on with theirs in the same folder, also with Lacrax closed.
         own.retain(|b| {
-            told.files.contains(&b.path.to_lowercase()) || (told.did_more && !is_later(&b.path))
+            let is_rest = if turn.woke {
+                // Since it ended the first time, only what it says that it did.
+                turn.own.iter().any(|known| known.path == b.path)
+            } else {
+                told.did_more && !is_later(&b.path)
+            };
+            told.files.contains(&b.path.to_lowercase()) || is_rest
         });
         Ok(own)
     }
@@ -316,7 +322,12 @@ impl Engine {
         if t.status.is_open() {
             return Ok(None);
         }
-        let ended = last.and_then(|x| self.run(&x.id).done().metadata().ok()?.modified().ok());
+        let ended = last.and_then(|x| {
+            let run = self.run(&x.id);
+            // One that stays for what it left running has answered, and is not done.
+            let file = if x.rests > 0 { run.events() } else { run.done() };
+            file.metadata().ok()?.modified().ok()
+        });
         let moved = self
             .db()
             .rewinds(&t.id)?

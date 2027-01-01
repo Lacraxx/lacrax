@@ -1,0 +1,8 @@
+.used {
+  flex: none;
+  display: grid;
+  gap: 5px;
+  min-width: 74px;
+  font-size: var(--text-s);
+  text-align: end;
+}

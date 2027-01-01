@@ -55,6 +55,9 @@ impl Engine {
             }
             db.remove_project(id)?;
         }
+        // Out of sight, nobody could stop what its agents left running.
+        let tasks = self.db().tasks()?;
+        tasks.iter().filter(|t| t.project == id).try_for_each(|t| self.stop_running_of(&t.id))?;
         self.tasks_changed();
         Ok(())
     }

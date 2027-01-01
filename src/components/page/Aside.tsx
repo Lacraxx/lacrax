@@ -9,6 +9,9 @@ export function Aside(props: {
   // There is a way back only with something to go back to.
   onBack?: () => void;
   onClose: () => void;
+  // What is in it scrolls on its own.
+  fills?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const { settings, updateSettings } = useApp();

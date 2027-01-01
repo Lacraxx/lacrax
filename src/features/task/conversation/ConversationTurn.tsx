@@ -17,6 +17,7 @@ import { GoBack } from '@lacrax/features/task/rewind/GoBack';
 import { waitsForLimit } from '@lacrax/utils/tasks';
 import { isChange, listedOf, onlyLooked, partsOf, type Step, type Turn } from '@lacrax/utils/turns';
 import { Compacted } from './Compacted';
+import { Switched } from './Switched';
 import { Plan, Steps, Work } from './Work';
 import { WorkLine } from './WorkLine';
 import styles from './ConversationTurn.module.css';
@@ -38,7 +39,7 @@ interface Around {
 export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: Task } & Around) {
   const app = useApp();
   const t = useT();
-  const { asked, todos, answer, isLast } = turn;
+  const { asked, switched, todos, answer, isLast } = turn;
   const { status, changes, openChanges, openFile, goBack } = around;
   const isStarting = status === 'queued' && !waitsForLimit(task);
   const isWorking = isLast && (status === 'running' || isStarting);
@@ -48,7 +49,8 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
     turn,
     isWorking ? 'works' : asks ? 'asks' : 'over',
   );
-  const who = whoDoes(app, task);
+  // Another AI may have the conversation now.
+  const who = whoDoes(app, { ...task, ai: asked?.by ?? task.ai });
   const own = { who, changes, openChanges, openFile };
 
   // The person opens what it did, and it stays so while there is more, and once it is over.
@@ -94,6 +96,7 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
           }
         />
       )}
+      {switched && <Switched task={task} message={switched} />}
       {(done.length > 0 || words || isWorking || isListed) && (
         <h2 className="visually-hidden">{who}</h2>
       )}
