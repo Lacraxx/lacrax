@@ -495,6 +495,9 @@ pub struct NamedAccount {
     pub ai: Ai,
     /// Empty until it is known whose it is.
     pub name: String,
+    /// Of whom it was when it got that name: with somebody else signed in, it is not theirs.
+    #[serde(default)]
+    pub email: String,
     #[serde(default)]
     pub is_gone: bool,
 }

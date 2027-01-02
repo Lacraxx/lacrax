@@ -4,7 +4,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
-import { type AiInfo, aiOf, canWork, kindOf, nameIn, wholeName } from '@lacrax/utils/ais';
+import { type AiInfo, aiOf, canWork, isTwin, kindOf, nameIn, wholeName } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { choiceIn } from '@lacrax/utils/models';
@@ -187,8 +187,9 @@ function Limit({ task, answer }: Parts) {
     return !most || usedOf(most, now) < 1;
   };
   const isSame = (ai: AiInfo) => kindOf(ai.id) === kindOf(task.ai);
+  const spent = aiOf(app.ais, task.ai);
   const others = app.ais
-    .filter((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai))
+    .filter((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai) && !isTwin(ai, spent))
     // Another account of the same AI changes the least.
     .sort((a, b) => Number(isSame(b)) - Number(isSame(a)));
   const other = others[0];

@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
 import { Folder, PanelRight } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
-import { useOwnTask } from '@lacrax/state/useNewTask';
+import { newTaskIn, useOwnTask } from '@lacrax/state/useNewTask';
 import { Ideas, Phrases, type Write } from '@lacrax/components/page/Ideas';
 import { ItemDots } from '@lacrax/components/page/ItemDots';
 import { SheetHeader } from '@lacrax/components/page/SheetHeader';
@@ -21,7 +21,7 @@ export function ProjectView({ project }: { project: Project }) {
   const app = useApp();
   const t = useT();
   const { id, name } = project;
-  const start = useStart(`start project ${id}`, useOwnTask({ project: id }));
+  const start = useStart(newTaskIn(id), useOwnTask({ project: id }));
   const page = useLoad(id, () => api.projectPage(id), 'project');
   const { data: repos, error: noRepos } = useLoad('repos', api.projectRepos, 'every');
   const repo = repos?.find((r) => r.project === id)?.repo;

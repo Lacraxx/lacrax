@@ -12,8 +12,19 @@
   border-radius: 7px;
   background: var(--selected);
 }
-.bubble > span {
+.sign {
   position: absolute;
   top: -6px;
   right: -6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+/* An answer that nobody has read is not orange: nobody is held up by it. */
+.unread {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
 }

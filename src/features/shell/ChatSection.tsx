@@ -3,13 +3,14 @@ import { MessageCircle } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { Option } from '@lacrax/components/ui/Option';
 import { Popover } from '@lacrax/components/ui/Popover';
+import { Puzzle } from '@lacrax/components/who/Puzzle';
 import type { Task } from '@lacrax/lib/api';
 import { moveFocus } from '@lacrax/utils/focus';
-import { chatsOf, lastChats, mostUrgent, signOf } from '@lacrax/utils/lists';
+import { chatsOf, lastChats, mostUrgent, type Sign, signOf } from '@lacrax/utils/lists';
 import { isUnread, needsYou, statusOf, titleOf } from '@lacrax/utils/tasks';
 import { Row } from './Row';
 import { Section } from './Section';
-import { SignMark, TaskSigns } from './TaskSigns';
+import { TaskName } from './TaskName';
 import styles from './ChatSection.module.css';
 
 // The rest are in their own page.
@@ -72,10 +73,19 @@ function ChatRow({ chat }: { chat: Task }) {
       aria-current={app.selected?.id === chat.id}
       onClick={() => app.openTask(chat.id)}
     >
-      <span className="grow truncate">{title}</span>
-      {said && <span className="visually-hidden">{said}</span>}
-      <TaskSigns task={chat} />
+      <TaskName task={chat} said={said} />
     </Row>
+  );
+}
+
+const marks = { waits: 'piece', unread: styles.unread };
+
+// Over the icon of all of them, where there is no title to say it.
+function SignMark({ sign }: { sign: Sign }) {
+  return (
+    <span className={styles.sign} data-sign={sign} aria-hidden>
+      {sign === 'works' ? <Puzzle does="work" small /> : <i className={marks[sign]} />}
+    </span>
   );
 }
 
@@ -121,9 +131,7 @@ function AllChats({ chats, hasMore }: { chats: Task[]; hasMore: boolean }) {
                 aria-current={app.selected?.id === chat.id}
                 onClick={go(() => app.openTask(chat.id))}
               >
-                <span className="grow truncate">{titleOf(t, chat)}</span>
-                <span className="visually-hidden">{say(chat)}</span>
-                <TaskSigns task={chat} />
+                <TaskName task={chat} said={say(chat)} />
               </Option>
             ))}
             {hasMore && (

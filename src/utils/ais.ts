@@ -91,6 +91,20 @@ export const canWork = (ai: AiInfo) =>
 export const aiOf = (ais: AiInfo[], id: Ai) =>
   ais.find((ai) => ai.id === id) ?? ais.find((ai) => ai.id === kindOf(id)) ?? ais[0]!;
 
+// The same account twice: with the same plan, going from one to the other changes nothing.
+export function isTwin(one: AiInfo, other: AiInfo) {
+  const [a, b] = [one.account, other.account];
+  if (one.id === other.id || kindOf(one.id) !== kindOf(other.id)) return false;
+  return (
+    !!a?.signed_in &&
+    !!b?.signed_in &&
+    !!a.email &&
+    a.email === b.email &&
+    a.organization === b.organization &&
+    a.plan === b.plan
+  );
+}
+
 // Those to choose from. The one that is chosen stays, although it cannot work now.
 export const offeredAis = (ais: AiInfo[], own: AiInfo) =>
   ais.filter((ai) => ai === own || canWork(ai));

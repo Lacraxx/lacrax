@@ -47,8 +47,8 @@ fn told(w: &mut Fake, all: Vec<Order>) -> Vec<Value> {
     all.into_iter().for_each(|o| tell.send(o).unwrap());
     drop(tell);
     let said = RefCell::new(Vec::new());
-    let speed = Speed { known: Some(0.01), keep: &|_| () };
-    serve(w, &orders, &|v| said.borrow_mut().push(v.clone()), speed).unwrap();
+    let known = Known { speed: Some(Speed { took: 0.01, slow: None }), keep: &|_| () };
+    serve(w, &orders, &|v| said.borrow_mut().push(v.clone()), known).unwrap();
     let mut said = said.into_inner();
     // All of it says which one it is of.
     let of = said.iter_mut().map(|v| v.as_object_mut().unwrap().remove("of"));
@@ -105,33 +105,52 @@ fn one_that_is_left_says_nothing_else_and_the_next_begins_from_nothing() {
 
 #[test]
 fn how_quick_a_computer_is_is_found_out_once_and_followed_from_then_on() {
-    let run = |known, all: Vec<Order>, w: &mut dyn Writer| {
+    let at = |took| Some(Speed { took, slow: None });
+    let run = |speed, all: Vec<Order>, w: &mut dyn Writer| {
         let (tell, orders) = mpsc::channel();
         all.into_iter().for_each(|o| tell.send(o).unwrap());
         drop(tell);
         let kept = RefCell::new(Vec::new());
-        let speed = Speed { known, keep: &|took| kept.borrow_mut().push(took) };
-        serve(w, &orders, &|_| (), speed).unwrap();
+        let known = Known { speed, keep: &|speed| kept.borrow_mut().push(speed) };
+        serve(w, &orders, &|_| (), known).unwrap();
         kept.into_inner()
     };
     let mut w = Fake::default();
     assert_eq!(run(None, vec![], &mut w).len(), 1);
     // Trying it out goes through all that a dictation does.
     assert!(w.asked.iter().any(|a| a.starts_with("begin")));
-    assert!(run(Some(0.01), vec![], &mut Fake::default()).is_empty());
+    assert!(run(at(0.01), vec![], &mut Fake::default()).is_empty());
 
     // One that was slow while something else used the computer is not slow for ever.
     let long = || vec![listen(), Order::Hear(vec![97.0; SAMPLES * 6]), Order::Stop];
     let kept = run(
-        Some(0.4),
+        at(0.4),
         [long(), long(), long()].into_iter().flatten().collect(),
         &mut Fake::default(),
     );
-    let steps: Vec<_> = kept.iter().map(|t| pace_for(*t).step).collect();
+    let steps: Vec<_> = kept.iter().map(|s| pace_for(s.took).step).collect();
     assert_eq!(steps, [560, 560, 160]);
     // And one that falls behind goes slower. One word is too little to know it by.
     assert_eq!(step_took(6.0, 6.0, 160), Some(0.16));
     assert_eq!(step_took(2.0, 1.0, 160), None);
+}
+
+#[test]
+fn one_slow_dictation_does_not_make_the_next_one_go_in_blocks() {
+    let steps = |all: &[f32]| {
+        let mut speed = Speed { took: 0.06, slow: None };
+        let mut step = |now: &f32| {
+            speed = followed(speed, *now);
+            pace_for(speed.took).step
+        };
+        all.iter().map(&mut step).collect::<Vec<_>>()
+    };
+    // What the first one took with a graphics card that had nothing ready.
+    assert_eq!(steps(&[0.21, 0.06, 0.07]), [160, 160, 160]);
+    // Each of them alone is chance.
+    assert_eq!(steps(&[0.21, 0.06, 0.21, 0.06]), [160; 4]);
+    // Twice in a row it is how the computer is now, and it comes back when it can.
+    assert_eq!(steps(&[0.21, 0.2, 0.06, 0.06, 0.06]), [160, 560, 560, 160, 160]);
 }
 
 #[test]

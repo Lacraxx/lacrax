@@ -78,7 +78,8 @@ impl Engine {
 
     /// Another account of that AI, without a session yet. The one that was alone needs a name too.
     pub fn add_account(&self, kind: AiKind) -> Res<Ai> {
-        let unnamed = |ai: Ai| NamedAccount { ai, name: String::new(), is_gone: false };
+        let unnamed =
+            |ai: Ai| NamedAccount { ai, name: String::new(), email: String::new(), is_gone: false };
         let own = Ai { kind, account: 1 };
         let ai = {
             let db = self.db();
@@ -100,7 +101,7 @@ impl Engine {
         Ok(ai)
     }
 
-    /// Those of that AI that nobody has named, once it is known whose they are.
+    /// Those of that AI that nobody has named, or not since somebody else signed in to them.
     fn name_by_email(&self, kind: AiKind) -> Res<()> {
         let db = self.db();
         let mut named = db.named_accounts();
@@ -109,17 +110,20 @@ impl Engine {
             return Ok(());
         }
         for i in 0..named.len() {
-            let NamedAccount { ai, name, .. } = &named[i];
+            let NamedAccount { ai, name, email, .. } = &named[i];
             let account: Option<Account> = db.data(Key::Account(*ai));
-            let Some(account) = account.filter(|a| a.signed_in && name.is_empty()) else {
+            let Some(now) = account.filter(|a| a.signed_in && !a.email.is_empty()) else {
                 continue;
             };
-            let is_free = |name: &String| {
-                named.iter().all(|n| !is_own(n) || n.name.to_lowercase() != name.to_lowercase())
-            };
-            if let Some(name) = names_in(&account.email).into_iter().find(is_free) {
-                named[i].name = name;
+            let is_another = !email.is_empty() && *email != now.email;
+            if name.is_empty() || is_another {
+                let others = || named.iter().filter(|n| is_own(n) && n.ai != *ai);
+                let is_free =
+                    |name: &String| others().all(|n| n.name.to_lowercase() != name.to_lowercase());
+                let name = names_in(&now.email).into_iter().find(is_free);
+                named[i].name = name.unwrap_or_default();
             }
+            named[i].email = now.email;
         }
         db.set_data(Key::Accounts, &named)
     }
@@ -133,7 +137,9 @@ impl Engine {
             let db = self.db();
             let mut named = db.named_accounts();
             let own = named.iter_mut().find(|n| n.ai == ai && !n.is_gone);
-            own.ok_or(Reason::AccountGone)?.name = name;
+            let own = own.ok_or(Reason::AccountGone)?;
+            let account: Option<Account> = db.data(Key::Account(ai));
+            (own.name, own.email) = (name, account.map(|a| a.email).unwrap_or_default());
             db.set_data(Key::Accounts, &named)?;
         }
         self.account_changed();
@@ -349,5 +355,14 @@ mod tests {
             assert_eq!(names_in(email).join(" "), expected, "{email}");
         }
         assert_eq!(names_in("a@the-longest-name-of-a-company.com")[0], "The-longest-name-of-a-co");
+    }
+
+    #[test]
+    fn one_that_was_named_before_its_email_was_kept_is_still_there() {
+        let kept =
+            r#"[{"ai":"claude","name":"Work"},{"ai":"claude-2","name":"Home","is_gone":true}]"#;
+        let named: Vec<NamedAccount> = serde_json::from_str(kept).unwrap();
+        let read = named.iter().map(|n| (n.name.as_str(), n.email.as_str(), n.is_gone));
+        assert_eq!(read.collect::<Vec<_>>(), [("Work", "", false), ("Home", "", true)]);
     }
 }

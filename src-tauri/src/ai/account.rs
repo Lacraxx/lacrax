@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 pub struct Account {
     pub signed_in: bool,
     pub email: String,
+    /// The same person can be in several, each with its plan. Empty if its AI does not say it.
+    #[serde(default)]
+    pub organization: String,
     /// "Max", "Team"... Empty when it pays by use.
     pub plan: String,
     pub models: Vec<Model>,

@@ -38,6 +38,7 @@ fn read_account(answer: &Value) -> Account {
     Account {
         signed_in: !signed_out,
         email: as_text(&a["email"]).into(),
+        organization: as_text(&a["organization"]).into(),
         plan: plan.strip_prefix("Claude ").unwrap_or(plan).to_owned(),
         models: if current.is_empty() { models } else { current },
     }
@@ -87,7 +88,7 @@ mod tests {
     #[test]
     fn an_account_with_its_plan_and_only_the_newest_models() {
         let a = read_account(&json!({
-            "account": {"email": "a@b.c", "subscriptionType": "Claude Team", "apiProvider": "firstParty"},
+            "account": {"email": "a@b.c", "organization": "Shop", "subscriptionType": "Claude Team", "apiProvider": "firstParty"},
             "models": [
                 {"value": "default", "displayName": "Default (recommended)"},
                 {"value": "opus", "displayName": "Opus 5.5", "description": "Best", "supportedEffortLevels": ["low", "medium", "max"]},
@@ -96,6 +97,7 @@ mod tests {
             ],
         }));
         assert_eq!((a.signed_in, a.email.as_str(), a.plan.as_str()), (true, "a@b.c", "Team"));
+        assert_eq!(a.organization, "Shop");
         assert_eq!(
             a.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
             ["Opus 5.5", "Haiku 4.5"]

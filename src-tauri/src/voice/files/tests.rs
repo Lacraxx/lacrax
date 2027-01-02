@@ -129,3 +129,20 @@ fn how_much_is_here_is_known_from_the_disk() {
     fs::write(place.model(), "").unwrap();
     assert_eq!(place.share(), 1.0);
 }
+
+#[test]
+fn how_quick_it_goes_is_of_who_tried_it() {
+    let folder = TestFolder::new();
+    let place = Place::at(&*folder);
+    assert_eq!(place.speed(), None);
+    let speed = Speed { took: 0.06, slow: Some(0.2) };
+    place.keep_speed(speed);
+    assert_eq!(place.speed(), Some(speed));
+    // With another name, or another driver, the graphics card has nothing ready: it is tried again.
+    let kept = fs::read_to_string(folder.join("speed")).unwrap();
+    fs::write(folder.join("speed"), kept.replace(&tried_by(), "lacrax.exe 1")).unwrap();
+    assert_eq!(place.speed(), None);
+    // As it was written before anybody was named in it.
+    fs::write(folder.join("speed"), "0.059305243").unwrap();
+    assert_eq!(place.speed(), None);
+}

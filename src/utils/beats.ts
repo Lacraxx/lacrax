@@ -14,6 +14,28 @@ export const isStill = () =>
   !document.body.animate ||
   matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// As often as it takes to look smooth. At each frame of the screen it would cost three times more.
+const TICK = 30;
+const BREATH = 2000;
+const fading = new Set<HTMLElement>();
+let clock = 0;
+function fade() {
+  const at = (performance.now() % BREATH) / BREATH;
+  const shade = isStill() ? '' : (0.7 + 0.3 * Math.cos(at * 2 * Math.PI)).toFixed(3);
+  for (const one of fading) one.style.opacity = shade;
+  clock = window.setTimeout(fade, shade ? TICK : 1000);
+}
+// It comes and goes until it is told to stop. One clock moves them all: five cost the same as one.
+export function keepFading(one: HTMLElement) {
+  fading.add(one);
+  if (fading.size === 1) fade();
+  return () => {
+    fading.delete(one);
+    one.style.opacity = '';
+    if (!fading.size) clearTimeout(clock);
+  };
+}
+
 // `beat` says how long until the next one. It goes on until it is told to stop.
 export function keepBeating(beat: () => number) {
   let timer = 0;

@@ -64,6 +64,27 @@ fn each_account_has_its_own_name_its_own_session_and_its_own_plan() {
 }
 
 #[test]
+fn a_name_is_of_whoever_had_it_and_not_of_who_signs_in_later() {
+    let m = bench();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
+    let ai = second(&m);
+    let name = || accounts(&m)[1].1.clone();
+    m.engine.rename_account(ai, "Office").unwrap();
+    m.engine.refresh_account(ai).unwrap();
+    assert_eq!(name(), "Office");
+    // They sign in to that same one as somebody else: "Office" would be a lie.
+    let signs_in = |who: &str| {
+        fs::write(folder(&m, ai).join("signed-in-account"), who).unwrap();
+        m.engine.refresh_account(ai).unwrap();
+    };
+    signs_in("ana@home.test");
+    assert_eq!(name(), "Home");
+    // The other one is called like that already, and keeps it.
+    signs_in("ana@example.com");
+    assert_eq!((name(), accounts(&m)[0].1.as_str()), ("ana".into(), "Example"));
+}
+
+#[test]
 fn a_chat_goes_from_one_account_to_the_other_and_each_one_keeps_its_own_part() {
     let m = bench();
     let ai = second(&m);

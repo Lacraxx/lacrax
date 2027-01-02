@@ -36,7 +36,10 @@ const isWritten = ({ prompt }: NewTask) =>
 // What is written where something new begins. Each place keeps its own.
 export function useStart(place: string, empty: NewTask, keepsChoice = false) {
   // Where the place is already known, a box with nothing written follows its agent or its project.
-  const [kept, write, clear] = useDraft<NewTask>(place, empty, keepsChoice ? undefined : isWritten);
+  const [kept, write, clear] = useDraft<NewTask>(place, empty, {
+    isWorthKeeping: keepsChoice ? undefined : isWritten,
+    follows: true,
+  });
   return { draft: usePossible()(kept), write, clear };
 }
 

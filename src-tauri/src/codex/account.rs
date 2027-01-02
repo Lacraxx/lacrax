@@ -26,6 +26,7 @@ fn read_account(answer: &Value) -> Account {
         // Another provider needs no account of OpenAI.
         signed_in: a.is_object() || answer["requiresOpenaiAuth"] == false,
         email: as_text(&a["email"]).into(),
+        organization: String::new(),
         plan: as_text(&a["planType"]).into(),
         models: Vec::new(),
     }

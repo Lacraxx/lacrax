@@ -2,7 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import type { AiAccount, AppState, Task } from '@lacrax/lib/api';
-import { claude, codex, program, programs, settings, state, task } from '@lacrax/test/backend';
+import {
+  claude,
+  codex,
+  program,
+  programs,
+  project,
+  settings,
+  state,
+  task,
+} from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
 import { dialog, inMain, open as openWindow, openAis, side } from '@lacrax/test/window';
 
@@ -137,6 +146,54 @@ test.for([
   expect(screen.queryByRole('dialog', { name: done })).toBeNull();
 });
 
+test('signing in again to the one they already had is said, and another one can be tried', async () => {
+  const { rust, person } = await open([], { accounts: [personal(), codex()] });
+  const added = (change = {}): AiAccount => ({
+    ...personal(),
+    ai: 'claude-2',
+    name: '2',
+    ...change,
+  });
+  const now = (one: AiAccount) =>
+    rust.answer('load_state', state([], { accounts: [personal(), one, codex()] }));
+  rust.answer('add_account', () => {
+    now(added({ account: { ...claude(without).account!, signed_in: false } }));
+    return 'claude-2';
+  });
+  let window = signing();
+  rust.answer('sign_in', () => window.answer());
+  await person.click(ais().getByRole('menuitem', { name: 'Add account' }));
+  await press(person, 'Add account', /^Claude/);
+  await press(person, 'Add another Claude account', 'Open its window');
+  await rust.tell('account');
+  // The browser had the first one open, and signed in with it
+  now(added());
+  window.close();
+  await rust.tell('account');
+  const twin = 'It is the one you already had';
+  const { email } = personal().account!;
+  await waitFor(() => expect(dialog(twin).getByText(new RegExp(email))).toBeTruthy());
+  expect(dialog(twin).getByText(/already in Lacrax as Claude, Personal/)).toBeTruthy();
+  window = signing();
+  await press(person, twin, 'Sign in with another one');
+  expect(rust.asked('sign_in')).toEqual([{ ai: 'claude-2' }, { ai: 'claude-2' }]);
+  // Meanwhile it waits for them again, and then it is somebody else
+  expect(dialog('Sign in, in its window')).toBeTruthy();
+  now(added({ name: 'Work', account: work().account }));
+  window.close();
+  await rust.tell('account');
+  await waitFor(() => expect(dialog('You have 2 accounts of Claude')).toBeTruthy());
+});
+
+test('with no plan left, the same account twice is no way out', async () => {
+  const limit = { kind: 'session', used: 100, resets_at: 0, scope: '', days: 0 };
+  const over = task('limit', { id: 'over', decision: { limit }, model: 'haiku' });
+  const twin = { ...personal(8), ai: 'claude-2' as const, name: 'ana' };
+  await open([over], { accounts: [personal(100), twin, codex({}, week(10))] });
+  const offered = decision().getAllByRole('button', { name: /^Go on with/ });
+  expect(offered.map((x) => x.textContent)).toEqual(['Go on with Codex']);
+});
+
 test('whoever changes their mind leaves nothing behind, and one without a session is not repeated', async () => {
   const { rust, person } = await open([]);
   await person.click(ais().getByRole('menuitem', { name: 'Add account' }));
@@ -189,6 +246,25 @@ test('one that is not on this PC leads to its card, which says how to bring it',
   expect(card('Codex').getByRole('button', { name: 'Install' })).toBeTruthy();
 });
 
+// The first of them: what one leaves written is there in the next
+test.for([[''], ['Half a question']])(
+  'the box in sight changes with the foot of the sidebar, with "%s" in it',
+  async ([text]) => {
+    const made = { create_task: task('queued', { id: 'made' }) };
+    const { rust, person } = await open([], { settings: { ...settings, model: 'haiku' } }, made);
+    rust.answer('save_settings', (args: { settings: typeof settings }) =>
+      rust.answer('load_state', state([], { accounts: all(), settings: args.settings })),
+    );
+    const start = () => within(screen.getByRole('main', { name: 'Start' }));
+    if (text) await person.type(start().getByRole('textbox'), text);
+    await person.click(ais().getByRole('menuitemradio', { name: /^Claude ?Work/ }));
+    expect(start().getByRole('button', { name: 'Who does it: Claude, Work' })).toBeTruthy();
+    await person.type(start().getByRole('textbox'), '!{Enter}');
+    const prompt = { ai: 'claude-2', model: 'haiku', text: `${text}!` };
+    await waitFor(() => expect(rust.asked('create_task')).toMatchObject([{ prompt }]));
+  },
+);
+
 test('new work starts with the account that is chosen, also what was being written', async () => {
   const { rust, person } = await open([], { settings: { ...settings, model: 'haiku' } });
   const start = () => within(screen.getByRole('main', { name: 'Start' }));
@@ -204,6 +280,23 @@ test('new work starts with the account that is chosen, also what was being writt
   await person.click(side().getByRole('button', { name: /New chat/ }));
   expect(start().getByRole('button', { name: 'Who does it: Claude, Work' })).toBeTruthy();
   expect(start().getByRole('textbox')).toHaveProperty('value', 'Half a question');
+});
+
+test('and with the settings, also in the page of a project with something written', async () => {
+  const projects = [project()];
+  const { person } = await open([], { projects, settings: { ...settings, model: 'haiku' } });
+  await person.click(side().getByRole('button', { name: /^shop/ }));
+  const page = () => within(screen.getByRole('main', { name: 'shop', hidden: true }));
+  const who = (name: string) => ({ name: `Who does it: ${name}`, hidden: true });
+  await person.type(page().getByRole('textbox'), 'Half a task');
+  expect(page().getByRole('button', who('Claude, Personal'))).toBeTruthy();
+  await person.click(side().getByRole('button', { name: /Settings/ }));
+  await person.click(dialog('Settings').getByRole('button', { name: 'Model' }));
+  const group = within(dialog('Settings').getByRole('group', { name: 'Claude, Work' }));
+  await person.click(group.getByRole('radio', { name: /Opus/ }));
+  expect(page().getByRole('button', who('Claude, Work'))).toBeTruthy();
+  expect(page().getByRole('button', { name: /^Model: Opus/, hidden: true })).toBeTruthy();
+  expect(page().getByRole('textbox', { hidden: true })).toHaveProperty('value', 'Half a task');
 });
 
 test('with only one account there is nothing to choose for new work', async () => {

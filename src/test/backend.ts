@@ -127,6 +127,7 @@ export const state = (tasks: Task[] = [], change: Partial<AppState> = {}): AppSt
 export const account = (change: Partial<Account> = {}): Account => ({
   signed_in: true,
   email: 'ana@example.com',
+  organization: '',
   plan: 'Max',
   models: [
     {

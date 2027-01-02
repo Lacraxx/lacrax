@@ -1,7 +1,7 @@
 //! `lacrax voice <folder>`: hears one dictation after another, until nobody speaks to it.
 
 use super::{
-    files::Place,
+    files::{Place, Speed},
     text::{marked, named, tidy},
 };
 use crate::common::{Res, as_list, as_text};
@@ -55,10 +55,21 @@ pub(super) trait Writer {
     fn read(&mut self, samples: &[f32], language: &str, words: &[String]) -> Res<String>;
 }
 
-/// How long one step takes here, in seconds, as it was found out the first time.
-struct Speed<'a> {
-    known: Option<f32>,
-    keep: &'a dyn Fn(f32),
+/// What is known of how quick it goes after one more dictation. `now`: how long its steps took.
+fn followed(known: Speed, now: f32) -> Speed {
+    let is_slow = pace_for(now).step > pace_for(known.took).step;
+    match known.slow {
+        // Something else may have been using the computer. Twice in a row, it is how it is now.
+        None if is_slow => Speed { slow: Some(now), ..known },
+        Some(before) if is_slow => Speed { took: now.min(before), slow: None },
+        _ => Speed { took: f32::midpoint(known.took, now), slow: None },
+    }
+}
+
+/// How quick it goes here, as it was found out the first time.
+struct Known<'a> {
+    speed: Option<Speed>,
+    keep: &'a dyn Fn(Speed),
 }
 
 enum Order {
@@ -104,8 +115,8 @@ pub(super) fn run(place: &Place, is_plain: bool) {
         // Right now: while the engine opens it would not know for many seconds.
         std::process::exit(0);
     });
-    let speed = Speed { known: place.speed(), keep: &|took| place.keep_speed(took) };
-    let ended = open(place, is_plain).and_then(|mut w| serve(&mut *w, &orders, &say, speed));
+    let known = Known { speed: place.speed(), keep: &|speed| place.keep_speed(speed) };
+    let ended = open(place, is_plain).and_then(|mut w| serve(&mut *w, &orders, &say, known));
     if let Err(problem) = ended {
         say(&json!({"failed": problem}));
         std::process::exit(1);
@@ -172,14 +183,14 @@ fn serve(
     w: &mut dyn Writer,
     from: &Receiver<Order>,
     say: &dyn Fn(&Value),
-    speed: Speed,
+    known: Known,
 ) -> Res<()> {
-    let mut took = match speed.known {
-        Some(took) => took,
-        None => try_out(w)?,
+    let mut speed = match known.speed {
+        Some(speed) => speed,
+        None => Speed { took: try_out(w)?, slow: None },
     };
-    if speed.known.is_none() {
-        (speed.keep)(took);
+    if known.speed.is_none() {
+        (known.keep)(speed);
     }
     let mut orders = Orders { from, left: VecDeque::new() };
     while let Some(order) = orders.next() {
@@ -189,11 +200,10 @@ fn serve(
                 v["of"] = json!(turn);
                 say(&v);
             };
-            let now = dictation(w, &mut orders, &say, took, (&language, &words))?;
+            let now = dictation(w, &mut orders, &say, speed.took, (&language, &words))?;
             if let Some(now) = now {
-                // With something else using the computer it goes slower, and later it comes back.
-                took = f32::midpoint(took, now);
-                (speed.keep)(took);
+                speed = followed(speed, now);
+                (known.keep)(speed);
             }
         }
     }

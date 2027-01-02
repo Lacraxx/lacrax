@@ -1,5 +1,6 @@
 import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
+import { useNewWork } from '@lacrax/state/useNewTask';
 import { Select } from '@lacrax/components/ui/Select';
 import { AiName } from '@lacrax/components/who/AiName';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
@@ -15,6 +16,7 @@ export function ModelSettings() {
   const app = useApp();
   const t = useT();
   const { model, effort } = app.settings;
+  const { choose } = useNewWork();
   const own = aiOf(app.ais, app.settings.ai);
   const offered = offeredAis(app.ais, own);
   const nearOf = (n: number) => {
@@ -41,7 +43,7 @@ export function ModelSettings() {
                   checked={ai === own && model === x.id}
                   onChange={() => {
                     const kept = effortFor(t, ai, x.id, effort);
-                    app.updateSettings({ ai: ai.id, model: x.id, effort: kept });
+                    choose({ ai: ai.id, model: x.id, effort: kept });
                   }}
                 />
                 <span>
@@ -61,7 +63,7 @@ export function ModelSettings() {
             model={model}
             effort={effort}
             forEveryTask
-            onChange={(next) => app.updateSettings({ effort: next })}
+            onChange={(next) => choose({ ai: own.id, model, effort: next })}
           />
         </div>
       )}

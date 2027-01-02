@@ -11,10 +11,12 @@ import {
   aiName,
   canWork,
   isFirst,
+  isTwin,
   kindOf,
   lackOf,
   needsOf,
   programName,
+  wholeName,
 } from '@lacrax/utils/ais';
 import { explain } from '@lacrax/utils/problems';
 import { planName } from '@lacrax/utils/usage';
@@ -56,7 +58,10 @@ export function AddAccount({ onClose }: { onClose: () => void }) {
   const [name, program] = [kind && aiName(kind), kind && programName(kind)];
   const isAnother = all.some(canWork);
   const many = all.length;
-  const at = !kind ? 'which' : !chosen ? 'ready' : own?.account?.signed_in ? 'done' : 'window';
+  // The browser may still have the first one open, and sign in with it without asking.
+  const twin = own && all.find((ai) => isTwin(ai, own));
+  const isIn = own?.account?.signed_in && !(twin && own.signing);
+  const at = !kind ? 'which' : !chosen ? 'ready' : !isIn ? 'window' : twin ? 'twin' : 'done';
   const steps = {
     which: {
       name: t`Add account`,
@@ -84,6 +89,18 @@ export function AddAccount({ onClose }: { onClose: () => void }) {
         </>
       ),
       about: <Waiting ai={own} program={program} />,
+    },
+    twin: {
+      name: t`It is the one you already had`,
+      actions: (
+        <>
+          <Button variant="primary" onClick={() => void own?.signIn()}>
+            {t`Sign in with another one`}
+          </Button>
+          <Button onClick={() => void cancel()}>{t`Cancel`}</Button>
+        </>
+      ),
+      about: <Twin own={own} twin={twin} />,
     },
     done: {
       name: many > 1 ? t`You have ${many} accounts of ${name}` : t`${name} is ready`,
@@ -183,6 +200,17 @@ function Waiting({ ai, program }: { ai?: AiInfo; program?: string }) {
         )}
       </p>
       <p className="muted">{t`It closes by itself, and this goes on alone.`}</p>
+    </>
+  );
+}
+
+function Twin({ own, twin }: { own?: AiInfo; twin?: AiInfo }) {
+  const t = useT();
+  const [email, name] = [own?.account?.email ?? '', twin ? wholeName(twin) : ''];
+  return (
+    <>
+      <p role="status">{t`You signed in as ${email}, which is already in Lacrax as ${name}.`}</p>
+      <p className="muted">{t`Your browser still has it open. Sign out of it there, or choose another account when it asks.`}</p>
     </>
   );
 }

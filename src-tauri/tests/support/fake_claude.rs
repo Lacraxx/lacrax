@@ -327,8 +327,11 @@ fn tell_the_account(before: &[String], limit: Option<&str>) {
         } else if asked["type"] == "control_request" {
             let is_out =
                 no_session().exists() || config().is_some_and(|c| !c.join(SIGNED_IN).exists());
-            let (email, plan) = match config() {
-                Some(_) => ("work@example.com", "Claude Pro"),
+            // Whoever signed in to that folder, if the test says who.
+            let who = config().and_then(|c| fs::read_to_string(c.join(SIGNED_IN)).ok());
+            let (email, plan) = match who.as_deref() {
+                Some("") => ("work@example.com", "Claude Pro"),
+                Some(who) => (who, "Claude Pro"),
                 None => ("someone@example.com", "Claude Max"),
             };
             let account = if is_out {

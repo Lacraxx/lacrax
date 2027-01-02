@@ -30,19 +30,21 @@ export function Section({
   const app = useApp();
   const t = useT();
   const isOpen = app.folded || !app.settings.folded.includes(id);
+  const isTold = !isOpen && waits;
   return (
     <section className={styles.section} aria-labelledby={`sidebar-${id}`}>
       <div className={styles.header} hidden={app.folded}>
         <h2 id={`sidebar-${id}`} className={styles.title}>
           <button type="button" aria-expanded={isOpen} onClick={() => app.toggleSection(id)}>
-            {name}
-            <ChevronDown size={12} aria-hidden />
-            {!isOpen && waits && (
-              <>
-                <i className="piece" aria-hidden />
-                <span className="visually-hidden">{t`Needs you`}</span>
-              </>
+            {isTold ? (
+              <span className="brand-text" data-sign="waits">
+                {name}
+              </span>
+            ) : (
+              name
             )}
+            <ChevronDown size={12} aria-hidden />
+            {isTold && <span className="visually-hidden">{t`Needs you`}</span>}
             {!isOpen && count !== undefined && <span className={styles.count}>{count}</span>}
           </button>
         </h2>

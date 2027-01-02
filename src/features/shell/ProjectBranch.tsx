@@ -9,8 +9,9 @@ import { aiName } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { leavesOf } from '@lacrax/utils/lists';
 import { needsYou, statusOf, titleOf } from '@lacrax/utils/tasks';
+import { Name } from './Name';
 import { Row } from './Row';
-import { TaskSigns } from './TaskSigns';
+import { TaskName } from './TaskName';
 import styles from './ProjectBranch.module.css';
 
 // The ones that are alive, always. With them, up to this many: the rest are in its page.
@@ -29,7 +30,7 @@ export function ProjectBranch({ project }: { project: Project }) {
   const many = own.length;
   const waits = own.some(needsYou);
   const how = waits ? t`Needs you` : '';
-  // Unfolded, the piece is on the task that waits.
+  // Unfolded, the task that waits says so.
   const isTold = waits && !isOpen;
   const press = () => {
     if (!app.folded && own.length > 0 && (isHere || !isOpen)) app.toggleSection(key);
@@ -67,8 +68,9 @@ export function ProjectBranch({ project }: { project: Project }) {
         ) : (
           <Folder size={16} aria-hidden />
         )}
-        <span className="grow truncate label">{name}</span>
-        {isTold && <i className="piece unfolded-only" aria-hidden />}
+        <Name sign={isTold && 'waits'} className="label">
+          {name}
+        </Name>
       </Row>
       <Fold isOpen={isOpen}>
         {leaves.map((task) => (
@@ -106,9 +108,7 @@ function Leaf({ task }: { task: Task }) {
       aria-current={app.selected?.id === task.id}
       onClick={() => app.openTask(task.id)}
     >
-      <span className="grow truncate">{title}</span>
-      <span className="visually-hidden">{`${who}. ${status}`}</span>
-      <TaskSigns task={task} />
+      <TaskName task={task} said={`${who}. ${status}`} />
     </Row>
   );
 }

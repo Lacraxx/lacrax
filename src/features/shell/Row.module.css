@@ -25,6 +25,11 @@
 .row[data-asked='true'] .dots {
   opacity: 1;
 }
+.row:hover,
+.row:focus-within {
+  /* What is at its end and only shows up near it. */
+  --near: 1;
+}
 .row[data-beside='true'] .option {
   padding-right: 38px;
 }

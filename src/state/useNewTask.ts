@@ -1,6 +1,6 @@
 import { useT } from '@verbaly/react';
-import { addToDraft, changeDraft } from '@lacrax/hooks/useDraft';
-import type { Agent, Prompt, SavedTask } from '@lacrax/lib/api';
+import { addToDraft, changeDrafts } from '@lacrax/hooks/useDraft';
+import type { Agent, Choice, Prompt, SavedTask } from '@lacrax/lib/api';
 import { agentOf, askedOf, crewOf } from '@lacrax/utils/agents';
 import { type AiInfo, aiOf } from '@lacrax/utils/ais';
 import { choiceFor, firstChoice } from '@lacrax/utils/models';
@@ -13,6 +13,10 @@ export interface NewTask {
   project: string;
 }
 export const NEW_TASK = 'new task';
+// The same in the page of a project, each with its own.
+const IN_PROJECT = 'start project ';
+export const newTaskIn = (project: string) => IN_PROJECT + project;
+const isNewTask = (key: string) => key === NEW_TASK || key.startsWith(IN_PROJECT);
 
 // What the box of the start holds before anybody writes in it.
 export function useEmptyTask(): NewTask {
@@ -59,19 +63,20 @@ export function useSaved() {
   };
 }
 
-// The account with which new work starts, and how it is changed to another one.
+// With what new work starts, and how it is changed.
 export function useNewWork() {
   const { ais, settings, updateSettings } = useApp();
   const t = useT();
-  const startWith = (ai: AiInfo) => {
-    const choice = choiceFor(t, ai, settings);
+  const choose = (choice: Choice) => {
     updateSettings(choice);
     // Also where something was being written. An agent chosen there goes on with its own.
-    changeDraft<NewTask>(NEW_TASK, (draft) =>
+    changeDrafts<NewTask>(isNewTask, (draft) =>
       draft.prompt.agent ? draft : { ...draft, prompt: { ...draft.prompt, ...choice } },
     );
   };
-  return { own: aiOf(ais, firstChoice(t, ais, settings).ai), startWith };
+  // Another account, with what was chosen for the one before if it has it.
+  const startWith = (ai: AiInfo) => choose(choiceFor(t, ai, settings));
+  return { own: aiOf(ais, firstChoice(t, ais, settings).ai), startWith, choose };
 }
 
 // Goes to the start with something chosen already. What was written before stays.

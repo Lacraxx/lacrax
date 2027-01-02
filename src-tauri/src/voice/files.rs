@@ -1,12 +1,14 @@
 //! What it takes to hear: an engine and a model, which come once and are checked on arrival.
 
 use crate::common::{Reason, Res, free_room, no_window, plain_text};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::{
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::sleep,
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 
 /// Another engine or another model goes in another folder: the one that works stays until then.
@@ -34,6 +36,34 @@ const MODEL: Part = Part {
     size: 485_229_440,
     print: "60135c7fea8cfcce6df60da3edfc2de7cd372238b6dc32f8308d1e1b78eb3e21",
 };
+
+/// How quick this computer is, as it was found out.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub(super) struct Speed {
+    /// How long each step takes, in seconds.
+    pub took: f32,
+    /// The last dictation went slower than its pace allows. Until another one does, it was chance.
+    #[serde(default)]
+    pub slow: Option<f32>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Tried {
+    #[serde(flatten)]
+    speed: Speed,
+    by: String,
+}
+
+/// A graphics card keeps what it has ready by the name of the program, until its driver changes.
+fn tried_by() -> String {
+    let program = std::env::current_exe().ok();
+    let name = program.as_deref().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
+    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_default();
+    let drivers = root.join("System32/DriverStore/FileRepository");
+    let changed = fs::metadata(drivers).and_then(|m| m.modified()).ok();
+    let changed = changed.and_then(|at| at.duration_since(UNIX_EPOCH).ok()).unwrap_or_default();
+    format!("{} {}", name.to_lowercase(), changed.as_secs())
+}
 
 /// Where both are, or will be.
 #[derive(Clone, Debug)]
@@ -68,12 +98,15 @@ impl Place {
         let _ = fs::write(self.0.join("plain"), "");
         let _ = fs::remove_file(self.0.join("speed"));
     }
-    /// How long each step takes on this computer, in seconds. Nothing: nobody has tried it yet.
-    pub(super) fn speed(&self) -> Option<f32> {
-        fs::read_to_string(self.0.join("speed")).ok()?.parse().ok()
+    /// Nothing: nobody has tried it yet, with this program and as this computer is now.
+    pub(super) fn speed(&self) -> Option<Speed> {
+        let kept = fs::read(self.0.join("speed")).ok()?;
+        let tried: Tried = serde_json::from_slice(&kept).ok()?;
+        (tried.by == tried_by()).then_some(tried.speed)
     }
-    pub(super) fn keep_speed(&self, took: f32) {
-        let _ = fs::write(self.0.join("speed"), took.to_string());
+    pub(super) fn keep_speed(&self, speed: Speed) {
+        let tried = Tried { speed, by: tried_by() };
+        let _ = fs::write(self.0.join("speed"), json!(tried).to_string());
     }
 
     /// From 0 to 1, how much of it is here.

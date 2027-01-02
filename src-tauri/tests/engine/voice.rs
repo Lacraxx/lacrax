@@ -44,7 +44,6 @@ fn far_room() -> (Room, Sender<bool>) {
             return Err(Reason::VoiceNotBrought.into());
         }
         fs::create_dir_all(place.join("engine")).unwrap();
-        fs::write(place.join("speed"), "0.01").unwrap();
         fs::write(place.join("model.gguf"), "").unwrap();
         Ok(())
     };

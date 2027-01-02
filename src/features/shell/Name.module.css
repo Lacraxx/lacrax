@@ -1,0 +1,15 @@
+.name[data-calm] {
+  color: var(--muted);
+}
+/* In a layer of its own, its letters are painted only once. */
+.name[data-sign='works'] {
+  will-change: opacity;
+}
+/* Told apart also by who does not see the color. */
+.name[data-sign='waits'],
+.name[data-sign='unread'] {
+  font-weight: 550;
+}
+.name[data-sign='waits'] {
+  color: var(--brand-text);
+}

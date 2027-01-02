@@ -89,7 +89,7 @@ test('an answer that nobody has read is told apart, and only until it is opened'
   expect(rust.asked('see_task')).toHaveLength(1);
 });
 
-test('a row says what goes on with it at its end, and never which AI it is', async () => {
+test('the title of a row says what goes on with it, and at its end there is only its agent', async () => {
   const chat = (status: Status, title: string, is_seen = true) =>
     task(status, { id: title, project: '', title, is_seen });
   const noa = agent({ id: 'noa', name: 'Noa' });
@@ -98,21 +98,17 @@ test('a row says what goes on with it at its end, and never which AI it is', asy
     chat('question', 'Asks'),
     chat('idle', 'Unread', false),
     chat('idle', 'Calm'),
-    { ...chat('idle', 'Of Noa'), agent: 'noa' },
+    { ...chat('question', 'Of Noa'), agent: 'noa' },
   ];
   const { person } = await open({ load_state: state(chats, { agents: [noa] }) }, false);
   const row = (name: string) => sidebar().getByRole('button', { name: new RegExp(`^${name}`) });
-  const sign = (name: string) =>
-    row(name).querySelector('[data-sign]')?.getAttribute('data-sign') ?? '';
-  expect(['Works', 'Asks', 'Unread', 'Calm', 'Of Noa'].map(sign)).toEqual([
-    'works',
-    'waits',
-    'unread',
-    '',
-    '',
-  ]);
+  const sign = (name: string) => within(row(name)).getByText(name).getAttribute('data-sign') ?? '';
+  const signs = ['Works', 'Asks', 'Unread', 'Calm', 'Of Noa'].map(sign);
+  expect(signs).toEqual(['works', 'waits', 'unread', '', 'waits']);
   const part = sidebar().getByRole('region', { name: 'Chats' });
-  expect(part.querySelector('canvas')).toBeNull();
+  expect(part.querySelector('canvas, .piece')).toBeNull();
+  // Her face is the only other thing, and it says nothing that the title does not
+  expect(row('Of Noa').querySelectorAll('img, i')).toHaveLength(1);
   expect(row('Of Noa').textContent).toContain('Noa');
   // The one in front calls nobody, unless it asks for something
   await person.click(row('Works'));
@@ -120,6 +116,23 @@ test('a row says what goes on with it at its end, and never which AI it is', asy
   expect(row('Works').textContent).toContain('In progress');
   await person.click(row('Asks'));
   expect([sign('Works'), sign('Asks')]).toEqual(['works', 'waits']);
+});
+
+test('what waits is said once: in its title, and folded in the one of its project', async () => {
+  const noa = agent({ id: 'noa', name: 'Noa' });
+  const tasks = [permission({ agent: 'noa' })];
+  const { person } = await openKeeping({ tasks, agents: [noa], projects });
+  // Folded, what is under it is still there, and nobody reaches it
+  const waits = () =>
+    [...document.querySelectorAll('aside [data-sign=waits]')]
+      .filter((x) => !x.closest('[hidden]'))
+      .map((x) => x.textContent);
+  expect(waits()).toEqual(['A task in permission']);
+  // Neither her row nor the project repeat it with a mark of their own
+  expect(document.querySelector('aside .piece')).toBeNull();
+  await person.click(sidebar().getByRole('button', { name: 'Fold shop' }));
+  expect(waits()).toEqual(['shop']);
+  expect(document.querySelector('aside .piece')).toBeNull();
 });
 
 test('folded, the chats are one icon with what is most urgent, and it opens their list', async () => {

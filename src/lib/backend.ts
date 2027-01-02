@@ -263,6 +263,8 @@ export type Question = { question: string; options: Array<string> };
 export type Account = {
   signed_in: boolean;
   email: string;
+  // The same person can be in several, each with its plan. Empty if its AI does not say it.
+  organization: string;
   // "Max", "Team"... Empty when it pays by use.
   plan: string;
   models: Array<Model>;
