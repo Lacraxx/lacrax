@@ -74,7 +74,7 @@ libc = "0.2"
 
 # The notices. The plugins of Tauri already bring it
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "5"
+zbus = "6"
 
 # Writes the types of the window: src/desktop/contract.rs. Nothing of it reaches the program
 [dev-dependencies]
