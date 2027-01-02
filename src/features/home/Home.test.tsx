@@ -58,8 +58,25 @@ test('a project is added from the box, and the work goes to it', async () => {
   });
   await person.click(start().getByRole('menuitem', { name: 'Add a project…' }));
   expect(await start().findByRole('button', { name: 'Where: blog' })).toBeTruthy();
-  expect(start().getByText(/^It works in your folder of blog/)).toBeTruthy();
+  expect(start().getByText(/^It works in your folder/)).toBeTruthy();
   expect(start().getByRole('button', { name: 'Create task' })).toBeTruthy();
+});
+
+test('under the box is the project, with the branch that the person has open', async () => {
+  const on = (branch: string) => ({ pieces: [], branch });
+  const answers = { load_state: state([], { projects }), project_page: on('main') };
+  const { rust, person } = await open(answers, false);
+  expect(start().queryByText('main')).toBeNull();
+  await person.click(start().getByRole('menuitemradio', { name: /^shop/ }));
+  expect(await start().findByText('main')).toBeTruthy();
+  // They change it in another window
+  rust.answer('project_page', on('develop'));
+  dispatchEvent(new Event('focus'));
+  expect(await start().findByText('develop')).toBeTruthy();
+  // In a folder with no git there is none to tell
+  rust.answer('project_page', on(''));
+  dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(start().queryByText('develop')).toBeNull());
 });
 
 test('a new task keeps what was written until it is created', async () => {

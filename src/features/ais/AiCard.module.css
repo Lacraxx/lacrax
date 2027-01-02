@@ -26,6 +26,21 @@
   font-size: var(--text-s);
   color: var(--muted);
 }
+/* With an old program there is more to press than fits in one line. */
+.card footer {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.card footer > :first-child {
+  flex-basis: 110px;
+}
+.starts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--text);
+}
 .body {
   display: grid;
   align-content: start;

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Ai } from '@lacrax/lib/api';
 import { showOrb } from '@lacrax/lib/orbs';
+import { kindOf } from '@lacrax/utils/ais';
 import type { AiState } from '@lacrax/utils/usage';
 
 // Which AI it is, by its colors. Its light turns only where it says how the AI is doing.
@@ -14,6 +15,7 @@ export function AiOrb({
   size?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => showOrb({ canvas: canvas.current!, ai, state, size }), [ai, state, size]);
+  const kind = kindOf(ai);
+  useEffect(() => showOrb({ canvas: canvas.current!, ai: kind, state, size }), [kind, state, size]);
   return <canvas ref={canvas} style={{ width: size, height: size }} aria-hidden />;
 }

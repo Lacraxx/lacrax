@@ -335,7 +335,7 @@ impl Engine {
         let settings = self.db().settings();
         let seconds = settings.permission_hours.clamp(1, 168) * 3600;
         t.ai.launch(
-            &self.program(t.ai)?,
+            &self.profile(t.ai)?,
             &self.program,
             &Launch {
                 run,
@@ -371,7 +371,7 @@ mod tests {
         let finish =
             |error, reason| Finish { error, text: "Its words".into(), limit: None, reason };
         let end = |f: Option<Finish>, initialized| {
-            ending(Ai::Codex, &run, f.as_ref(), initialized).map_err(|p| (p.reason, p.detail))
+            ending(Ai::CODEX, &run, f.as_ref(), initialized).map_err(|p| (p.reason, p.detail))
         };
         assert_eq!(end(Some(finish(false, None)), true), Ok("Its words".into()));
         let own = |reason, detail: &str| Err((reason, detail.to_owned()));

@@ -86,7 +86,7 @@ describe.for([
     await app.see('Got: hello there');
     // Its AI gave it a title, and with its answer it waits for nobody
     await app.see('About hello there');
-    await app.see('Copy');
+    await app.see('Wrote new.txt');
     expect(await app.shows('Need you')).toBe(false);
     // The dialog that chooses the folder is of Windows, and cannot be pressed from here
     await app.ask('add_project', { path: place.repo });
@@ -311,6 +311,47 @@ describe.for([
     expect(ai).toBe('codex');
   });
 
+  walk('a second account is added, goes on with a chat, and leaves with its folder', async () => {
+    await create('hello from the first one');
+    await app.see('Got: hello from the first one');
+    await app.press('Who answers: Claude');
+    await app.floats();
+    await app.press('Add account');
+    await app.see('Of which AI?');
+    await app.press('Claude');
+    await app.press('Open its window');
+    // The window where the person signs in closes by itself, and then it is known whose it is
+    await app.see('You have 2 accounts of Claude');
+    await app.see('work@example.com');
+    await app.press('Done');
+    const folder = join(place.home, 'accounts', 'claude-2');
+    expect(existsSync(folder)).toBe(true);
+    await goTo('About hello from the first one');
+    await app.press('Who answers: Claude, Example');
+    await app.floats();
+    await app.press('Claude work');
+    await app.see('Claude, work will answer. First it reads the whole conversation.');
+    await app.write('Your message', 'hello from the second one');
+    await app.press('Send');
+    await app.see('From here on Claude, work answers. It read the whole conversation.');
+    expect((await ended('About hello from the first one')).ai).toBe('claude-2');
+    await app.press('Claude');
+    await app.floats();
+    await app.press('See your AIs');
+    await app.press('Remove Claude, work');
+    await app.see('Its session is closed on this PC.');
+    await app.press('Remove');
+    await app.gone('work@example.com');
+    expect(existsSync(folder)).toBe(false);
+    // What it kept of the chat went with it, and the first one goes on
+    await goTo('About hello from the first one');
+    await app.see('Claude will answer. First it reads the whole conversation.');
+    await app.write('Your message', 'hello once more');
+    await app.press('Send');
+    await app.see('Got: hello once more');
+    expect((await ended('About hello from the first one')).ai).toBe('claude');
+  });
+
   walk('a line of the changes is commented, and its agent is told which one', async () => {
     await create('fix it');
     await app.see('Got: fix it');
@@ -414,7 +455,7 @@ describe.for([
     expect(plans.map((plan) => plan.name)).toContain('Claude');
     await app.hide();
     await app.ask('press_tray', { line: 'ais' });
-    await app.see('Compare models');
+    await app.see('The accounts your agents work with');
     expect(await app.isOpen()).toBe(true);
     await app.ask('press_tray', { line: 'open' });
     await app.opened('permission npm run build');

@@ -17,6 +17,7 @@ fn types() -> String {
         ($($t:ty),* $(,)?) => { [$(<$t as TS>::decl(cfg)),*] };
     }
     let declared = declare![
+        ai::AiKind,
         ai::Ai,
         db::Project,
         db::Pinnable,
@@ -45,7 +46,6 @@ fn types() -> String {
         ai::Account,
         ai::Model,
         ai::Limit,
-        db::ModelRecord,
         ai::MessageKind,
         ai::Verb,
         ai::Chore,

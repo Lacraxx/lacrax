@@ -20,9 +20,8 @@ fn a_chat_needs_no_project_and_waits_for_nobody() {
         fs::read_to_string(m.dir.join("home/runs").join(turn).join("rules.md")).unwrap()
     };
     assert!(rules(&m).contains("conversation with a person") && !rules(&m).contains("worktree"));
-    // Nobody sees a project that is not one, and a chat says nothing of how well a model works.
+    // Nobody sees a project that is not one.
     assert_eq!(m.engine.load_state().unwrap().projects.len(), 1);
-    assert!(m.engine.db().model_records().unwrap().is_empty());
     m.engine.settle();
     m.engine.send(&t.id, ask("and more")).unwrap();
     let again = m.wait_for(&t.id, Status::Idle);
@@ -101,12 +100,38 @@ fn its_ai_names_a_conversation_once_there_is_a_subject_and_the_person_has_the_la
     assert_eq!(title(&t.id), ("My cart of today".into(), true));
     m.engine.rename(&t.id, "   ").unwrap();
     assert_eq!(title(&t.id).0, "My cart of today");
+    // One that names a greeting too: it is asked again once there is something else, and no more.
+    let t = m.engine.create("", ask("good morning")).unwrap();
+    for (said, name) in [
+        ("fix the cart", "good morning"),
+        ("and the taxes", "good morning fix the cart"),
+        ("that is all", "good morning fix the cart"),
+    ] {
+        m.engine.name(&t.id);
+        assert_eq!(title(&t.id), (name.into(), true));
+        m.wait_for(&t.id, Status::Idle);
+        m.engine.send(&t.id, ask(said)).unwrap();
+    }
+    // Work in a project is never a greeting, however short: its title stays.
+    let t = m.create("fix the cart");
+    m.engine.name(&t.id);
+    m.wait_for(&t.id, Status::Idle);
+    m.engine.send(&t.id, ask("and the taxes")).unwrap();
+    m.engine.name(&t.id);
+    assert_eq!(title(&t.id), ("fix the cart".into(), true));
+    let t = m.engine.create("", ask("good evening")).unwrap();
+    m.engine.name(&t.id);
+    m.engine.rename(&t.id, "Of the person").unwrap();
+    m.wait_for(&t.id, Status::Idle);
+    m.engine.send(&t.id, ask("fix the cart")).unwrap();
+    m.engine.name(&t.id);
+    assert_eq!(title(&t.id).0, "Of the person");
     // Without an answer, what was asked for is its name.
     fs::write(m.dir.join("home/offline"), "").unwrap();
     let t = m.create("fix it");
     m.engine.name(&t.id);
     assert_eq!(title(&t.id), ("fix it".into(), true));
-    let codex = Prompt { ai: Some(Ai::Codex), ..ask("the cart adds up wrong") };
+    let codex = Prompt { ai: Some(Ai::CODEX), ..ask("the cart adds up wrong") };
     let t = m.engine.create("", codex).unwrap();
     m.engine.name(&t.id);
     assert_eq!(title(&t.id), ("About the cart".into(), true));

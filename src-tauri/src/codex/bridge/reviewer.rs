@@ -58,7 +58,7 @@ fn patch(changes: &Value) -> String {
 /// What it has against a step, or nothing. If it cannot say it, that is not a yes.
 pub(super) fn doubt(run: &Run, job: &Job, step: &Value) -> Res<Option<String>> {
     // Another program, that lasts what the answer does: the one of the turn stays as it was.
-    let mut server = Server::open_with_more(&job.codex, &job.folder)?;
+    let mut server = Server::open_with_more(&job.profile(), &job.folder)?;
     let mut how = guarded(&job.folder, "", &servers::none(&mut server, &job.folder)?);
     how["ephemeral"] = json!(true);
     let opened = server.ask("thread/start", how)?;

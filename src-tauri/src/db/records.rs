@@ -489,13 +489,23 @@ pub struct Settings {
     pub two_columns: bool,
 }
 
+/// One of the accounts of the person with an AI, by the name that they or its email gave it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct NamedAccount {
+    pub ai: Ai,
+    /// Empty until it is known whose it is.
+    pub name: String,
+    #[serde(default)]
+    pub is_gone: bool,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "dark".into(),
             language: "system".into(),
             density: "comfortable".into(),
-            ai: Ai::Claude,
+            ai: Ai::CLAUDE,
             model: "opus".into(),
             effort: String::new(),
             compact_at: 0,
@@ -521,16 +531,6 @@ impl Default for Settings {
     }
 }
 
-/// The tasks that one model did, and how many needed nothing after the first instruction.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ModelRecord {
-    /// As it names itself: "claude-opus-5-6".
-    pub model: String,
-    pub tasks: u32,
-    pub first_try: u32,
-}
-
 #[derive(Serialize, Clone, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AllowedCommand {
@@ -546,8 +546,8 @@ mod tests {
     fn the_settings_of_a_newer_lacrax_are_not_lost_for_one_ai() {
         let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap();
         let newer = read(r#"{"theme": "light", "ai": "gemini"}"#);
-        assert_eq!((newer.theme.as_str(), newer.ai), ("light", Ai::Claude));
-        assert_eq!(read(r#"{"ai": "codex"}"#).ai, Ai::Codex);
-        assert_eq!(read("{}").ai, Ai::Claude, "those of before there were two");
+        assert_eq!((newer.theme.as_str(), newer.ai), ("light", Ai::CLAUDE));
+        assert_eq!(read(r#"{"ai": "codex"}"#).ai, Ai::CODEX);
+        assert_eq!(read("{}").ai, Ai::CLAUDE, "those of before there were two");
     }
 }

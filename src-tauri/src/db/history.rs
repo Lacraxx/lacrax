@@ -141,6 +141,7 @@ const MIGRATIONS: &[&str] = &[
        address text not null default '', pid integer not null, started_at integer not null, since integer not null);
      create index running_of_a_task on running (task);
      create index turns_at_rest on turns (rests) where rests > 0;",
+    "alter table tasks add column is_early integer not null default 0;",
 ];
 
 fn cannot_open(path: &Path, x: rusqlite::Error) -> Problem {

@@ -124,6 +124,24 @@ export function resultsOf(t: T, steps: Message[]) {
   return results;
 }
 
+// How many passed, in the words of Vitest and Jest, of pytest and of Node. Of others, nobody says.
+const PASSED = [
+  /^\s*Tests:?\s.*?(\d+) passed/m,
+  /^=*\s*(?:.*, )?(\d+) passed.* in [\d.]+s/m,
+  /^(?:#|ℹ) pass (\d+)$/m,
+];
+
+// What came of a turn: each file once, by its name, and the last time that the tests were run.
+export function outcomeOf(steps: Message[]) {
+  const changed = steps.filter((m) => isChange(m) && !m.live && !m.unfinished);
+  const files = [...new Set(changed.map((m) => m.text))].map(fileName);
+  const sum = (key: keyof Lines) => changed.reduce((n, m) => n + (m.lines?.[key] ?? 0), 0);
+  const ran = steps.findLast((m) => isDone(m) && m.chore === 'test' && !m.live && !m.unfinished);
+  const passed = PASSED.map((words) => words.exec(ran?.result ?? '')?.[1]).find(Boolean);
+  const tests = ran && { hasFailed: ran.error, passed: Number(passed ?? 0) };
+  return { files, added: sum('added'), removed: sum('removed'), tests };
+}
+
 // A command in its place: by what it is for, or by its first letters.
 const shortOf = (t: T, { chore, text }: Message) =>
   chore ? chores(t)[chore][1] : shorten(text, LONGEST);

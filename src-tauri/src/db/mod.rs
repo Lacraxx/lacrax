@@ -4,7 +4,7 @@ use crate::{
     ai::Ai,
     common::{Problem, Reason, Res},
 };
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, ToSql, params, types::Assign};
 use serde::de::DeserializeOwned;
 
 mod agents;
@@ -43,6 +43,12 @@ fn from_json<T: DeserializeOwned + Default>(r: &Row, column: &str) -> rusqlite::
 /// The column that says which AI it is of, in all the tables that have one.
 fn ai(r: &Row) -> rusqlite::Result<Ai> {
     Ok(Ai::from_text(&r.get::<_, String>("ai")?).unwrap_or_default())
+}
+
+impl ToSql for Ai {
+    fn to_sql(&self, to: Assign) -> rusqlite::Result<()> {
+        self.to_string().into_sql(to)
+    }
 }
 
 impl Db {

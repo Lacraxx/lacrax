@@ -1,6 +1,10 @@
 .card {
   position: relative;
 }
+/* Its piece needs a corner to go into. */
+.card:has(> .corner) {
+  border-radius: var(--radius-l);
+}
 /* The piece the logo is missing: it goes into its corner when the person decides. */
 .corner {
   position: absolute;

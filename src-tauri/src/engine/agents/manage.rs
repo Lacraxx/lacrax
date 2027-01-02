@@ -168,7 +168,7 @@ impl Engine {
         } else {
             name
         };
-        let is_here = |ai: &Ai| self.program(*ai).is_ok();
+        let is_here = |ai: &Ai| self.profile(*ai).is_ok();
         let ai = Ai::ALL.into_iter().find(is_here).unwrap_or_default();
         let agent = new_agent(&NewAgent { ai, ..Default::default() })?;
         let proposal = Proposal {

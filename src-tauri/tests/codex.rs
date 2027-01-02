@@ -20,7 +20,7 @@ fn shown(command: &str) -> String {
 
 fn ask(m: &Bench, text: &str, permissions: &str) -> Task {
     let (text, permissions) = (text.into(), permissions.into());
-    let prompt = Prompt { ai: Some(Ai::Codex), text, permissions, ..Default::default() };
+    let prompt = Prompt { ai: Some(Ai::CODEX), text, permissions, ..Default::default() };
     m.engine.create(&m.project, prompt).unwrap()
 }
 
@@ -54,7 +54,7 @@ fn without_a_session_of_codex_the_same_message_goes_again() {
     let t = m.wait_for(&create(&m, "expired one").id, Status::Stopped);
     assert_eq!(asked(&t)["reason"], "codex_signed_out");
     fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
-    m.engine.resume(&t.id, Prompt { ai: Some(Ai::Codex), ..Default::default() }, "Go on").unwrap();
+    m.engine.resume(&t.id, Prompt { ai: Some(Ai::CODEX), ..Default::default() }, "Go on").unwrap();
     m.wait_for(&t.id, Status::Idle);
     let told: Vec<_> = m.engine.conversation(&t.id).unwrap().into_iter().map(|x| x.text).collect();
     assert_eq!(told, ["expired one", "new.txt", "Got: expired one, with 0 images"]);
@@ -76,7 +76,7 @@ fn the_plan_of_codex_is_the_list_of_its_task() {
 fn a_task_from_beginning_to_end_and_then_on() {
     let m = bench();
     let t = m.wait_for(&create(&m, "fix the cart").id, Status::Idle);
-    assert_eq!((t.ai, t.actual_model.as_str(), t.tokens), (Ai::Codex, "gpt-large", 100));
+    assert_eq!((t.ai, t.actual_model.as_str(), t.tokens), (Ai::CODEX, "gpt-large", 100));
     assert!(t.session.starts_with("thread-"), "it is Codex who names it: {}", t.session);
     assert_eq!(
         (t.added, asked(&t)["summary"].as_str()),
@@ -85,7 +85,7 @@ fn a_task_from_beginning_to_end_and_then_on() {
     m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
     let again = m.wait_for(&t.id, Status::Idle);
     // The same conversation, although nobody said again which AI it was.
-    assert_eq!((again.ai, &again.session), (Ai::Codex, &t.session));
+    assert_eq!((again.ai, &again.session), (Ai::CODEX, &t.session));
     assert_eq!(said(&m, &t), "Got: and more, with 0 images");
 }
 
@@ -95,7 +95,7 @@ fn a_whole_task_is_the_same_with_each_ai() {
     let m = bench();
     let shop = m.dir.join("shop");
     for ai in Ai::ALL {
-        let name = ai.as_str();
+        let name = ai.to_string();
         let prompt = Prompt {
             ai: Some(ai),
             text: format!("permission first of {name}"),
@@ -123,7 +123,7 @@ fn a_whole_task_is_the_same_with_each_ai() {
         let is_command = |x: &&Message| x.denied.is_some() || x.verb == Some(Verb::Run);
         let actions: Vec<_> = told.iter().filter(is_command).collect();
         let [denied, ran] = &actions[..] else { panic!("{name}: {told:?}") };
-        let asked = if ai == Ai::Codex { shown("npm test") } else { "npm test".into() };
+        let asked = if ai == Ai::CODEX { shown("npm test") } else { "npm test".into() };
         assert_eq!(
             (denied.denied, denied.result.as_str(), ran.text.as_str(), ran.error),
             (Some(Denier::Person), "the other one", asked.as_str(), false),
@@ -141,7 +141,7 @@ fn an_image_goes_with_the_message() {
     let m = bench();
     let image = ImageAttachment { mime: "image/png".into(), data: "aG9sYQ==".into() };
     let prompt = Prompt {
-        ai: Some(Ai::Codex),
+        ai: Some(Ai::CODEX),
         text: "look".into(),
         images: vec![image],
         ..Default::default()
@@ -311,7 +311,7 @@ fn a_folder_that_was_given_is_changed_only_by_the_person_who_gave_it() {
         format!("edit {notes}"),
     ] {
         let (permissions, attached) = ("auto".into(), attached.clone());
-        let p = Prompt { ai: Some(Ai::Codex), text, permissions, attached, ..Default::default() };
+        let p = Prompt { ai: Some(Ai::CODEX), text, permissions, attached, ..Default::default() };
         let t = m.engine.create(&m.project, p).unwrap();
         m.wait_for(&t.id, Status::Permission);
         assert!(!Path::new(&t.folder).join("../review.json").exists(), "nobody else is asked");
@@ -405,7 +405,7 @@ fn it_is_not_asked_for_a_title_either_if_somebody_else_would_answer_for_the_pers
     let m = bench();
     fs::write(m.dir.join("home/reviewed"), "").unwrap();
     let text = "the cart adds up wrong";
-    let prompt = Prompt { ai: Some(Ai::Codex), text: text.into(), ..Default::default() };
+    let prompt = Prompt { ai: Some(Ai::CODEX), text: text.into(), ..Default::default() };
     let t = m.engine.create("", prompt).unwrap();
     m.engine.name(&t.id);
     assert_eq!(m.engine.db().task(&t.id).unwrap().title, text);
@@ -418,7 +418,7 @@ fn what_it_did_before_being_cut_off_stays_in_the_conversation() {
     m.engine.answer(&t.id, &Bench::id(&t), true, None, false).unwrap();
     let t = m.wait_for(&t.id, Status::Stopped);
     assert_eq!(asked(&t)["reason"], "codex_unguarded");
-    m.engine.resume(&t.id, Prompt { ai: Some(Ai::Codex), ..Default::default() }, "Go on").unwrap();
+    m.engine.resume(&t.id, Prompt { ai: Some(Ai::CODEX), ..Default::default() }, "Go on").unwrap();
     m.wait_for(&t.id, Status::Idle);
     let told: Vec<_> = m.engine.conversation(&t.id).unwrap().into_iter().map(|x| x.text).collect();
     let ran = shown("npm test");
@@ -510,7 +510,7 @@ fn a_question_a_failure_and_a_crash() {
 fn going_back_to_the_normal_effort_is_said_by_its_name() {
     let m = bench();
     let with = |effort: &str, text: &str| Prompt {
-        ai: Some(Ai::Codex),
+        ai: Some(Ai::CODEX),
         text: text.into(),
         model: "gpt-large".into(),
         effort: effort.into(),
@@ -531,7 +531,7 @@ fn going_back_to_the_normal_effort_is_said_by_its_name() {
 #[test]
 fn each_ai_keeps_its_own_account_and_limits() {
     let m = bench();
-    m.engine.refresh_account(Ai::Codex).unwrap();
+    m.engine.refresh_account(Ai::CODEX).unwrap();
     let state = m.engine.load_state().unwrap();
     let [claude, codex] = &state.accounts[..] else { panic!("there are two") };
     assert!(claude.account.is_none() && claude.limits.is_empty());
@@ -578,7 +578,7 @@ fn without_plan_left_it_is_one_more_decision_and_it_can_wait_for_it() {
 #[test]
 fn when_the_plan_is_back_is_known_whoever_reads_it_first() {
     let m = bench();
-    m.engine.refresh_account(Ai::Codex).unwrap();
+    m.engine.refresh_account(Ai::CODEX).unwrap();
     let soon = lacrax_lib::common::now() / 1000 + 3600;
     let t = create(&m, &format!("limit {soon}"));
     m.read_to_the_end(&t.id);
@@ -626,7 +626,7 @@ fn codex_reads_the_folder_it_was_given_without_asking_and_nothing_next_to_it() {
     let attached = lacrax_lib::engine::look_at(std::slice::from_ref(&brand)).unwrap().attached;
     let read = |file: &str| format!("permission Get-Content '{}'", m.dir.join(file).display());
     let p = Prompt {
-        ai: Some(Ai::Codex),
+        ai: Some(Ai::CODEX),
         text: read("brand/logo.txt"),
         attached,
         ..Default::default()
@@ -634,7 +634,7 @@ fn codex_reads_the_folder_it_was_given_without_asking_and_nothing_next_to_it() {
     let t = m.engine.create(&m.project, p).unwrap();
     m.wait_for(&t.id, Status::Idle);
     let send = |text: String| {
-        m.engine.send(&t.id, Prompt { ai: Some(Ai::Codex), text, ..Default::default() }).unwrap()
+        m.engine.send(&t.id, Prompt { ai: Some(Ai::CODEX), text, ..Default::default() }).unwrap()
     };
     // Also with the next message, that brings nothing.
     send(read("brand/logo.txt"));
@@ -649,7 +649,7 @@ fn going_back_leaves_the_rest_out_of_its_conversation_also_past_a_stopped_turn()
     let t = create(&m, "first thing");
     let session = m.wait_for(&t.id, Status::Idle).session;
     let send = |text: &str| {
-        let prompt = Prompt { ai: Some(Ai::Codex), text: text.into(), ..Default::default() };
+        let prompt = Prompt { ai: Some(Ai::CODEX), text: text.into(), ..Default::default() };
         m.engine.send(&t.id, prompt).unwrap();
     };
     let remembers = || {
@@ -746,7 +746,7 @@ fn the_second_one_in_a_folder_works_in_a_copy_and_goes_on_later_in_the_folder() 
     assert_eq!(second.files, 1);
     assert_eq!(m.engine.db().task(&first.id).unwrap().status, Status::Running);
     m.engine.stop(&first.id).unwrap();
-    let ask = Prompt { ai: Some(Ai::Codex), text: "remember".into(), ..Default::default() };
+    let ask = Prompt { ai: Some(Ai::CODEX), text: "remember".into(), ..Default::default() };
     m.engine.send(&second.id, ask).unwrap();
     m.wait_for(&second.id, Status::Idle);
     assert!(said(&m, &second).contains("anything"), "it is the same conversation");

@@ -12,7 +12,7 @@ import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type KnownCheck, type Looking as Look, type ProjectChecks } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { isSame, markOf, secondsWord } from '@lacrax/utils/checks';
 import { explain, type Problem } from '@lacrax/utils/problems';
 import { CheckLine, CheckLines } from './CheckLine';
@@ -120,7 +120,7 @@ function Empty({ project, by, problem, onEdit }: Parts & { problem: Problem | nu
 function Looking({ project, look }: { project: string; look: Look }) {
   const app = useApp();
   const t = useT();
-  const name = aiNames[look.by];
+  const name = aiName(look.by);
   return (
     <div className={styles.looking}>
       <AiOrb ai={look.by} state="working" size={24} />

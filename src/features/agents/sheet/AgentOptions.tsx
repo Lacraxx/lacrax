@@ -7,7 +7,7 @@ import { PermissionMenu } from '@lacrax/components/write/PermissionMenu';
 import { Button } from '@lacrax/components/ui/Button';
 import { type Agent, api, type Piece, type Prompt } from '@lacrax/lib/api';
 import { agentName } from '@lacrax/utils/agents';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { worksWith } from '@lacrax/utils/models';
 import { leftOut } from '@lacrax/utils/pieces';
 import { emptyPrompt, modeOf } from '@lacrax/utils/tasks';
@@ -45,7 +45,7 @@ export function AgentOptions({ agent, pieces }: { agent: Agent; pieces: Piece[] 
     [isOther && works(x), canOther && can(x)].filter(Boolean).join(', ');
   const [before, after] = [told(agent), told(chosen)];
   const name = agentName(t, agent);
-  const whole = aiNames.claude;
+  const whole = aiName('claude');
   const leavesOut = leftOut(t, chosen.ai, pieces);
   const save = async (x: Prompt) => {
     const { ai, model, effort, permissions } = x;

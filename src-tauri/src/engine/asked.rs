@@ -24,7 +24,7 @@ impl Engine {
         rules: &str,
         words: &str,
     ) -> Res<(u32, u64)> {
-        let program = self.program(ai)?;
+        let program = self.profile(ai)?;
         let opened = fs::create_dir_all(run.folder())
             .and_then(|()| fs::write(run.instruction(), words))
             .map_err(|e| Reason::PromptNotSaved.with(e))

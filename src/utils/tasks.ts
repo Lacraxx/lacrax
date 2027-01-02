@@ -9,7 +9,7 @@ import type {
   Verb,
 } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { aiNames } from './ais';
+import { aiName } from './ais';
 import { fileName, formatMoment } from './format';
 
 // With nobody to ask. It is told in amber wherever it is chosen.
@@ -217,13 +217,13 @@ export function taskLine(t: T, x: Task, project: string, ahead?: Task): string {
     case 'stopped':
       return isChat(x) ? t`Stopped in a chat` : t`Stopped in ${project}`;
     case 'limit': {
-      const name = aiNames[x.ai];
+      const name = aiName(x.ai);
       return t`Limit reached on ${name}`;
     }
     case 'running':
       return x.doing ? doingLine(t, x.doing) : t`Thinking…`;
     case 'queued': {
-      const [name, moment] = [aiNames[x.ai], formatMoment(x.starts_at)];
+      const [name, moment] = [aiName(x.ai), formatMoment(x.starts_at)];
       if (waitsForLimit(x)) return t`Waits for ${name} until ${moment}`;
       return ahead ? startsAfter(t, ahead) : t`Starting…`;
     }

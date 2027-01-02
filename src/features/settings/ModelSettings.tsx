@@ -1,9 +1,10 @@
 import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
 import { Select } from '@lacrax/components/ui/Select';
+import { AiName } from '@lacrax/components/who/AiName';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { EffortChoice } from '@lacrax/components/write/EffortChoice';
-import { aiNames, aiOf, offeredAis } from '@lacrax/utils/ais';
+import { aiOf, offeredAis, wholeName } from '@lacrax/utils/ais';
 import { pointsOf } from '@lacrax/utils/context';
 import { formatAmount } from '@lacrax/utils/format';
 import { effortFor, effortsOf, modelsOf } from '@lacrax/utils/models';
@@ -25,11 +26,11 @@ export function ModelSettings() {
       <fieldset className={styles.models}>
         <legend>{t`Model for new tasks`}</legend>
         {offered.map((ai) => (
-          <div key={ai.id} role="group" aria-label={aiNames[ai.id]}>
+          <div key={ai.id} role="group" aria-label={wholeName(ai)}>
             {offered.length > 1 && (
               <div className={styles.ai} aria-hidden>
                 <AiOrb ai={ai.id} />
-                {aiNames[ai.id]}
+                <AiName ai={ai} />
               </div>
             )}
             {modelsOf(t, ai).map((x) => (

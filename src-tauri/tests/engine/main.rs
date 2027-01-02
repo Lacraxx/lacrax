@@ -17,6 +17,7 @@ mod left;
 mod projects;
 mod review;
 mod rewind;
+mod several;
 mod tasks;
 mod voice;
 mod words;
@@ -24,10 +25,11 @@ mod words;
 use bench::*;
 use lacrax_lib::{
     ai::{
-        Ai, Chore, Context, ContextKind, Message, MessageKind, TodoState, Verb, permissions::Denier,
+        Ai, AiKind, Chore, Context, ContextKind, Message, MessageKind, Profile, TodoState, Verb,
+        permissions::Denier,
     },
     common::{Reason, Res},
-    db::{Arrival, Check, Key, ModelRecord, Settings, Status, StepState, Task, When},
+    db::{Arrival, Check, Key, Settings, Status, StepState, Task, When},
     engine::{CheckRow, Engine, Event, ImageAttachment, Prompt, TaskChecks, ToAvoid, look_at},
     git::{Now, Work},
     github::{Connection, Github},

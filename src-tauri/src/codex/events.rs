@@ -76,7 +76,7 @@ fn finish(r: &mut EventReader, turn: &Value) {
     let why = as_text(&turn["error"]["message"]);
     let text = if error { why.into() } else { said.unwrap_or_default() };
     let is_out = error && turn["error"]["codexErrorInfo"] == "unauthorized";
-    let reason = is_out.then(|| Ai::Codex.signed_out());
+    let reason = is_out.then(|| Ai::CODEX.signed_out());
     r.answered |= !r.messages.is_empty();
     r.finish = Some(Finish { error, text, limit, reason });
 }
@@ -212,7 +212,7 @@ mod tests {
     use serde_json::json;
 
     fn read(events: &[(&str, Value)]) -> EventReader {
-        let mut r = EventReader::new(Ai::Codex, r"C:\copy");
+        let mut r = EventReader::new(Ai::CODEX, r"C:\copy");
         on_event(
             &mut r,
             &json!({"method": "lacrax/opened", "params": {"threadId": "t", "model": "gpt-6-luna"}}),

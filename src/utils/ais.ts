@@ -1,9 +1,12 @@
-import type { Account, Ai, Limit, ProgramInfo } from '@lacrax/lib/api';
+import type { Account, Ai, AiKind, Limit, ProgramInfo } from '@lacrax/lib/api';
+import type { T } from '@lacrax/lib/i18n';
 import type { Problem } from './problems';
 
-// Everything the window knows of one AI.
+// Everything the window knows of one AI, with one of the accounts of the person.
 export interface AiInfo {
   id: Ai;
+  // What the person calls that account. Empty while it is the only one of its AI.
+  name: string;
   // Its program on this PC. Nothing while it is looked for.
   program: ProgramInfo | null;
   // As it last said it: also of the last time Lacrax was open.
@@ -32,11 +35,36 @@ export interface AiInfo {
   signIn: () => Promise<void>;
 }
 
-export const aiNames: Record<Ai, string> = { claude: 'Claude', codex: 'Codex' };
+// Which AI it is, whatever its account.
+export const kindOf = (ai: Ai): AiKind => (ai.startsWith('codex') ? 'codex' : 'claude');
+// The one that its program opens by itself, and not one that was added in Lacrax.
+export const isFirst = ({ id }: Pick<AiInfo, 'id'>) => id === kindOf(id);
+
+const names: Record<AiKind, string> = { claude: 'Claude', codex: 'Codex' };
+export const aiName = (ai: Ai) => names[kindOf(ai)];
 // The program that does the work, which is what is installed.
-export const programNames: Record<Ai, string> = { claude: 'Claude Code', codex: 'Codex' };
+const programs: Record<AiKind, string> = { claude: 'Claude Code', codex: 'Codex' };
+export const programName = (ai: Ai) => programs[kindOf(ai)];
 // Whose page it is where the person signs in.
-export const companies: Record<Ai, string> = { claude: 'Anthropic', codex: 'OpenAI' };
+const companies: Record<AiKind, string> = { claude: 'Anthropic', codex: 'OpenAI' };
+export const companyOf = (ai: Ai) => companies[kindOf(ai)];
+
+// What it takes to work with it. The program alone is not enough, and nobody should find out later.
+export const needsOf = (t: T, ai: Ai) =>
+  ({
+    claude: t`With a paid plan of Claude. The free one does not include it.`,
+    codex: t`With your account of ChatGPT, also the free one.`,
+  })[kindOf(ai)];
+
+// "Claude" or, where it matters which one of them, "Claude, Work".
+export const wholeName = ({ id, name }: Pick<AiInfo, 'id' | 'name'>) =>
+  name ? `${aiName(id)}, ${name}` : aiName(id);
+// The same by its id. One that the person took out of Lacrax has only the name of its AI.
+export const nameIn = (ais: AiInfo[], id: Ai) =>
+  wholeName(ais.find((ai) => ai.id === id) ?? { id, name: '' });
+
+// Of an account, in letters: it goes next to the name of its AI, in the sidebar and in a button.
+export const LONGEST_NAME = 24;
 
 // In days. They bring a version almost every day, and new models only come with one.
 export const OLD = 14;
@@ -59,8 +87,9 @@ export function lackOf({
 export const canWork = (ai: AiInfo) =>
   isHere(ai) && (ai.account ? ai.account.signed_in : !ai.signing);
 
-// Each one is always there, also when it is not on this PC.
-export const aiOf = (ais: AiInfo[], id: Ai) => ais.find((ai) => ai.id === id) ?? ais[0]!;
+// Always one, also when it is not on this PC. For an account that was taken out, the first one.
+export const aiOf = (ais: AiInfo[], id: Ai) =>
+  ais.find((ai) => ai.id === id) ?? ais.find((ai) => ai.id === kindOf(id)) ?? ais[0]!;
 
 // Those to choose from. The one that is chosen stays, although it cannot work now.
 export const offeredAis = (ais: AiInfo[], own: AiInfo) =>

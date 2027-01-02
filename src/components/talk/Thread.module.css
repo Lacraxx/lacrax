@@ -18,9 +18,19 @@
   position: relative;
   max-width: 752px;
   margin: 0 auto;
-  padding: 20px 16px;
-  font-size: var(--text-l);
-  line-height: 1.6;
+  padding: 24px 16px 12px;
+  font-size: var(--text-read);
+  line-height: 1.65;
+}
+/* What goes on under the box fades before it gets there. At the end, it is only some room. */
+.thread::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 28px;
+  background: linear-gradient(transparent, var(--sheet));
+  pointer-events: none;
 }
 .end {
   position: absolute;

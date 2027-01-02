@@ -52,6 +52,7 @@ export function ModelMenu({
       button={(opens) => (
         <Button
           variant="quiet"
+          className={styles.button}
           aria-label={level ? t`Model: ${name}, ${level}` : t`Model: ${name}`}
           tip={about}
           {...opens}

@@ -16,6 +16,7 @@ import {
   task,
 } from '@lacrax/test/backend';
 import { moveClock } from '@lacrax/test/clock';
+import { openAis } from '@lacrax/test/window';
 import { App } from './App';
 
 moveClock();
@@ -40,8 +41,9 @@ const decision = () => within(screen.getByRole('region', { name: 'Pending decisi
 
 test('each AI has its place, with what is used of it', async () => {
   const { person, rust } = await open([task('running', { ai: 'codex' })]);
-  expect(sidebar().getByText('Claude')).toBeTruthy();
-  await person.click(sidebar().getByRole('button', { name: /Codex.*82% used/ }));
+  expect(sidebar().getByRole('menuitemradio', { name: /^Claude/, checked: true })).toBeTruthy();
+  expect(sidebar().getByRole('menuitemradio', { name: /^Codex.*82% used/ })).toBeTruthy();
+  await openAis(person);
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   expect(card.getByText('ana@example.org')).toBeTruthy();
   expect(card.getByText('Free account')).toBeTruthy();
@@ -49,9 +51,6 @@ test('each AI has its place, with what is used of it', async () => {
   const before = rust.asked('refresh_account').length;
   await person.click(card.getByRole('button', { name: 'Check now' }));
   expect(rust.asked('refresh_account').slice(before)).toEqual([{ ai: 'codex' }]);
-  // Each model with those of its AI.
-  expect(screen.getByRole('row', { name: /GPT-6-Luna/ })).toBeTruthy();
-  expect(screen.getByRole('row', { name: /Opus/ })).toBeTruthy();
 });
 
 test('without Codex there is nothing to choose, and its card says how to add it', async () => {
@@ -63,7 +62,7 @@ test('without Codex there is nothing to choose, and its card says how to add it'
     },
   );
   await waitFor(() => expect(sidebar().queryByText('Codex')).toBeNull());
-  await person.click(sidebar().getByRole('button'));
+  await openAis(person);
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   expect(card.getByText('Not connected')).toBeTruthy();
   // It is not a failure of anything.
@@ -85,7 +84,8 @@ test('without Codex there is nothing to choose, and its card says how to add it'
 test('a session of Codex is opened by Codex', async () => {
   const accounts = [claude(), codex({ signed_in: false, email: '', plan: '' })];
   const { person, rust } = await open([task('idle')], {}, { accounts });
-  await person.click(sidebar().getByRole('button', { name: /Codex.*Sign in/ }));
+  // It cannot be given anything yet: it leads to what it lacks
+  await person.click(sidebar().getByRole('menuitemradio', { name: /^Codex.*Sign in/ }));
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   expect(card.getByText(/on the page of OpenAI/)).toBeTruthy();
   await person.click(card.getByRole('button', { name: 'Sign in' }));
@@ -95,7 +95,8 @@ test('a session of Codex is opened by Codex', async () => {
 test('where nobody knows when that window closes, the account waits for the person', async () => {
   const accounts = [claude(), codex({ signed_in: false, email: '', plan: '' })];
   const { person, rust } = await open([task('idle')], { sign_in: false }, { accounts });
-  await person.click(sidebar().getByRole('button', { name: /Codex.*Sign in/ }));
+  // It cannot be given anything yet: it leads to what it lacks
+  await person.click(sidebar().getByRole('menuitemradio', { name: /^Codex.*Sign in/ }));
   const card = within(screen.getByRole('article', { name: 'Codex' }));
   const asked = () => rust.asked('refresh_account').length;
   const before = asked();
@@ -125,7 +126,7 @@ test('an old Claude Code says so, and brings the newest one without leaving Lacr
   const { person, rust } = await open([task('idle')], {
     program_info: programs({ claude: old }),
   });
-  await person.click(sidebar().getByRole('button'));
+  await openAis(person);
   const card = within(screen.getByRole('article', { name: 'Claude' }));
   expect(card.getByText('Claude Code 2.1.288, 83 days old')).toBeTruthy();
   rust.answer('update_program', () =>
@@ -146,7 +147,7 @@ test('when there is nothing newer, it stops offering it, and a failure says why'
     program_info: programs({ claude: old }),
     update_program: failure('claude_not_updated', 'no space left'),
   });
-  await person.click(sidebar().getByRole('button'));
+  await openAis(person);
   const card = within(screen.getByRole('article', { name: 'Claude' }));
   await person.click(card.getByRole('button', { name: 'Update' }));
   expect((await card.findByRole('alert')).textContent).toContain('no space left');

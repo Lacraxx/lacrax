@@ -8,6 +8,7 @@ export function NameBox({
   name,
   label,
   large,
+  longest = 90,
   onEnd,
 }: {
   name: string;
@@ -15,6 +16,7 @@ export function NameBox({
   label?: string;
   // In the header of a page.
   large?: boolean;
+  longest?: number;
   onEnd: (written: string) => void;
 }) {
   const t = useT();
@@ -40,13 +42,16 @@ export function NameBox({
       ref={box}
       className={classes(styles.box, large && styles.large)}
       aria-label={label ?? t`Name`}
-      maxLength={90}
+      maxLength={longest}
       value={written}
       onChange={(e) => write(e.target.value)}
       onBlur={() => end(written)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) end(written);
-        if (e.key === 'Escape') end(name);
+        if (e.key !== 'Escape') return;
+        // In a dialog, it is not to close it too.
+        e.preventDefault();
+        end(name);
       }}
     />
   );

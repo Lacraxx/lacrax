@@ -1,9 +1,9 @@
-import type { Ai, Choice, Model, Task } from '@lacrax/lib/api';
+import type { Ai, AiKind, Choice, Model, Task } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { type AiInfo, aiNames, aiOf, canWork } from './ais';
+import { type AiInfo, aiName, aiOf, canWork, kindOf } from './ais';
 
 // Until Claude Code tells its own. Codex chooses for itself when it is asked for none.
-const KNOWN: Record<Ai, Model[]> = {
+const KNOWN: Record<AiKind, Model[]> = {
   claude: ['Opus', 'Sonnet', 'Haiku'].map((name) => ({
     id: name.toLowerCase(),
     name,
@@ -26,20 +26,20 @@ const notes = (t: T) =>
 
 // The models to choose from, each with what it is good for.
 export const modelsOf = (t: T, { id, account }: AiInfo): Model[] =>
-  (account?.models.length ? account.models : KNOWN[id]).map((m) => ({
+  (account?.models.length ? account.models : KNOWN[kindOf(id)]).map((m) => ({
     ...m,
     note: notes(t).get(m.id) ?? m.note,
   }));
 
 // For what takes a moment and little of the plan. The first of them that the account has.
-const LIGHT: Record<Ai, string[]> = {
+const LIGHT: Record<AiKind, string[]> = {
   claude: ['haiku'],
   codex: ['gpt-6-luna', 'gpt-5.6-luna'],
 };
 
 // Empty: the one its app chooses.
 export const lightModelOf = (t: T, ai: AiInfo) =>
-  LIGHT[ai.id].find((id) => modelsOf(t, ai).some((m) => m.id === id)) ?? '';
+  LIGHT[kindOf(ai.id)].find((id) => modelsOf(t, ai).some((m) => m.id === id)) ?? '';
 
 interface Effort {
   id: string;
@@ -49,9 +49,10 @@ interface Effort {
 }
 
 // How hard a model tries. Each AI calls it by the name of its own app, and so each of its steps.
-export const effortWord = (t: T, ai: Ai) => ({ claude: t`Effort`, codex: t`Reasoning` })[ai];
+export const effortWord = (t: T, ai: Ai) =>
+  ({ claude: t`Effort`, codex: t`Reasoning` })[kindOf(ai)];
 
-const scales = (t: T): Record<Ai, Effort[]> => ({
+const scales = (t: T): Record<AiKind, Effort[]> => ({
   claude: [
     { id: 'low', name: t`Low`, note: t`For quick things.` },
     { id: 'medium', name: t`Medium`, note: t`For every day.` },
@@ -79,7 +80,7 @@ const modelOf = (t: T, ai: AiInfo, model: string) => modelsOf(t, ai).find((m) =>
 // Only the ones this model takes.
 export function effortsOf(t: T, ai: AiInfo, model: string) {
   const taken = modelOf(t, ai, model)?.efforts ?? [];
-  return scales(t)[ai.id].filter((x) => taken.includes(x.id));
+  return scales(t)[kindOf(ai.id)].filter((x) => taken.includes(x.id));
 }
 
 // The one it will work with: what was chosen or, without that, the one its app starts with.
@@ -91,7 +92,7 @@ export function effortOf(t: T, ai: AiInfo, model: string, effort: string): Effor
 
 // By the name of its account. While the AI chooses for itself, its own name.
 export const modelNameOf = (t: T, ai: AiInfo, model: string) =>
-  modelOf(t, ai, model)?.name ?? (model || aiNames[ai.id]);
+  modelOf(t, ai, model)?.name ?? (model || aiName(ai.id));
 
 // In a word, for where the model is already said. One that takes none has nothing to say.
 export const effortNameOf = (t: T, ais: AiInfo[], by: Choice) =>
@@ -103,16 +104,20 @@ export const effortFor = (t: T, ai: AiInfo, model: string, effort: string) =>
 
 export type { Choice };
 
-// What a task would be done with by that AI: what the settings say, or the first of its models.
-export function choiceFor(t: T, ai: AiInfo, settings: Choice): Choice {
-  if (settings.ai === ai.id) return { ai: ai.id, model: settings.model, effort: settings.effort };
+// What a task would be done with by that AI: what was chosen, or the first of its models.
+export function choiceFor(t: T, ai: AiInfo, chosen: Choice): Choice {
+  // With another account it is the same AI, unless its plan does not have that model.
+  const isSame = kindOf(chosen.ai) === kindOf(ai.id) && !!modelOf(t, ai, chosen.model);
+  if (chosen.ai === ai.id || isSame)
+    return { ai: ai.id, model: chosen.model, effort: chosen.effort };
   return { ai: ai.id, model: modelsOf(t, ai)[0]?.id ?? '', effort: '' };
 }
 
 // The same in what has already begun: one that answered in it comes back as it was then.
 export function choiceIn(t: T, ai: AiInfo, task: Task, settings: Choice): Choice {
   const was = [task, ...task.before].find((x) => x.ai === ai.id);
-  return was ? { ai: was.ai, model: was.model, effort: was.effort } : choiceFor(t, ai, settings);
+  if (was) return { ai: was.ai, model: was.model, effort: was.effort };
+  return choiceFor(t, ai, kindOf(task.ai) === kindOf(ai.id) ? task : settings);
 }
 
 // The one of the settings, unless it cannot work and another one can.

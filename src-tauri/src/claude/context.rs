@@ -2,11 +2,10 @@
 
 use super::control::Control;
 use crate::{
-    ai::{Context, ContextKind, ContextPart, FEWEST, Kept, RULES},
+    ai::{Context, ContextKind, ContextPart, FEWEST, Kept, Profile, RULES},
     common::{Reason, Res, as_list, as_text},
 };
 use serde_json::{Value, json};
-use std::path::Path;
 
 fn kind_of(id: &str) -> ContextKind {
     match id {
@@ -30,7 +29,7 @@ fn read(answer: &Value) -> Context {
     Context { used: number("totalTokens"), limit: number("maxTokens"), most: 0, parts }
 }
 
-pub fn context(claude: &Path, of: &Kept) -> Res<Context> {
+pub fn context(claude: &Profile, of: &Kept) -> Res<Context> {
     let limit = of.compact_at.max(FEWEST).to_string();
     let rules = of.rules.map(|path| path.to_string_lossy());
     let mut more = match &rules {

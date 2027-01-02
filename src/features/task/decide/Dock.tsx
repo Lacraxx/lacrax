@@ -10,7 +10,7 @@ import { SendButton } from '@lacrax/components/write/SendButton';
 import { useContextBar } from '@lacrax/features/task/context/useContextBar';
 import { ToAvoid } from '@lacrax/features/task/propose/ToAvoid';
 import { type Aside, api, type FileChange, type Task } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { nameIn } from '@lacrax/utils/ais';
 import { waitingOf } from '@lacrax/utils/lists';
 import { isActive, isBlocked, isChat, isEmpty, titleOf } from '@lacrax/utils/tasks';
 import { Comments } from './Comments';
@@ -62,7 +62,7 @@ export function Dock({
   const canStop = isActive(task) || task.is_compacting;
   const many = unsent.length;
   const agent = app.agent(task.agent)?.name;
-  const other = aiNames[prompt.ai];
+  const other = nameIn(app.ais, prompt.ai);
   const isOther = prompt.ai !== task.ai && !isAsking && !isEmpty(task);
   return (
     <div ref={dock} className={styles.dock}>

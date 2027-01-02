@@ -2,7 +2,7 @@ import { useT } from '@verbaly/react';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api } from '@lacrax/lib/api';
 import { currentLocale } from '@lacrax/lib/i18n';
-import { aiNames, aiOf, canWork } from '@lacrax/utils/ais';
+import { aiOf, canWork, wholeName } from '@lacrax/utils/ais';
 import { firstChoice, lightModelOf, modelNameOf } from '@lacrax/utils/models';
 import { tightest, usageOf, usedOf } from '@lacrax/utils/usage';
 import { useApp } from './context';
@@ -16,7 +16,7 @@ export function useProposer() {
   const now = useNow(60000);
   const ai = aiOf(app.ais, firstChoice(t, app.ais, app.settings).ai);
   const model = lightModelOf(t, ai);
-  const [name, modelName] = [aiNames[ai.id], modelNameOf(t, ai, model)];
+  const [name, modelName] = [wholeName(ai), modelNameOf(t, ai, model)];
   const limit = tightest(ai.limits, now);
   const isOut = !!limit && usedOf(limit, now) >= 1;
   const isReady = canWork(ai) && !isOut;

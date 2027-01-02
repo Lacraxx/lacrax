@@ -1,12 +1,15 @@
 //! A name for a conversation: Claude Code gives those of its own app, and also this one.
 
 use super::control::Control;
-use crate::common::{Reason, Res};
+use crate::{
+    ai::Profile,
+    common::{Reason, Res},
+};
 use serde_json::json;
 use std::path::Path;
 
-/// In the language it is written in. Nothing while there is no subject yet, as in a greeting.
-pub fn title(claude: &Path, folder: &Path, said: &str) -> Res<Option<String>> {
+/// In the language it is written in. A greeting may have one too, or nothing.
+pub fn title(claude: &Profile, folder: &Path, said: &str) -> Res<Option<String>> {
     // With its smallest model, and nothing to act with.
     let control = Control::open(claude, folder, &["--model", "haiku", "--tools", ""])?;
     control.say(&json!({"type": "control_request", "request_id": "open",

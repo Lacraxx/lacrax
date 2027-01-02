@@ -1,0 +1,43 @@
+.ais {
+  flex: 1;
+  min-width: 0;
+}
+.button {
+  padding: 7px 8px;
+}
+.words {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.35;
+}
+.words small {
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.title {
+  padding: 6px 10px 4px;
+  font-size: var(--text-s);
+  color: var(--muted);
+}
+.account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  color: var(--muted);
+}
+.line {
+  height: 1px;
+  margin: 6px 10px;
+  border: 0;
+  background: var(--border);
+}
+/* Folded, only its ring: what it says is in its tip. */
+[data-folded] .button {
+  justify-content: center;
+  padding: 1px 0;
+}
+[data-folded] .words {
+  display: none;
+}

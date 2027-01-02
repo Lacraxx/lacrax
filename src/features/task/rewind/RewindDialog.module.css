@@ -5,7 +5,7 @@
   gap: 16px;
   margin: 0;
   padding: 9px 14px;
-  border-radius: 12px 3px 12px 12px;
+  border-radius: var(--radius-l);
   background: var(--yours);
   font-size: var(--text-l);
   overflow-wrap: anywhere;

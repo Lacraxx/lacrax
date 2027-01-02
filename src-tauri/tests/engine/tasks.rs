@@ -368,9 +368,9 @@ fn the_images_of_a_message_are_seen_again_also_while_it_waits() {
 
 #[test]
 fn asking_claude_writes_nothing() {
-    let fake = Path::new(env!("CARGO_BIN_EXE_fake-claude"));
+    let fake = Profile { path: env!("CARGO_BIN_EXE_fake-claude").into(), home: None };
     let before = fs::read_dir(".").unwrap().count();
-    assert_eq!(lacrax_lib::claude::version(fake).unwrap(), "0.0.0");
+    assert_eq!(lacrax_lib::claude::version(&fake).unwrap(), "0.0.0");
     assert_eq!(fs::read_dir(".").unwrap().count(), before);
 }
 

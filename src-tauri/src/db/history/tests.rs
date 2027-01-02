@@ -103,7 +103,7 @@ fn version_1_opens_with_the_program_of_today() {
         assert_nothing_lost(&db);
         let t = db.task("t1").unwrap();
         // Of when there was only one AI, and nothing to wait for.
-        assert_eq!((t.ai, t.starts_at), (Ai::Claude, 0));
+        assert_eq!((t.ai, t.starts_at), (Ai::CLAUDE, 0));
         // And before there were agents, or anything to repeat.
         assert!(t.agent.is_empty() && db.plugin_of("t1").unwrap().is_empty());
         assert!(db.agents().unwrap().is_empty() && db.saved_tasks().unwrap().is_empty());
@@ -127,7 +127,7 @@ fn an_agent_of_before_goes_on_with_claude() {
     let db = Db::open(&h.path()).unwrap();
     assert_nothing_lost(&db);
     let a = db.agent("a1").unwrap().unwrap();
-    assert_eq!((a.ai, a.name.as_str(), a.model.as_str()), (Ai::Claude, "Mara", "haiku"));
+    assert_eq!((a.ai, a.name.as_str(), a.model.as_str()), (Ai::CLAUDE, "Mara", "haiku"));
     assert_eq!((a.effort.as_str(), a.permissions.as_str(), a.is_draft), ("low", "plan", false));
 }
 
@@ -313,7 +313,7 @@ fn a_conversation_of_before_is_summed_up_where_its_ai_does_it() {
 #[test]
 fn each_turn_of_before_is_of_the_ai_that_had_its_task() {
     let h = History::version_1(1);
-    let before = h.open(&MIGRATIONS[..MIGRATIONS.len() - 1]).unwrap();
+    let before = h.open(&MIGRATIONS[..19]).unwrap();
     before.0.execute("update tasks set ai = 'codex', model = 'gpt', effort = 'low'", []).unwrap();
     let summed = "insert into compactions (id, task, place, asked_at) values ('c', 't1', 'r1', 1)";
     before.0.execute(summed, []).unwrap();
@@ -321,10 +321,20 @@ fn each_turn_of_before_is_of_the_ai_that_had_its_task() {
     let db = h.open(MIGRATIONS).unwrap();
     let turn = db.last_turn("t1").unwrap().unwrap();
     let how = (turn.ai, turn.model.as_str(), turn.effort.as_str(), turn.rests);
-    assert_eq!(how, (Ai::Codex, "gpt", "low", 0));
-    assert_eq!(db.ai_of("r1").unwrap(), Some(Ai::Codex));
-    assert_eq!(db.ai_of("c").unwrap(), Some(Ai::Codex), "what summed it up, too");
+    assert_eq!(how, (Ai::CODEX, "gpt", "low", 0));
+    assert_eq!(db.ai_of("r1").unwrap(), Some(Ai::CODEX));
+    assert_eq!(db.ai_of("c").unwrap(), Some(Ai::CODEX), "what summed it up, too");
     assert!(db.running().unwrap().is_empty());
+}
+
+#[test]
+fn a_title_of_before_is_not_asked_for_again() {
+    let h = History::version_1(1);
+    drop(h.open(&MIGRATIONS[..20]).unwrap());
+    let db = h.open(MIGRATIONS).unwrap();
+    assert_nothing_lost(&db);
+    assert!(!db.wants_title("t1").unwrap());
+    assert!(!db.name_task("t1", "Another one", false).unwrap());
 }
 
 #[test]

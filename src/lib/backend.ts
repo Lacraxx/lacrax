@@ -1,6 +1,8 @@
 // Written by `pnpm types` from the types that src-tauri/src/desktop/contract.rs lists
 
-export type Ai = 'claude' | 'codex';
+export type AiKind = 'claude' | 'codex';
+
+export type Ai = AiKind | `${AiKind}-${number}`;
 
 export type Project = {
   id: string;
@@ -171,7 +173,13 @@ export type AppState = {
   version: string;
 };
 
-export type AiAccount = { ai: Ai; account: Account | null; limits: Array<Limit> };
+export type AiAccount = {
+  ai: Ai;
+  // What the person calls it. Empty while it is the only one of its AI.
+  name: string;
+  account: Account | null;
+  limits: Array<Limit>;
+};
 
 export type SpentLimit = { limit: Limit };
 
@@ -282,13 +290,6 @@ export type Limit = {
   resets_at: number;
   // How many days it lasts, when neither its kind nor its name say it.
   days: number;
-};
-
-export type ModelRecord = {
-  // As it names itself: "claude-opus-5-6".
-  model: string;
-  tasks: number;
-  first_try: number;
 };
 
 export type MessageKind =
@@ -490,6 +491,10 @@ export type Reason =
   | 'project_missing'
   | 'project_not_saved'
   | 'project_in_use'
+  | 'account_gone'
+  | 'account_in_use'
+  | 'account_not_added'
+  | 'account_not_removed'
   | 'task_missing'
   | 'task_empty'
   | 'task_busy'

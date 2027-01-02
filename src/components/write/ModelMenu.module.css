@@ -1,6 +1,21 @@
+/* The name of who answers can be long, and gives way first. */
+.button {
+  flex-shrink: 0;
+}
+@container box (max-width: 460px) {
+  .button {
+    flex-shrink: 1;
+  }
+}
 .second {
   font-weight: 400;
   color: var(--muted);
+}
+/* It is in its tip and in its menu. */
+@container box (max-width: 600px) {
+  .second {
+    display: none;
+  }
 }
 .setting {
   display: flex;

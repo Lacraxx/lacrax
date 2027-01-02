@@ -1,6 +1,6 @@
-import type { Ai, Limit, Task } from '@lacrax/lib/api';
+import type { Limit, Task } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { type AiInfo, aiNames, canWork } from './ais';
+import { type AiInfo, canWork } from './ais';
 import { formatMoment } from './format';
 
 export function limitName(t: T, { kind, scope, days }: Limit) {
@@ -12,8 +12,7 @@ export function limitName(t: T, { kind, scope, days }: Limit) {
 }
 
 // Why a task stopped: which AI, and which of its windows.
-export function limitTitle(t: T, ai: Ai, limit?: Limit) {
-  const name = aiNames[ai];
+export function limitTitle(t: T, name: string, limit?: Limit) {
   const { kind, scope, days } = limit ?? { kind: '', scope: '', days: 0 };
   if (scope) return t`${name} reached its limit for ${scope}`;
   if (kind === 'session') return t`${name} reached its 5-hour limit`;

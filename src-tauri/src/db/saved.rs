@@ -2,6 +2,7 @@
 
 use super::{Db, SavedTask, ai};
 use crate::common::Res;
+use rusqlite::params;
 
 impl Db {
     pub fn saved_tasks(&self) -> Res<Vec<SavedTask>> {
@@ -21,7 +22,7 @@ impl Db {
     pub fn save_task(&self, s: &SavedTask) -> Res<()> {
         self.change(
             "insert into saved (id, name, instruction, project, ai, agent) values (?1, ?2, ?3, ?4, ?5, ?6)",
-            [&s.id, &s.name, &s.instruction, &s.project, s.ai.as_str(), &s.agent],
+            params![s.id, s.name, s.instruction, s.project, s.ai, s.agent],
         )
     }
 

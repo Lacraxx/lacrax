@@ -68,7 +68,7 @@ test('without any AI, one press brings its program and opens the window to sign 
   expect(
     await panel('Installing Claude Code').findByText('winget install claude_missing'),
   ).toBeTruthy();
-  expect(side().getByText('Installing')).toBeTruthy();
+  expect(side().getByRole('button', { name: /^Claude.*Installing/ })).toBeTruthy();
   expect(corner()).toBe('');
   rust.answer('program_info', programs());
   coming.end(false);

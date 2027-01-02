@@ -18,24 +18,39 @@ const LONGER: &str = "[It was longer, and what came before this is left out.]";
 const NOW: &str = "[And this is what the person asks for now:]";
 
 /// Each one by its name: that is how the person knows them, and what comes back in the answer.
-fn opening(before: Ai, now: Ai, is_from_the_start: bool) -> String {
-    let (before, now) = (before.name(), now.name());
-    let what = if is_from_the_start {
-        format!(
-            "Until now {before} has answered in this conversation, and from here on it is you, {now}. Below is all that was \
+fn opening(untold: &[Turn], now: Ai, is_from_the_start: bool) -> String {
+    let me = now.name();
+    // With another account it is the same one to the person, in a session that it does not know.
+    let other = untold.iter().rev().map(|x| x.ai.name()).find(|name| *name != me);
+    let is_mine_too = untold.iter().any(|x| x.ai.name() == me);
+    let what = match (other, is_from_the_start) {
+        (Some(other), true) => format!(
+            "Until now {other} has answered in this conversation, and from here on it is you, {me}. Below is all that was \
              said in it, and what was done"
-        )
-    } else {
-        format!(
-            "Since your last answer here {before} has gone on with this conversation, and from here on it is you again, {now}. \
+        ),
+        (Some(other), false) => format!(
+            "Since your last answer here {other} has gone on with this conversation, and from here on it is you again, {me}. \
              Below is what was said meanwhile, and what was done"
-        )
+        ),
+        (None, true) => "You have been answering in this conversation from another session, and you go on with it here. Below \
+             is all that was said in it, and what was done"
+            .into(),
+        (None, false) => "Since your last answer here you have gone on with this conversation from another session, and now \
+             you go on with it here. Below is what was said meanwhile, and what was done"
+            .into(),
     };
+    let mine = if is_mine_too {
+        format!(" What is under {me} is yours: you said it, and you did it.")
+    } else {
+        String::new()
+    };
+    let named = other.map_or(String::new(), |other| {
+        format!("if what {other} said comes up, call it {other}, and ")
+    });
     format!(
         "[{what}, each part under the name of whoever said it. \"The person\" is who you talk to, and they have read all of \
-         it. Take it as known: do none of it again, and do not tell it back. To them it is one conversation: if what {before} \
-         said comes up, call it {before}, and say nothing of these lines nor of how you know. Whatever changed is already in \
-         the files.]"
+         it.{mine} Take it as known: do none of it again, and do not tell it back. To them it is one conversation: {named}say \
+         nothing of these lines nor of how you know. Whatever changed is already in the files.]"
     )
 }
 
@@ -97,11 +112,12 @@ impl Engine {
     /// Before what it is asked for now, whatever it does not know of the conversation.
     pub(super) fn brief(&self, t: &Task, turns: &[Turn], turn: &Turn) -> Res<()> {
         let untold = self.untold(t, turns);
-        let Some(before) = untold.iter().rfind(|x| x.ai != t.ai) else {
+        if untold.iter().all(|x| x.ai == t.ai) {
             return self.tell_again(untold, turn);
-        };
+        }
+        let is_from_the_start = untold.len() == turns.len();
         let (said, is_cut) = self.whole_of(t, untold);
-        let first = opening(before.ai, t.ai, untold.len() == turns.len());
+        let first = opening(untold, t.ai, is_from_the_start);
         let longer = if is_cut { format!("{LONGER}\n\n") } else { String::new() };
         if is_cut {
             fs::write(self.run(&turn.id).cut(), "").map_err(|e| Reason::PromptNotSaved.with(e))?;

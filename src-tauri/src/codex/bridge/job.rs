@@ -1,7 +1,7 @@
 //! Opens the program that stays with a turn, and leaves on disk what it needs to know.
 
 use crate::{
-    ai::{self, Launch, Run},
+    ai::{self, Launch, Profile, Run},
     claude::plugin,
     common::{Reason, Res, no_window, write_whole},
 };
@@ -17,6 +17,9 @@ use std::{
 #[derive(Serialize, Deserialize)]
 pub(super) struct Job {
     pub(super) codex: PathBuf,
+    /// Where it keeps the account that works, if it is not the first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) home: Option<PathBuf>,
     pub(super) folder: PathBuf,
     /// Empty when the conversation starts here.
     pub(super) session: String,
@@ -49,9 +52,10 @@ fn is_none(n: &u64) -> bool {
 }
 
 impl Job {
-    fn of(codex: &Path, l: &Launch) -> Self {
+    fn of(codex: &Profile, l: &Launch) -> Self {
         Self {
-            codex: codex.into(),
+            codex: codex.path.clone(),
+            home: codex.home.clone(),
             folder: l.folder.into(),
             session: if l.is_new { String::new() } else { l.session.into() },
             forks_at: l.forks_at.into(),
@@ -67,6 +71,10 @@ impl Job {
             compact_at: l.compact_at,
             compacts: l.compacts,
         }
+    }
+
+    pub(super) fn profile(&self) -> Profile {
+        Profile { path: self.codex.clone(), home: self.home.clone() }
     }
 
     pub(super) fn skills(&self) -> Option<PathBuf> {
@@ -85,7 +93,7 @@ impl Job {
 }
 
 /// Codex leaves as soon as nobody listens to it: `helper`, a copy of Lacrax, stays with it.
-pub fn launch(codex: &Path, helper: &Path, l: &Launch) -> Res<(u32, u64)> {
+pub fn launch(codex: &Profile, helper: &Path, l: &Launch) -> Res<(u32, u64)> {
     let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
     fs::create_dir_all(l.run.permissions()).map_err(failed)?;
     Job::of(codex, l).leave(l.run)?;
@@ -124,12 +132,15 @@ mod tests {
         let left = json!({"codex": "codex.exe", "folder": "copy", "session": "a-session",
             "model": "gpt", "effort": "low", "permissions": "plan", "seconds": 60, "rules": "Rules",
             "plugin": "crew", "reads": ["given"], "only_answers": false});
-        assert_eq!(json!(Job::of(Path::new("codex.exe"), &launch)), left);
+        let first = Profile { path: "codex.exe".into(), home: None };
+        assert_eq!(json!(Job::of(&first, &launch)), left);
+        let second = Profile { home: Some("accounts/codex-2".into()), ..first.clone() };
+        assert_eq!(json!(Job::of(&second, &launch))["home"], "accounts/codex-2");
         // One that begins has no conversation to go back to, whatever name it was given.
         let begins = Launch { is_new: true, ..launch };
-        assert_eq!(json!(Job::of(Path::new("codex.exe"), &begins))["session"], "");
+        assert_eq!(json!(Job::of(&first, &begins))["session"], "");
         let sums_up = Launch { compact_at: 200_000, compacts: true, ..begins };
-        let left = json!(Job::of(Path::new("codex.exe"), &sums_up));
+        let left = json!(Job::of(&first, &sums_up));
         assert_eq!((&left["compact_at"], &left["compacts"]), (&json!(200_000), &json!(true)));
     }
 }

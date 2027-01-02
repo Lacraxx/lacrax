@@ -4,7 +4,7 @@ import { Fold } from '@lacrax/components/ui/Fold';
 import { Bone } from '@lacrax/components/ui/Skeleton';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Context, type Task } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName, kindOf } from '@lacrax/utils/ais';
 import { KINDS, partName, partsNow, shareOf, TELLS_PARTS } from '@lacrax/utils/context';
 import { formatAmount } from '@lacrax/utils/format';
 import styles from './ContextStrip.module.css';
@@ -33,8 +33,9 @@ function Parts({ asked, task, full }: { asked: string; task: Task; full: Context
   const used = full.used || last?.used || 0;
   const limit = full.limit || last?.limit || 0;
   const parts = partsNow(used, last?.parts ?? []);
-  const isComing = TELLS_PARTS[task.ai] && !last && !error;
-  const ai = aiNames[task.ai];
+  const tellsParts = TELLS_PARTS[kindOf(task.ai)];
+  const isComing = tellsParts && !last && !error;
+  const ai = aiName(task.ai);
   const share = shareOf(used, limit);
   const known = new Map(parts.map(({ kind, tokens }) => [kind, tokens]));
   const listed = isComing ? KINDS : KINDS.filter((kind) => known.has(kind));
@@ -58,7 +59,7 @@ function Parts({ asked, task, full }: { asked: string; task: Task; full: Context
             {isComing ? <Bone width={34} /> : <b>{formatAmount(t, known.get(kind)!)}</b>}
           </li>
         ))}
-        {!TELLS_PARTS[task.ai] && <li>{t`${ai} does not say what fills it`}</li>}
+        {!tellsParts && <li>{t`${ai} does not say what fills it`}</li>}
         {share > 0 && (
           <li className={styles.all}>
             {t`Context`}

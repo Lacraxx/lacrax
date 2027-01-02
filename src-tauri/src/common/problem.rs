@@ -20,6 +20,12 @@ pub enum Reason {
     ProjectNotSaved,
     /// An agent is at work in it.
     ProjectInUse,
+    /// That account of an AI is not in Lacrax any more.
+    AccountGone,
+    /// An agent is at work with it.
+    AccountInUse,
+    AccountNotAdded,
+    AccountNotRemoved,
     TaskMissing,
     TaskEmpty,
     TaskBusy,

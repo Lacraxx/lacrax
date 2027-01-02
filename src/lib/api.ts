@@ -4,6 +4,7 @@ import type {
   AgentPage,
   NewAgent,
   Ai,
+  AiKind,
   AllowedCommand,
   AppState,
   Check,
@@ -15,7 +16,6 @@ import type {
   ImageAttachment,
   Looked,
   Message,
-  ModelRecord,
   Pinnable,
   ProgramInfo,
   Project,
@@ -58,11 +58,15 @@ export const api = {
   stopInstalling: (ai: Ai) => invoke<void>('stop_installing', { ai }),
   // Whether the window where the person signs in has closed. If not, nobody can tell when it does.
   signIn: (ai: Ai) => invoke<boolean>('sign_in', { ai }),
+  // Another one of Claude. `first`: how the one that was alone is called from now on.
+  addAccount: (kind: AiKind) => invoke<Ai>('add_account', { kind }),
+  renameAccount: (ai: Ai, name: string) => invoke<void>('rename_account', { ai, name }),
+  // Its session and what its program keeps of it on this PC. Its conversations stay.
+  removeAccount: (ai: Ai) => invoke<void>('remove_account', { ai }),
   git: () => invoke<GitInfo>('git_info'),
   // It lasts as long as its installer.
   installGit: () => invoke<void>('install_git'),
   stopInstallingGit: () => invoke<void>('stop_installing_git'),
-  modelRecords: () => invoke<ModelRecord[]>('model_records'),
   addProject: (path: string) => invoke<Project>('add_project', { path }),
   removeProject: (project: string) => invoke<void>('remove_project', { project }),
   renameProject: (project: string, name: string) =>

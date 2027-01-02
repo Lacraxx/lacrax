@@ -1,0 +1,57 @@
+.step {
+  display: grid;
+  gap: 12px;
+}
+.which {
+  display: grid;
+  gap: 6px;
+}
+.which button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  text-align: start;
+  transition: background var(--fast);
+}
+.which button:hover {
+  background: var(--panel-hover);
+}
+.which button > :nth-child(3) {
+  flex: none;
+  font-size: var(--text-s);
+}
+.step b {
+  display: block;
+  font-weight: 600;
+}
+.step small {
+  display: block;
+  font-size: var(--text-s);
+}
+.waits {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+.all {
+  border-radius: var(--radius);
+  background: var(--soft);
+  list-style: none;
+}
+.all li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.all li + li {
+  border-top: 1px solid var(--border);
+}

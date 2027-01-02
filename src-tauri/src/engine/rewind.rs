@@ -375,6 +375,10 @@ impl Engine {
 
     /// The session that its AI goes on from, and the last thing of these turns that it keeps in it.
     pub(super) fn last_known(&self, t: &Task, turns: &[Turn]) -> Res<Option<(String, String)>> {
+        // What it kept went with its account: whoever goes on is told all of it.
+        if self.profile(t.ai).is_err_and(|e| e.reason == Reason::AccountGone) {
+            return Ok(None);
+        }
         let compactions = self.db().compactions(&t.id)?;
         // Summed up after one of them, it goes on from there and not from all that was said.
         let all = turns.iter().flat_map(|x| runs_of(x, &compactions));
@@ -385,7 +389,7 @@ impl Engine {
                 (l.session.clone(), l.kept.clone(), ended_well)
             });
             let session = if session.is_empty() { &t.session } else { &session };
-            let (program, folder) = (self.program(t.ai)?, Path::new(&t.folder));
+            let (program, folder) = (self.profile(t.ai)?, Path::new(&t.folder));
             let last = t.ai.last_kept(&program, folder, session, &kept, ended_well)?;
             if let Some(last) = last {
                 return Ok(Some((session.clone(), last)));

@@ -1,6 +1,6 @@
 import type { Agent, AppState, Project, Prompt, Task } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { type AiInfo, aiNames, canWork } from './ais';
+import { type AiInfo, aiName, canWork } from './ais';
 import { firstChoice } from './models';
 
 // How the settings call the invitation that was put away.
@@ -16,7 +16,7 @@ export const agentName = (t: T, agent?: Agent) => agent?.name || t`New agent`;
 export const whoDoes = (
   { agent }: { agent: (id: string) => Agent | undefined },
   task: Pick<Task, 'ai' | 'agent'>,
-) => agent(task.agent)?.name || aiNames[task.ai];
+) => agent(task.agent)?.name || aiName(task.ai);
 
 // Without those that were deleted, that are known only for what they did.
 export const hereOf = (agents: Agent[]) => agents.filter((a) => !a.is_gone);

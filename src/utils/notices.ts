@@ -1,5 +1,6 @@
 import type { Decision, Notice } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
+import { aiName } from './ais';
 import { limitTitle } from './usage';
 import { fileName, shorten } from './format';
 import { explain, toProblem } from './problems';
@@ -61,7 +62,7 @@ function sentence(t: T, { ai, status, decision, project }: Notice) {
   if (status === 'permission') return request(t, d);
   if (status === 'question') return t`Asks: ${question}`;
   if (status === 'limit') {
-    const title = limitTitle(t, ai, d.limit);
+    const title = limitTitle(t, aiName(ai), d.limit);
     return t`${title}. It waits for what you decide`;
   }
   if (status === 'stopped') return t`Stopped. ${reason}`;

@@ -1,5 +1,5 @@
 import { useT } from '@verbaly/react';
-import { FileDiff, ListChecks } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { use, useEffect, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { AgentText } from '@lacrax/components/talk/AgentText';
@@ -7,7 +7,7 @@ import { Asked } from '@lacrax/components/talk/Asked';
 import { CopyButton } from '@lacrax/components/talk/CopyButton';
 import { Following } from '@lacrax/components/talk/following';
 import type { OpenFile } from '@lacrax/components/talk/Words';
-import { Button } from '@lacrax/components/ui/Button';
+import { IconButton } from '@lacrax/components/ui/IconButton';
 import type { FileChange, Status, Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
 import { isStill } from '@lacrax/utils/beats';
@@ -17,6 +17,7 @@ import { GoBack } from '@lacrax/features/task/rewind/GoBack';
 import { waitsForLimit } from '@lacrax/utils/tasks';
 import { isChange, listedOf, onlyLooked, partsOf, type Step, type Turn } from '@lacrax/utils/turns';
 import { Compacted } from './Compacted';
+import { Result } from './Result';
 import { Switched } from './Switched';
 import { Plan, Steps, Work } from './Work';
 import { WorkLine } from './WorkLine';
@@ -80,8 +81,10 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
   const hasLine = !isWorking && !isQuiet && !isOnlySummed && !(asks && isListed);
   const isLive = isWorking || isEnding;
   const inside = isListed ? before : done;
+  const hasChanges = !isWorking && !asks && changes.length > 0 && done.some(isChange);
+  const many = t`{${steps} | one: # step | other: # steps}`;
   return (
-    <>
+    <div className={classes(styles.turn, isLast && styles.last)}>
       {asked && (
         <Asked
           {...asked}
@@ -130,31 +133,33 @@ export function ConversationTurn({ turn, task, ...around }: { turn: Turn; task: 
         />
       )}
       {hasLine && !isLive && (
-        <Work steps={done} todos={todos} isOpen={isOpen} toggle={toggle} {...own} />
+        <Work
+          steps={done}
+          todos={todos}
+          // What came of it is told at the end, and not twice.
+          brief={hasChanges ? many : undefined}
+          isOpen={isOpen}
+          toggle={toggle}
+          {...own}
+        />
       )}
       {words && (
         <div className={styles.says}>
-          <AgentText>{words.text}</AgentText>
+          <AgentText isWriting={isWriting}>{words.text}</AgentText>
         </div>
       )}
+      {hasChanges && <Result steps={done} onOpen={() => openChanges()} />}
       {!isWorking && !asks && (answer || (isQuiet && steps > 0)) && (
         <div className={classes(styles.foot, 'appears')}>
-          {answer && <CopyButton variant="faint" text={answer.text} />}
-          {changes.length > 0 && done.some(isChange) && (
-            <Button variant="faint" onClick={() => openChanges()}>
-              <FileDiff size={14} aria-hidden />
-              {t`See the changes`}
-            </Button>
-          )}
+          {answer && <CopyButton name={t`Copy`} text={answer.text} />}
           {isQuiet && steps > 0 && (
-            <Button variant="faint" aria-expanded={isOpen} onClick={toggle}>
-              <ListChecks size={14} aria-hidden />
-              {t`{${steps} | one: # step | other: # steps}`}
-            </Button>
+            <IconButton name={many} aria-expanded={isOpen} onClick={toggle}>
+              <ListChecks size={15} />
+            </IconButton>
           )}
         </div>
       )}
       {!isWorking && !asks && isQuiet && isOpen && <Steps of={done} {...own} />}
-    </>
+    </div>
   );
 }

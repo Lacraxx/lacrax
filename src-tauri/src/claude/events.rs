@@ -225,7 +225,7 @@ fn finish(r: &mut EventReader, e: &Value) {
     let text = e["result"].as_str().map_or_else(|| errors.join("\n"), str::to_owned);
     let error = e["is_error"] == true || e["subtype"] != "success";
     let limit = r.spent.take().filter(|_| error);
-    let reason = (error && r.signed_out).then(|| Ai::Claude.signed_out());
+    let reason = (error && r.signed_out).then(|| Ai::CLAUDE.signed_out());
     r.finish = Some(Finish { error, text, limit, reason });
 }
 
@@ -287,7 +287,7 @@ mod tests {
     use serde_json::json;
 
     fn read(events: &[Value]) -> EventReader {
-        let mut r = EventReader::new(Ai::Claude, "");
+        let mut r = EventReader::new(Ai::CLAUDE, "");
         on_event(&mut r, &json!({"type": "system", "subtype": "init", "model": "m"}));
         events.iter().for_each(|e| on_event(&mut r, e));
         r
@@ -351,7 +351,7 @@ mod tests {
         let folder = TestFolder::new();
         let file = folder.join("events.jsonl");
         let limit = r#"{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.3}}}}"#;
-        let mut reader = EventReader::new(Ai::Claude, "");
+        let mut reader = EventReader::new(Ai::CLAUDE, "");
         std::fs::write(&file, format!("{limit}\n")).unwrap();
         assert!(reader.read(&file));
         assert_eq!(reader.new_limits(), [Limit::new("session", 30.0, 0)]);
@@ -385,7 +385,7 @@ mod tests {
 
     /// An action of that tool, and what came back of it.
     fn done(tool: &str, input: Value, content: &str, came: Value) -> Message {
-        let mut r = EventReader::new(Ai::Claude, "C:/copy");
+        let mut r = EventReader::new(Ai::CLAUDE, "C:/copy");
         let asks = json!([{"type": "tool_use", "id": "1", "name": tool, "input": input}]);
         let ends = json!([{"type": "tool_result", "tool_use_id": "1", "content": content}]);
         on_event(&mut r, &json!({"type": "assistant", "message": {"content": asks}}));
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn its_list_is_told_apart_and_says_what_each_thing_was_for() {
-        let mut r = EventReader::new(Ai::Claude, "C:/copy");
+        let mut r = EventReader::new(Ai::CLAUDE, "C:/copy");
         let mut asks = |id: &str, name: &str, input: Value| {
             let c = json!([{"type": "tool_use", "id": id, "name": name, "input": input}]);
             on_event(&mut r, &json!({"type": "assistant", "message": {"content": c}}));
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_list_that_comes_whole_each_time_is_the_same_list() {
-        let mut r = EventReader::new(Ai::Claude, "");
+        let mut r = EventReader::new(Ai::CLAUDE, "");
         for state in ["pending", "in_progress"] {
             let todos = json!([{"content": "Look", "status": state, "activeForm": "Looking"}]);
             let c = json!([{"type": "tool_use", "id": "1", "name": "TodoWrite", "input": {"todos": todos}}]);
@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn a_turn_without_limit_says_which_one_and_when_it_is_back() {
         let events = |lines: &[Value]| {
-            let mut r = EventReader::new(Ai::Claude, "");
+            let mut r = EventReader::new(Ai::CLAUDE, "");
             lines.iter().for_each(|e| on_event(&mut r, e));
             r.finish.unwrap()
         };

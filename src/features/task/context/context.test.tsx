@@ -46,7 +46,7 @@ test('the ring says how full it is, and turns amber when it is about to be compa
   const { rust } = await openIn('idle');
   const button = await ring();
   expect(button.getAttribute('aria-label')).toBe('Context: 15% full');
-  const look = () => button.querySelector('i')!;
+  const look = () => button.querySelector('span')!;
   expect(look().style.getPropertyValue('--used')).toBe('14.499999999999998%');
   const before = look().className;
   rust.answer('context', context({ used: 330_000 }));

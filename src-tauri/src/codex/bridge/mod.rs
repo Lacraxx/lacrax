@@ -48,7 +48,7 @@ pub fn run(run: Option<&String>) {
 fn serve(run: &Run) -> Res<()> {
     let job = Job::left_in(run)?;
     let words = io::read_to_string(io::stdin()).map_err(|e| Reason::TaskNotPrepared.with(e))?;
-    let mut server = Server::open(&job.codex, &job.folder, Stdio::inherit())?;
+    let mut server = Server::open(&job.profile(), &job.folder, Stdio::inherit())?;
     let mut servers = servers::of_the_person(&mut server, &job.folder)?;
     if let Some(plugin) = &job.plugin {
         servers::add_own(&mut servers, plugin)?;

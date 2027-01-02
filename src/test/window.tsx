@@ -38,6 +38,9 @@ export const start = () => within(screen.getByRole('main', { name: 'Start' }));
 export const sidebar = () => within(screen.getByRole('complementary'));
 // The first one: what is next to a page has its own name
 export const side = () => within(screen.getAllByRole('complementary')[0]!);
+// The page of the AIs is one step behind the one of the sidebar
+export const openAis = (person: UserEvent) =>
+  person.click(side().getByRole('menuitem', { name: 'See your AIs' }));
 export const dialog = (name: string | RegExp) => within(screen.getByRole('dialog', { name }));
 export const inMain = () => within(screen.getByRole('main'));
 // Under the box of a project, all its tasks

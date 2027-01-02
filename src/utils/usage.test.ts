@@ -33,12 +33,12 @@ test('a window that Claude adds is still told, without its inner name', () => {
 });
 
 test('a limit that ran out is told by its window', () => {
-  expect(limitTitle(t, 'claude', limit('weekly_all', 100))).toBe('Claude reached its weekly limit');
+  expect(limitTitle(t, 'Claude', limit('weekly_all', 100))).toBe('Claude reached its weekly limit');
   const month = limit('window', 100, 0, '', 30);
-  expect(limitTitle(t, 'codex', month)).toBe('Codex reached its 30-day limit');
-  expect(limitTitle(t, 'claude', limit('x', 100, 0, 'Opus'))).toMatch(/limit for Opus$/);
-  expect(limitTitle(t, 'codex', limit('', 0))).toBe('Codex reached its limit');
-  expect(limitTitle(t, 'codex')).toBe('Codex reached its limit');
+  expect(limitTitle(t, 'Codex', month)).toBe('Codex reached its 30-day limit');
+  expect(limitTitle(t, 'Claude', limit('x', 100, 0, 'Opus'))).toMatch(/limit for Opus$/);
+  expect(limitTitle(t, 'Codex', limit('', 0))).toBe('Codex reached its limit');
+  expect(limitTitle(t, 'Codex')).toBe('Codex reached its limit');
 });
 
 test('a plan is called by its name', () => {

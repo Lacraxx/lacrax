@@ -7,7 +7,7 @@ import { useSettled } from '@lacrax/hooks/useSettled';
 import { useStill } from '@lacrax/hooks/useStill';
 import { api, type Check, type CheckProposal, type When } from '@lacrax/lib/api';
 import type { Proposer } from '@lacrax/state/useProposer';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { changesOf } from '@lacrax/utils/checks';
 import { classes } from '@lacrax/utils/classes';
 import { fileName } from '@lacrax/utils/format';
@@ -40,7 +40,7 @@ export function Offer({
   // By what was proposed, so that a line does not leave its place when its moment is changed.
   const { changed, same, gone } = changesOf(asked ? before : [], proposal.checks);
   const [many, others, lost] = [changed.length + gone.length, same.length, gone.length];
-  const who = aiNames[proposal.by];
+  const who = aiName(proposal.by);
   const files = read.slice(0, 4).map(fileName).join(', ');
   const line = (check: Check) => {
     const now = list.find((x) => x.command === check.command) ?? check;

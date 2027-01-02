@@ -26,12 +26,8 @@ export function ProjectView({ project }: { project: Project }) {
   const { data: repos, error: noRepos } = useLoad('repos', api.projectRepos, 'every');
   const repo = repos?.find((r) => r.project === id)?.repo;
   const { isOpen, setOpen, button, close } = useAside(app.showsHow);
-  const branch = page.data?.branch;
   const tasks = listOf(app.tasks.filter((task) => task.project === id));
-  const about = [
-    branch && t`Branch ${branch}`,
-    repo ? t`${repo} on GitHub` : repo === '' && t`only on this PC`,
-  ];
+  const about = repo ? t`${repo} on GitHub` : repo === '' && t`Only on this PC`;
   return (
     <main className={styles.project} aria-label={name}>
       <SheetHeader
@@ -42,7 +38,7 @@ export function ProjectView({ project }: { project: Project }) {
         }
         name={name}
         item={{ kind: 'project', id, spot: 'page' }}
-        about={about.filter(Boolean).join(', ') || project.path}
+        about={about || project.path}
       >
         <Button ref={button} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
           <PanelRight size={16} aria-hidden />

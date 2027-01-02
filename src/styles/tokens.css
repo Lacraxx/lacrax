@@ -48,11 +48,15 @@
   --text-s: 12px;
   --text-m: 13px;
   --text-l: 14px;
+  /* What is read for long: a conversation. */
+  --text-read: 15px;
   --text-xl: 16px;
 
   --control: 32px;
   --radius: 8px;
   --radius-l: 12px;
+  /* Where one writes, and what one said. */
+  --radius-xl: 20px;
   /* A color, something small, and something that others move with. */
   --fast: 120ms;
   --base: 180ms;

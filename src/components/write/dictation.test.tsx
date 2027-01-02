@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { VoiceInfo } from '@lacrax/lib/api';
 import * as microphone from '@lacrax/lib/microphone';
-import { account, permission, state, task } from '@lacrax/test/backend';
+import { claude, permission, state, task } from '@lacrax/test/backend';
 import { stopClock } from '@lacrax/test/clock';
 import { box, inMain, open, start } from '@lacrax/test/window';
 
@@ -29,7 +29,7 @@ const voice = (change: Partial<VoiceInfo> = {}): VoiceInfo => ({
   error: null,
   ...change,
 });
-const accounts = [{ ai: 'claude' as const, account: account(), limits: [] }];
+const accounts = [claude()];
 // What another test left written in the same box is not of this one
 async function openHome(answers: Record<string, unknown> = {}) {
   const opened = await open({ load_state: state([], { accounts }), ...answers }, false);

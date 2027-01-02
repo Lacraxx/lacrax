@@ -60,12 +60,9 @@
   max-width: 720px;
   margin: 0 auto;
   border: 1px solid transparent;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-xl);
   background: var(--panel);
   box-shadow: var(--shadow-m);
-}
-.panel:has(textarea:focus) {
-  border-color: var(--accent);
 }
 /* What was not there a moment ago: a page, a card, or a line that something else brought. */
 @media (prefers-reduced-motion: no-preference) {

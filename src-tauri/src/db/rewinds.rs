@@ -65,7 +65,7 @@ impl Db {
         self.change(
             "update tasks set session = ?2, session_started = ?3, forks_at = ?4, ai = ?5, model = ?6, effort = ?7, actual_model = ?8
              where id = ?1",
-            params![now.id, now.session, now.session_started, now.forks_at, now.ai.as_str(), now.model, now.effort, now.actual_model],
+            params![now.id, now.session, now.session_started, now.forks_at, now.ai, now.model, now.effort, now.actual_model],
         )
     }
 }

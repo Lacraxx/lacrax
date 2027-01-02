@@ -8,7 +8,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Lines, Skeleton } from '@lacrax/components/ui/Skeleton';
 import { type Agent, type AgentPage, api, type Piece } from '@lacrax/lib/api';
 import { agentName } from '@lacrax/utils/agents';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { isLeftOut } from '@lacrax/utils/pieces';
 import { AgentOptions } from './AgentOptions';
 import type { Look } from './AgentLook';
@@ -46,7 +46,7 @@ export function AgentPanel({
   const onEdit = is_draft
     ? undefined
     : (file: string) => void app.run(() => api.openAgentFile(id, file));
-  const [ai, whole, name] = [aiNames[agent.ai], aiNames.claude, agentName(t, agent)];
+  const [ai, whole, name] = [aiName(agent.ai), aiName('claude'), agentName(t, agent)];
   const idle = {
     has: (piece: Piece) => isLeftOut(agent.ai, piece),
     label: t`Not with ${ai}`,

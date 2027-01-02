@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react';
 import type {
+  Ai,
+  AiKind,
   Agent,
   AppState,
   Github,
@@ -74,6 +76,8 @@ export interface Update {
 
 export interface AppValue extends AppState {
   ais: AiInfo[];
+  // Another one of that AI, and its window to sign in. Its name comes with its email.
+  addAccount: (kind: AiKind) => Promise<Ai>;
   git: GitCheck;
   github: GithubCheck;
   update: Update;
@@ -121,7 +125,7 @@ export interface AppValue extends AppState {
 }
 
 // "connections" is the settings, open in that section, and "leaving", what quitting asks.
-export type DialogName = '' | 'settings' | 'connections' | 'palette' | 'leaving';
+export type DialogName = '' | 'settings' | 'connections' | 'palette' | 'leaving' | 'account';
 
 export const AppContext = createContext<AppValue | null>(null);
 

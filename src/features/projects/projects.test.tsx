@@ -24,7 +24,8 @@ test('a project opens in its box, and what it brings is read next to it', async 
   );
   await goTo(person, /^shop/);
   const shop = await page('shop');
-  expect(await shop.findByText('Branch main, ana/shop on GitHub')).toBeTruthy();
+  expect(await shop.findByText('ana/shop on GitHub')).toBeTruthy();
+  expect(await shop.findByText('main')).toBeTruthy();
   expect(shop.queryByRole('complementary')).toBeNull();
   await person.click(shop.getByRole('button', { name: 'Details' }));
   const details = within(shop.getByRole('complementary', { name: 'Details' }));

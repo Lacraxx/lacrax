@@ -1,12 +1,14 @@
 import { useRef } from 'react';
 import { useBackendEvent } from '@lacrax/hooks/useBackendEvent';
 import { useLoad } from '@lacrax/hooks/useLoad';
-import { api, type Task } from '@lacrax/lib/api';
+import { api, type FileChange, type Task } from '@lacrax/lib/api';
 import { isChat } from '@lacrax/utils/tasks';
 import { useReview } from './code/useReview';
 
 // Changes come from git: once every couple of seconds is enough.
 const PAUSE = 2000;
+// Always the same one: another empty list would paint the whole conversation again.
+const NONE: FileChange[] = [];
 
 // What was said in a task and what it changed, read again as its agent goes on.
 export function useProgress(task: Task) {
@@ -14,7 +16,7 @@ export function useProgress(task: Task) {
   const thread = useLoad(id, () => api.conversation(id), 'conversation');
   const changes = useLoad(
     `${id} ${since}`,
-    async () => (isChat(task) ? [] : api.changes(id)),
+    async () => (isChat(task) ? NONE : api.changes(id)),
     'changes',
   );
   const review = useReview(task);

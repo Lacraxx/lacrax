@@ -436,10 +436,20 @@ impl Codex {
                 self.roots = p["extraRoots"].clone();
                 json!({})
             }
-            "account/read" => json!({"requiresOpenaiAuth": true,
-                "account": {"type": "chatgpt", "email": "other@example.com", "planType": "free"}}),
-            "account/rateLimits/read" => json!({"rateLimits": {"limitId": "codex",
-                "primary": {"usedPercent": 82, "windowDurationMins": 43200, "resetsAt": 1900000000}, "secondary": null}}),
+            "account/read" => match super::config() {
+                // One that Lacrax added has no session until the person signs in to it.
+                Some(own) if !own.join(super::SIGNED_IN).exists() => {
+                    json!({"requiresOpenaiAuth": true, "account": null})
+                }
+                own => json!({"requiresOpenaiAuth": true, "account": {"type": "chatgpt",
+                    "email": if own.is_some() { "work@example.com" } else { "other@example.com" },
+                    "planType": if own.is_some() { "plus" } else { "free" }}}),
+            },
+            "account/rateLimits/read" => {
+                let used = if super::config().is_some() { 8 } else { 82 };
+                json!({"rateLimits": {"limitId": "codex", "secondary": null, "primary":
+                    {"usedPercent": used, "windowDurationMins": 43200, "resetsAt": 1900000000}}})
+            }
             "model/list" => json!({"data": [
                 {"model": "gpt-small", "displayName": "GPT-Small", "description": "Fast"},
                 {"model": "gpt-large", "displayName": "GPT-Large", "description": "Best", "isDefault": true,

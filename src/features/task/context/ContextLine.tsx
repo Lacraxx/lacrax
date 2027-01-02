@@ -5,7 +5,7 @@ import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { useStill } from '@lacrax/hooks/useStill';
 import { api, type Context, type Task } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { pointsOf } from '@lacrax/utils/context';
 import { formatAmount } from '@lacrax/utils/format';
 import { isActive } from '@lacrax/utils/tasks';
@@ -70,7 +70,7 @@ export function ContextLine({
   };
   const later = (wanted: boolean) => void app.run(() => api.compact(id, wanted));
   const byItself = t`It compacts by itself near`;
-  const who = aiNames[task.ai];
+  const who = aiName(task.ai);
   return (
     <div
       ref={line}

@@ -250,7 +250,7 @@ fn codex_hears_it_too_and_what_it_does_not_take_goes_next() {
     use MessageKind::{Action, Said, Text, User};
     let m = bench();
     let say = |text: &str| {
-        let t = m.engine.create(&m.project, Prompt { ai: Some(Ai::Codex), ..says(text) }).unwrap();
+        let t = m.engine.create(&m.project, Prompt { ai: Some(Ai::CODEX), ..says(text) }).unwrap();
         m.wait_for(&t.id, Status::Running);
         m.engine.send_at_work(&t.id, says("In blue")).unwrap();
         m.wait_for(&t.id, Status::Idle);
@@ -276,7 +276,7 @@ fn codex_hears_it_too_and_what_it_does_not_take_goes_next() {
 #[test]
 fn what_codex_was_told_and_never_answered_still_waits() {
     let m = bench();
-    let prompt = Prompt { ai: Some(Ai::Codex), ..says("ambush") };
+    let prompt = Prompt { ai: Some(Ai::CODEX), ..says("ambush") };
     let t = m.engine.create(&m.project, prompt).unwrap();
     m.wait_for(&t.id, Status::Running);
     m.engine.send_at_work(&t.id, says("In blue")).unwrap();

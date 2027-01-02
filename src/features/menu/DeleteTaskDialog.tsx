@@ -3,14 +3,14 @@ import { useApp } from '@lacrax/state/context';
 import { ConfirmDialog } from '@lacrax/components/page/ConfirmDialog';
 import { forgetLoaded, useLoad } from '@lacrax/hooks/useLoad';
 import { api, type Task } from '@lacrax/lib/api';
-import { programNames } from '@lacrax/utils/ais';
+import { programName } from '@lacrax/utils/ais';
 import { isChat, titleOf } from '@lacrax/utils/tasks';
 
 // A conversation goes away for good. What was done in a project is of the person, and stays there.
 export function DeleteTaskDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const app = useApp();
   const t = useT();
-  const [title, program] = [titleOf(t, task), programNames[task.ai]];
+  const [title, program] = [titleOf(t, task), programName(task.ai)];
   const name = t`Delete “${title}”?`;
   const said = useLoad(task.id, () => api.conversation(task.id));
   const hasAside = said.data?.some((m) => m.aside);

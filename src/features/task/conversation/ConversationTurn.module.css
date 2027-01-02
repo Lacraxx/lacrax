@@ -1,3 +1,6 @@
+.turn:not(:first-child) {
+  margin-top: 36px;
+}
 /* With nobody's name on its left, what it says begins at the edge. */
 .says {
   margin-top: 14px;
@@ -5,10 +8,25 @@
   content-visibility: auto;
   contain-intrinsic-block-size: auto 240px;
 }
+/* Only its icons, for whoever goes near them, and always in the last one. */
 .foot {
   display: flex;
   gap: 2px;
   margin: 6px 0 0 -8px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.last .foot,
+.turn:hover .foot,
+.foot:is(:focus-within, :has([aria-expanded='true'])) {
+  opacity: 1;
+}
+/* With no mouse there is nothing to pass over it. */
+@media (hover: none) {
+  .foot {
+    opacity: 1;
+  }
 }
 /* Under the words of its line, and not under its icon. */
 .within {

@@ -3,7 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { api } from '@lacrax/lib/api';
-import { type AiInfo, programNames } from '@lacrax/utils/ais';
+import { type AiInfo, kindOf, programName } from '@lacrax/utils/ais';
 import { explain } from '@lacrax/utils/problems';
 import { SettingRow } from './SettingRow';
 
@@ -12,15 +12,15 @@ export function ProgramSetting({ ai }: { ai: AiInfo }) {
   const app = useApp();
   const t = useT();
   const { version = '', path = '', error } = ai.program ?? {};
-  const name = programNames[ai.id];
+  const [name, kind] = [programName(ai.id), kindOf(ai.id)];
   const apply = async (chosen: string) => {
-    if (await app.run(() => api.saveSettings({ ...app.settings, [ai.id]: chosen }))) {
+    if (await app.run(() => api.saveSettings({ ...app.settings, [kind]: chosen }))) {
       await app.reload();
       await ai.find();
     }
   };
   const choose = async () => {
-    const file = `${ai.id}.exe`;
+    const file = `${kind}.exe`;
     const path = await open({
       title: t`Choose ${file}`,
       filters: [{ name, extensions: ['exe', 'cmd'] }],
@@ -38,7 +38,7 @@ export function ProgramSetting({ ai }: { ai: AiInfo }) {
             : t`Version ${version}, in ${path}`
       }
     >
-      {app.settings[ai.id] && (
+      {app.settings[kind] && (
         <Button
           aria-label={t`Find ${name} automatically`}
           onClick={() => void apply('')}

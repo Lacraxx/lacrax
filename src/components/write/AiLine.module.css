@@ -6,3 +6,9 @@
   font-size: var(--text-s);
   text-align: end;
 }
+/* Which one of its accounts, next to its name. */
+.account {
+  flex: none;
+  font-weight: 400;
+  color: var(--muted);
+}

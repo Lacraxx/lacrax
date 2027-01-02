@@ -23,7 +23,7 @@ import { beginWith } from '@lacrax/utils/tasks';
 import { Composer } from './Composer';
 import { HowMenus } from './HowMenus';
 import { leaveBehind, part } from './parting';
-import { PlaceMenu } from './PlaceMenu';
+import { PlaceLine } from './PlaceLine';
 import { SendButton } from './SendButton';
 import { WhoMenu } from './WhoMenu';
 import styles from './StartBox.module.css';
@@ -77,7 +77,6 @@ export function StartBox({
   useLayoutEffect(() => leaveBehind, []);
   const known = app.project(project);
   const place = known?.name;
-  const agent = app.agent(prompt.agent)?.name;
   const toBox = () => box.current?.querySelector('textarea')?.focus();
   // Whoever comes here comes to write in it, unless it is to change a name in its header.
   const arrive = useEffectEvent(() => {
@@ -113,7 +112,6 @@ export function StartBox({
           files={known && { of: known.id, ask: () => api.projectFiles(known.id) }}
           tools={
             <>
-              <PlaceMenu project={project} onChange={(next) => change({ project: next })} />
               <WhoMenu {...chosen} />
               <HowMenus {...chosen} inChat={!project} />
             </>
@@ -132,13 +130,11 @@ export function StartBox({
           {explain(t, error)}
         </p>
       )}
-      <p className={classes(styles.note, 'muted')}>
-        {place
-          ? t`It works in your folder of ${place}, with everything as you have it now.`
-          : agent
-            ? t`With no project, ${agent} sees no folder of yours.`
-            : t`A conversation. It opens no folder of yours.`}
-      </p>
+      <PlaceLine
+        project={project}
+        agent={app.agent(prompt.agent)?.name}
+        onChange={(next) => change({ project: next })}
+      />
       {isReady && Ideas && <Ideas write={begin} />}
       {children}
     </StartPage>

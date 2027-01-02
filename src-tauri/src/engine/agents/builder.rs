@@ -10,14 +10,14 @@ use super::{
     with,
 };
 use crate::{
-    ai::{self, EventReader, Launch},
+    ai::{self, EventReader, Launch, Profile},
     claude::{plugin, plugin::Files},
     common::{Problem, Reason, Res, now, unless_blank},
     db::{Agent, AgentTurn, Proposal},
     engine::{Engine, Prompt, attached::read_images, turns::first_line, watch::ending},
 };
 use serde_json::json;
-use std::{fs, path::Path};
+use std::fs;
 use uuid::Uuid;
 
 /// The AI only writes a proposal: it has no tools, and Lacrax is who writes the files.
@@ -53,7 +53,7 @@ impl Engine {
 
     fn ask_builder(&self, a: &Agent, p: &Prompt, told: &[AgentTurn]) -> Res<()> {
         let text = p.words()?;
-        let program = self.program(p.ai.unwrap_or_default())?;
+        let program = self.profile(p.ai.unwrap_or_default())?;
         let id = Uuid::new_v4().to_string();
         let run = self.run(&id);
         self.open_builder(a, p, text, told, &program, &id).inspect_err(|_| {
@@ -68,7 +68,7 @@ impl Engine {
         p: &Prompt,
         text: &str,
         told: &[AgentTurn],
-        program: &Path,
+        program: &Profile,
         id: &str,
     ) -> Res<()> {
         let run = self.run(id);

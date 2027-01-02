@@ -7,7 +7,7 @@ import { useNow } from '@lacrax/hooks/useNow';
 import { useOneAtATime } from '@lacrax/hooks/useOneAtATime';
 import { api, type Cue, type TrayWords } from '@lacrax/lib/api';
 import { currentLocale, type T } from '@lacrax/lib/i18n';
-import { type AiInfo, aiNames, ownAis } from '@lacrax/utils/ais';
+import { type AiInfo, ownAis, wholeName } from '@lacrax/utils/ais';
 import { formatMoment } from '@lacrax/utils/format';
 import { waitingOf } from '@lacrax/utils/lists';
 import { needsYou } from '@lacrax/utils/tasks';
@@ -16,7 +16,7 @@ import { standingOf, tightest } from '@lacrax/utils/usage';
 // The plan of an AI in its line. Near the end, also when it is back.
 function planOf(t: T, ai: AiInfo, now: number) {
   const { used = null, words, tone } = standingOf(t, ai, now);
-  const plan = { ai: ai.id, name: aiNames[ai.id], used, words, tone };
+  const plan = { ai: ai.id, name: wholeName(ai), used, words, tone };
   const back = tightest(ai.limits, now)?.resets_at;
   if (used === null || !isNearEnd(used) || !back || !ai.account?.signed_in) return plan;
   const moment = formatMoment(back, true);

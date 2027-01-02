@@ -35,7 +35,7 @@ impl Db {
         self.together(|| {
             self.change(
                 "insert into compactions (id, task, place, asked_at, ai) values (?1, ?2, ?3, ?4, ?5)",
-                params![c.id, c.task, c.place, c.asked_at, c.ai.as_str()],
+                params![c.id, c.task, c.place, c.asked_at, c.ai],
             )?;
             self.set_compacts_next(&c.task, false).map(drop)
         })

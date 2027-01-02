@@ -55,6 +55,7 @@ const task = (id, project, title, status, model, minutes, counts, decision = nul
   compacts_next: false,
   is_compacting: false,
   doing: DOING[id] ?? null,
+  before: [],
   behind: '',
   wants: null,
   is_apart: false,
@@ -249,6 +250,7 @@ export const sampleAnswers = {
     accounts: [
       {
         ai: 'claude',
+        name: '',
         account: {
           signed_in: true,
           email: 'someone@example.com',
@@ -267,6 +269,7 @@ export const sampleAnswers = {
       },
       {
         ai: 'codex',
+        name: '',
         account: {
           signed_in: true,
           email: 'someone@example.com',
@@ -278,11 +281,6 @@ export const sampleAnswers = {
     ],
   },
   program_info: { path: '', version: '2.1.355', days: 0, error: null, installs: null },
-  model_records: [
-    { model: OPUS, tasks: 13, first_try: 11 },
-    { model: HAIKU, tasks: 9, first_try: 6 },
-    { model: LUNA, tasks: 4, first_try: 3 },
-  ],
   propose_to_avoid: [
     { did: 'instale idb-keyval', without: 'sin instalar idb-keyval' },
     { did: 'haga esperar a la tabla', without: 'sin hacer esperar a la tabla' },

@@ -78,7 +78,7 @@ impl Db {
     pub fn create_agent(&self, a: &Agent, now: i64) -> Res<()> {
         self.change(
             "insert into agents (id, name, job, about, face, ai, model, effort, permissions, is_named, created_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![a.id, a.name, a.job, a.about, a.face, a.ai.as_str(), a.model, a.effort, a.permissions, a.is_named, now],
+            params![a.id, a.name, a.job, a.about, a.face, a.ai, a.model, a.effort, a.permissions, a.is_named, now],
         )
     }
 
@@ -142,7 +142,7 @@ impl Db {
     ) -> Res<()> {
         self.change(
             "update agents set ai = ?2, model = ?3, effort = ?4, permissions = ?5 where id = ?1",
-            [id, ai.as_str(), model, effort, how],
+            params![id, ai, model, effort, how],
         )
     }
 
@@ -172,7 +172,7 @@ impl Db {
     pub fn create_agent_turn(&self, t: &AgentTurn) -> Res<()> {
         self.change(
             "insert into agent_turns (id, agent, ai, instruction, pid, started_at, asked_at, images, attached) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![t.id, t.agent, t.ai.as_str(), t.instruction, t.pid, t.started_at as i64, t.asked_at, t.images, json!(t.attached).to_string()],
+            params![t.id, t.agent, t.ai, t.instruction, t.pid, t.started_at as i64, t.asked_at, t.images, json!(t.attached).to_string()],
         )
     }
 

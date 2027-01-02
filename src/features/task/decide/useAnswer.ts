@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '@lacrax/state/context';
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { useSettled } from '@lacrax/hooks/useSettled';
-import { type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
+import { type Ai, type Aside, api, type Prompt, type Task } from '@lacrax/lib/api';
 import type { Review } from '@lacrax/features/task/code/useReview';
-import type { Choice } from '@lacrax/utils/models';
+import { aiOf } from '@lacrax/utils/ais';
+import { type Choice, choiceIn } from '@lacrax/utils/models';
 import { AUTO, emptyPrompt, joinPrompts } from '@lacrax/utils/tasks';
 
 // Long enough to see that the box now says something else to whoever was writing in it.
@@ -21,10 +22,15 @@ export function useAnswer(task: Task, review: Review) {
   const request = task.decision?.id ?? '';
   const turn = `${task.since} ${request}`;
   // One box whatever happens: nobody loses what they were writing.
-  const [prompt, write, clear] = useDraft<Prompt>(id, {
+  const [kept, write, clear] = useDraft<Prompt>(id, {
     ...emptyPrompt(task),
     agent: task.agent,
   });
+  const isHere = (ai: Ai) => app.ais.some((x) => x.id === ai);
+  // The account that answered may not be in Lacrax any more: another one goes on.
+  const prompt = isHere(kept.ai)
+    ? kept
+    : { ...kept, ...choiceIn(t, aiOf(app.ais, kept.ai), task, app.settings) };
   const { busy, settled, settle } = useSettled(turn, app.run);
   const [isSending, setSending] = useState(false);
   // Only after deciding is the next one offered: whoever only reads is not told to leave.
@@ -96,7 +102,10 @@ export function useAnswer(task: Task, review: Review) {
     );
   const resume = (by: Partial<Choice> = {}) => goOnWith(by, api.resume);
   // For the plan of the one that has it, also with another one chosen in the box.
-  const own = prompt.ai === task.ai ? {} : { ai: task.ai, model: task.model, effort: task.effort };
+  const own =
+    prompt.ai === task.ai || !isHere(task.ai)
+      ? {}
+      : { ai: task.ai, model: task.model, effort: task.effort };
   const wait = () => goOnWith(own, api.waitForLimit);
 
   const send = () => {

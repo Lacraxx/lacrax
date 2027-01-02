@@ -6,7 +6,18 @@ import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { Elapsed } from '@lacrax/components/who/Elapsed';
 import { Button } from '@lacrax/components/ui/Button';
 import { api } from '@lacrax/lib/api';
-import { type AiInfo, aiNames, canWork, companies, lackOf, programNames } from '@lacrax/utils/ais';
+import {
+  type AiInfo,
+  aiName,
+  canWork,
+  companyOf,
+  isFirst,
+  kindOf,
+  lackOf,
+  needsOf,
+  programName,
+  wholeName,
+} from '@lacrax/utils/ais';
 import { INSTALL_AI } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
 import styles from './ConnectAi.module.css';
@@ -24,7 +35,7 @@ export function ConnectAi() {
   // Finding them takes a moment.
   if (!ais.every((ai) => ai.program))
     return <p className={styles.looks}>{t`Looking for your AIs…`}</p>;
-  return <Choose ais={ais} />;
+  return <Choose ais={ais.filter(isFirst)} />;
 }
 
 function Panel({
@@ -81,11 +92,6 @@ function Row({
 function Choose({ ais }: { ais: AiInfo[] }) {
   const app = useApp();
   const t = useT();
-  // The program alone is not enough, and nobody should find that out after installing it.
-  const plans = {
-    claude: t`With a paid plan of Claude. The free one does not include it.`,
-    codex: t`With your account of ChatGPT, also the free one.`,
-  };
   const lookAgain = async () => {
     const found = await Promise.all(ais.map((ai) => ai.find()));
     // Not where it usually is: the person says where.
@@ -109,19 +115,19 @@ function Choose({ ais }: { ais: AiInfo[] }) {
       {ais.map((ai, i) => {
         const { id, program, notInstalled, install } = ai;
         const cannot = lackOf(ai) === 'program' ? program!.error : notInstalled;
-        const name = programNames[id];
+        const name = programName(id);
         return (
           <Row
             key={id}
             ai={ai}
-            name={aiNames[id]}
-            about={cannot ? explain(t, cannot) : plans[id]}
+            name={aiName(id)}
+            about={cannot ? explain(t, cannot) : needsOf(t, id)}
             isBad={!!cannot}
           >
             {(notInstalled || (lackOf(ai) === 'install' && !program?.installs)) && (
               <Button
                 variant={notInstalled ? 'quiet' : undefined}
-                onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}
+                onClick={() => void app.run(() => api.openLink(INSTALL_AI[kindOf(id)]))}
               >
                 {t`How to install ${name}`}
               </Button>
@@ -147,7 +153,7 @@ function Choose({ ais }: { ais: AiInfo[] }) {
 
 function Installing({ ai }: { ai: AiInfo }) {
   const t = useT();
-  const name = programNames[ai.id];
+  const name = programName(ai.id);
   return (
     <Panel
       title={t`Installing ${name}`}
@@ -158,7 +164,7 @@ function Installing({ ai }: { ai: AiInfo }) {
         </Button>
       }
     >
-      <Row ai={ai} name={aiNames[ai.id]} about={<Elapsed since={ai.installing} />}>
+      <Row ai={ai} name={aiName(ai.id)} about={<Elapsed since={ai.installing} />}>
         <LoaderCircle size={16} className="spin blue" aria-hidden />
       </Row>
       <code className={styles.command}>{ai.program?.installs}</code>
@@ -169,8 +175,8 @@ function Installing({ ai }: { ai: AiInfo }) {
 function SignIn({ ais }: { ais: AiInfo[] }) {
   const t = useT();
   const isOpen = ais.some((ai) => ai.signing);
-  const [only, isEither] = [ais[0]!.id, ais.length > 1];
-  const [name, company] = [aiNames[only], companies[only]];
+  const [only, isEither] = [ais[0]!, ais.length > 1];
+  const [name, company] = [wholeName(only), companyOf(only.id)];
   return (
     <Panel
       title={
@@ -187,7 +193,7 @@ function SignIn({ ais }: { ais: AiInfo[] }) {
       }
     >
       {ais.map((ai) => {
-        const [name, program] = [aiNames[ai.id], programNames[ai.id]];
+        const [name, program] = [wholeName(ai), programName(ai.id)];
         return (
           <Row
             key={ai.id}

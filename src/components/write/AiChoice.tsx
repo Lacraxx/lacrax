@@ -1,9 +1,10 @@
 import { useT } from '@verbaly/react';
 import { useApp } from '@lacrax/state/context';
+import { AiName } from '@lacrax/components/who/AiName';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { useLeftOut } from '@lacrax/hooks/useLeftOut';
 import type { Prompt } from '@lacrax/lib/api';
-import { aiNames, aiOf, offeredAis } from '@lacrax/utils/ais';
+import { aiOf, offeredAis, wholeName } from '@lacrax/utils/ais';
 import { choiceFor } from '@lacrax/utils/models';
 import styles from './AiChoice.module.css';
 
@@ -31,13 +32,13 @@ export function AiChoice({
               onClick={() => ai !== own && onChange({ ...prompt, ...choiceFor(t, ai, settings) })}
             >
               <AiOrb ai={ai.id} size={14} />
-              {aiNames[ai.id]}
+              <AiName ai={ai} />
             </button>
           ))}
         </div>
       )}
       {offered.map((ai) => {
-        const [name, without] = [aiNames[ai.id], leavesOut(ai.id)?.short];
+        const [name, without] = [wholeName(ai), leavesOut(ai.id)?.short];
         return without && <p key={ai.id} className={styles.note}>{`${name}: ${without}`}</p>;
       })}
     </>

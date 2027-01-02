@@ -4,6 +4,7 @@ import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
 import { Select } from '@lacrax/components/ui/Select';
 import { LANGUAGES } from '@lacrax/lib/i18n';
+import { isFirst } from '@lacrax/utils/ais';
 import { EDITORS } from '@lacrax/utils/editors';
 import { DiagnosisDialog } from './DiagnosisDialog';
 import { ProgramSetting } from './ProgramSetting';
@@ -23,7 +24,7 @@ export function GeneralSettings() {
           onChange={(e) => app.updateSettings({ language: e.target.value })}
         />
       </SettingRow>
-      {app.ais.map((ai) => (
+      {app.ais.filter(isFirst).map((ai) => (
         <ProgramSetting key={ai.id} ai={ai} />
       ))}
       <SettingRow name={t`External editor`} note={t`Used to open the folder of a project`}>

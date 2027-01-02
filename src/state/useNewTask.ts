@@ -1,8 +1,8 @@
 import { useT } from '@verbaly/react';
-import { addToDraft } from '@lacrax/hooks/useDraft';
+import { addToDraft, changeDraft } from '@lacrax/hooks/useDraft';
 import type { Agent, Prompt, SavedTask } from '@lacrax/lib/api';
 import { agentOf, askedOf, crewOf } from '@lacrax/utils/agents';
-import { aiOf } from '@lacrax/utils/ais';
+import { type AiInfo, aiOf } from '@lacrax/utils/ais';
 import { choiceFor, firstChoice } from '@lacrax/utils/models';
 import { emptyPrompt } from '@lacrax/utils/tasks';
 import { useApp } from './context';
@@ -57,6 +57,21 @@ export function useSaved() {
     const choice = choiceFor(t, aiOf(app.ais, saved.ai), app.settings);
     return { ...next, prompt: { ...next.prompt, ...choice, permissions, agent: '' } };
   };
+}
+
+// The account with which new work starts, and how it is changed to another one.
+export function useNewWork() {
+  const { ais, settings, updateSettings } = useApp();
+  const t = useT();
+  const startWith = (ai: AiInfo) => {
+    const choice = choiceFor(t, ai, settings);
+    updateSettings(choice);
+    // Also where something was being written. An agent chosen there goes on with its own.
+    changeDraft<NewTask>(NEW_TASK, (draft) =>
+      draft.prompt.agent ? draft : { ...draft, prompt: { ...draft.prompt, ...choice } },
+    );
+  };
+  return { own: aiOf(ais, firstChoice(t, ais, settings).ai), startWith };
 }
 
 // Goes to the start with something chosen already. What was written before stays.

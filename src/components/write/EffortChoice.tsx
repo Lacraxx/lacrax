@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
 import { Slider } from '@lacrax/components/ui/Slider';
 import type { Agent } from '@lacrax/lib/api';
-import { type AiInfo } from '@lacrax/utils/ais';
+import { type AiInfo, kindOf } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { effortOf, effortsOf, effortWord } from '@lacrax/utils/models';
 import styles from './EffortChoice.module.css';
@@ -27,7 +27,7 @@ export function EffortChoice({
   const t = useT();
   // As in Claude Code: the most of it is chosen each time, and never stays on its own.
   const steps = effortsOf(t, ai, model).filter(
-    (x) => !(forEveryTask && ai.id === 'claude' && x.id === 'max'),
+    (x) => !(forEveryTask && kindOf(ai.id) === 'claude' && x.id === 'max'),
   );
   const start = effortOf(t, ai, model, '');
   if (!start) return null;

@@ -74,7 +74,7 @@ summary.line:hover {
 .reply {
   margin: 2px 8px 6px 33px;
   padding: 7px 12px;
-  border-radius: 10px 2px 10px 10px;
+  border-radius: var(--radius-l);
   background: var(--yours);
   font-size: var(--text-m);
   white-space: pre-wrap;

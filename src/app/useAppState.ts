@@ -28,7 +28,7 @@ export function useAppState() {
   const menu = useMenu();
   const sidebar = useSidebar(updateSettings, data?.settings.folded);
   const theme = useTheme(data?.settings.theme);
-  const ais = useAis(data?.accounts);
+  const { ais, addAccount } = useAis(data?.accounts);
   const git = useGit();
   const github = useGithub();
   const update = useUpdate(!!data?.settings.check_updates, navigation.selected?.id);
@@ -47,6 +47,7 @@ export function useAppState() {
       ...menu,
       ...sidebar,
       ais,
+      addAccount,
       git,
       github,
       update,
@@ -66,6 +67,7 @@ export function useAppState() {
     menu,
     sidebar,
     ais,
+    addAccount,
     git,
     github,
     update,

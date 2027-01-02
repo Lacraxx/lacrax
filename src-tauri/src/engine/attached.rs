@@ -2,7 +2,7 @@
 
 use super::{Engine, ImageAttachment, Said, review, said};
 use crate::{
-    ai::{Ai, Attached},
+    ai::{AiKind, Attached},
     common::{Reason, Res, now, unreadable},
     db::{Task, Turn},
 };
@@ -116,7 +116,7 @@ impl Engine {
         };
         let seen = keep_images(&run.attachments(), images)?;
         // Codex gets them with the message, and Claude has to open them.
-        if t.ai == Ai::Claude {
+        if t.ai.kind == AiKind::Claude {
             tell("Attached images (open them to see them)", &seen);
         }
         let kept = keep_files(&run.files(), given)?;

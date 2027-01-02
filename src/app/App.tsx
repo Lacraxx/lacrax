@@ -9,6 +9,7 @@ import { ResizeHandle } from '@lacrax/components/ui/ResizeHandle';
 import { Tips } from '@lacrax/components/ui/Tips';
 import { AgentView } from '@lacrax/features/agents/page/AgentView';
 import { NewAgent } from '@lacrax/features/agents/create/NewAgent';
+import { AddAccount } from '@lacrax/features/ais/AddAccount';
 import { AiView } from '@lacrax/features/ais/AiView';
 import { Chats } from '@lacrax/features/chats/Chats';
 import { Home } from '@lacrax/features/home/Home';
@@ -138,6 +139,8 @@ function OpenDialog({ name, onClose }: { name: DialogName; onClose: () => void }
       return <SettingsDialog first="general" onClose={onClose} />;
     case 'connections':
       return <SettingsDialog first="connections" onClose={onClose} />;
+    case 'account':
+      return <AddAccount onClose={onClose} />;
     case 'leaving':
       return <LeaveDialog onClose={onClose} />;
     case 'palette':

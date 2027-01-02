@@ -39,7 +39,13 @@ export function PermissionMenu({
       side={side}
       start="[aria-checked=true]"
       button={(opens) => (
-        <Button variant="quiet" aria-label={t`Permissions: ${name}`} tip={name} {...opens}>
+        <Button
+          variant="quiet"
+          className={styles.button}
+          aria-label={t`Permissions: ${name}`}
+          tip={name}
+          {...opens}
+        >
           <Shield size={16} className={isFree ? 'amber' : undefined} aria-hidden />
           <span className={styles.wide}>{name}</span>
           <ChevronDown size={14} aria-hidden />

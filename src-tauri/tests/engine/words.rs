@@ -11,7 +11,7 @@ fn gone_back(m: &Bench, text: &str) -> Task {
 }
 
 fn propose(m: &Bench, t: &Task) -> Res<Option<Vec<ToAvoid>>> {
-    m.engine.propose_to_avoid(&t.id, Ai::Claude, "haiku", "Spanish")
+    m.engine.propose_to_avoid(&t.id, Ai::CLAUDE, "haiku", "Spanish")
 }
 
 fn left(m: &Bench) -> usize {

@@ -1,6 +1,7 @@
 import { useT } from '@verbaly/react';
-import { LoaderCircle } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
+import { useNewWork } from '@lacrax/state/useNewTask';
 import { AiOrb } from '@lacrax/components/who/AiOrb';
 import { Elapsed } from '@lacrax/components/who/Elapsed';
 import { Button } from '@lacrax/components/ui/Button';
@@ -11,16 +12,21 @@ import { useNow } from '@lacrax/hooks/useNow';
 import { api } from '@lacrax/lib/api';
 import {
   type AiInfo,
-  aiNames,
-  companies,
+  canWork,
+  companyOf,
+  isFirst,
   type Lack,
+  kindOf,
   lackOf,
-  programNames,
+  programName,
+  wholeName,
 } from '@lacrax/utils/ais';
 import { INSTALL_AI } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
 import { aiState, planName } from '@lacrax/utils/usage';
+import { AccountName } from './AccountName';
 import { LimitMeter } from './LimitMeter';
+import { RemoveAccount } from './RemoveAccount';
 import styles from './AiCard.module.css';
 
 // One account: whose it is, how much of it is used and what it takes to connect it.
@@ -29,7 +35,6 @@ export function AiCard({ ai }: { ai: AiInfo }) {
   const t = useT();
   const now = useNow(60000);
   const { id, account, program } = ai;
-  const name = aiNames[id];
   const lack = lackOf(ai);
   // One that was never here is not a failure: it can be added.
   const problem = lack === 'install' ? ai.notInstalled : (program?.error ?? ai.error);
@@ -38,16 +43,19 @@ export function AiCard({ ai }: { ai: AiInfo }) {
       ? t`Not connected`
       : lack === 'session'
         ? t`Without a session`
-        : account?.email || (account ? t`It pays by use, with a key.` : programNames[id]);
+        : account?.email || (account ? t`It pays by use, with a key.` : programName(id));
   return (
-    <article className={styles.card} aria-label={name}>
+    <article className={styles.card} aria-label={wholeName(ai)}>
       <header>
         <AiOrb ai={id} state={aiState(ai, app.tasks, now)} size={38} />
         <div className="grow">
-          <h3>{name}</h3>
+          <h3>
+            <AccountName ai={ai} />
+          </h3>
           <p className="muted truncate selectable">{note}</p>
         </div>
         {account?.plan && !lack && <span className={styles.plan}>{planName(t, account.plan)}</span>}
+        {!isFirst(ai) && <RemoveAccount ai={ai} />}
       </header>
       <div className={styles.body}>
         {!account && !problem && (
@@ -74,13 +82,13 @@ function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
   const app = useApp();
   const t = useT();
   const { id, find, installing, program } = ai;
-  const programName = programNames[id];
+  const name = programName(id);
   if (installing)
     return (
       <>
         <p className={styles.installing}>
           <LoaderCircle size={14} className="spin blue" aria-hidden />
-          <span role="status">{t`Installing ${programName}`}</span>
+          <span role="status">{t`Installing ${name}`}</span>
           <Elapsed since={installing} />
         </p>
         <code className={styles.command}>{program?.installs}</code>
@@ -90,10 +98,10 @@ function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
       </>
     );
   if (lack === 'session') {
-    const company = companies[id];
+    const company = companyOf(id);
     return (
       <>
-        <p>{t`You sign in with ${programName}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
+        <p>{t`You sign in with ${name}, in its own window and on the page of ${company}. Lacrax does not see your password.`}</p>
         <div className={styles.actions}>
           <Button variant="primary" onClick={() => void ai.signIn()}>
             {ai.signing ? t`Open it again` : t`Sign in`}
@@ -106,7 +114,7 @@ function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
   return (
     <>
       {isNew && (
-        <p>{t`Install ${programName} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
+        <p>{t`Install ${name} to give it tasks too. If it is already on this PC, say where in Settings.`}</p>
       )}
       {isNew && program?.installs && (
         <>
@@ -121,8 +129,8 @@ function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
           </Button>
         )}
         {isNew && (!program?.installs || ai.notInstalled) && (
-          <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[id]))}>
-            {t`How to install ${programName}`}
+          <Button onClick={() => void app.run(() => api.openLink(INSTALL_AI[kindOf(id)]))}>
+            {t`How to install ${name}`}
           </Button>
         )}
         <Button variant={isNew ? undefined : 'primary'} onClick={() => app.openDialog('settings')}>
@@ -134,11 +142,16 @@ function Connect({ ai, lack }: { ai: AiInfo; lack: Lack }) {
   );
 }
 
-// Which program does the work. An old one does not know the newest models.
+// Its program, which needs to be recent for the newest models, and whether new work starts here.
 function Foot({ ai }: { ai: AiInfo }) {
+  const app = useApp();
   const t = useT();
+  const { own, startWith } = useNewWork();
+  const account = wholeName(ai);
+  // With only one that can work there is nothing to choose.
+  const canChoose = canWork(ai) && app.ais.filter(canWork).length > 1;
   const [name, version, days] = [
-    programNames[ai.id],
+    programName(ai.id),
     ai.program?.version ?? '',
     ai.program?.days ?? 0,
   ];
@@ -147,6 +160,21 @@ function Foot({ ai }: { ai: AiInfo }) {
       <span className="grow truncate selectable">
         {ai.isOld ? t`${name} ${version}, ${days} days old` : `${name} ${version}`}
       </span>
+      {canChoose && ai === own && (
+        <span className={styles.starts}>
+          <Check size={14} className="green" aria-hidden />
+          {t`New work starts here`}
+        </span>
+      )}
+      {canChoose && ai !== own && (
+        <Button
+          variant="faint"
+          aria-label={t`Use for new work: ${account}`}
+          onClick={() => startWith(ai)}
+        >
+          {t`Use for new work`}
+        </Button>
+      )}
       {ai.isOld && (
         <Button disabled={ai.updating} onClick={() => void ai.update()}>
           {ai.updating && <LoaderCircle size={14} className="spin brief" aria-hidden />}

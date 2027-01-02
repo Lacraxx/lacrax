@@ -1,6 +1,6 @@
 //! The tasks, also those that are chats.
 
-use super::{Db, Decision, ModelRecord, Status, Task, ai, from_json};
+use super::{Db, Decision, Status, Task, ai, from_json};
 use crate::common::{Reason, Res, now};
 use rusqlite::{Row, params};
 use serde_json::json;
@@ -81,20 +81,28 @@ impl Db {
         self.change(
             "insert into tasks (id, project, title, status, folder, base, session, model, effort, permissions, created_at, since, ai, agent, is_named)
              values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14)",
-            params![t.id, t.project, t.title, status_text(t.status), t.folder, t.base, t.session, t.model, t.effort, t.permissions, t.created_at, t.ai.as_str(), t.agent, t.is_named],
+            params![t.id, t.project, t.title, status_text(t.status), t.folder, t.base, t.session, t.model, t.effort, t.permissions, t.created_at, t.ai, t.agent, t.is_named],
         )
     }
 
-    /// Only if nobody has given it one: false when it came late.
-    pub fn name_task(&self, id: &str, title: &str) -> Res<bool> {
+    /// Nobody has given it a title, or its AI did with almost nothing said.
+    pub fn wants_title(&self, id: &str) -> Res<bool> {
+        self.exists("select 1 from tasks where id = ?1 and (is_named = 0 or is_early = 1)", [id])
+    }
+
+    /// Only if it still wants one: false when it came late.
+    pub fn name_task(&self, id: &str, title: &str, is_early: bool) -> Res<bool> {
         self.did_change(
-            "update tasks set title = ?2, is_named = 1 where id = ?1 and is_named = 0",
-            [id, title],
+            "update tasks set title = ?2, is_named = 1, is_early = ?3 where id = ?1 and (is_named = 0 or is_early = 1)",
+            params![id, title, is_early],
         )
     }
 
     pub fn rename_task(&self, id: &str, title: &str) -> Res<()> {
-        self.change("update tasks set title = ?2, is_named = 1 where id = ?1", [id, title])
+        self.change(
+            "update tasks set title = ?2, is_named = 1, is_early = 0 where id = ?1",
+            [id, title],
+        )
     }
 
     /// With all that was said in it, or nothing at all.
@@ -185,19 +193,6 @@ impl Db {
 
     pub fn set_plugin(&self, task: &str, plugin: &str) -> Res<()> {
         self.change("update tasks set plugin = ?2 where id = ?1", [task, plugin])
-    }
-
-    /// How each model has done with the tasks that it ended.
-    pub fn model_records(&self) -> Res<Vec<ModelRecord>> {
-        let ask = "select actual_model as model, count(*) as tasks, sum(1 = (select count(*) from turns where task = tasks.id and clash = '[]')) as first_try
-             from tasks where status = 'idle' and actual_model <> '' and project <> '' group by actual_model";
-        self.all(ask, [], |r| {
-            Ok(ModelRecord {
-                model: r.get("model")?,
-                tasks: r.get("tasks")?,
-                first_try: r.get("first_try")?,
-            })
-        })
     }
 }
 

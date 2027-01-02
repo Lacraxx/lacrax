@@ -5,6 +5,7 @@ import type { UserEvent } from '@testing-library/user-event';
 import type {
   Account,
   Agent,
+  Ai,
   AgentPage,
   Talk,
   AiAccount,
@@ -143,12 +144,14 @@ export const account = (change: Partial<Account> = {}): Account => ({
 
 // What each AI said the last time, as `load_state` brings it.
 export const claude = (change: Partial<Account> = {}, limits: AiAccount['limits'] = []) => ({
-  ai: 'claude' as const,
+  ai: 'claude' as Ai,
+  name: '',
   account: account(change),
   limits,
 });
 export const codex = (change: Partial<Account> = {}, limits: AiAccount['limits'] = []) => ({
-  ai: 'codex' as const,
+  ai: 'codex' as Ai,
+  name: '',
   account: account({
     email: 'ana@example.org',
     plan: 'free',
@@ -203,6 +206,7 @@ export const programs =
 // One of them as the window has it, for a piece that is tested alone.
 export const aiInfo = (change: Partial<AiInfo> = {}): AiInfo => ({
   id: 'claude',
+  name: '',
   program: program('2.1.288') as AiInfo['program'],
   account: account(),
   limits: [],
@@ -395,7 +399,6 @@ export function backend(answers: Record<string, unknown> = {}) {
   const known: Record<string, unknown> = {
     load_state: state(),
     program_info: programs(),
-    model_records: [],
     conversation: [],
     pictures: [],
     list_changes: [],

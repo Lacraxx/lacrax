@@ -2,8 +2,8 @@
 
 use super::plugin;
 use crate::{
-    ai::{self, FEWEST, Launch, RULES, Run, leaving, permissions::FREE, reads::Place},
-    common::{Program, Reason, Res, drop_variables, find, no_window, truncate_text, winget},
+    ai::{self, FEWEST, Launch, Profile, RULES, Run, leaving, permissions::FREE, reads::Place},
+    common::{Program, Reason, Res, drop_variables, find, no_window, winget},
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
@@ -11,7 +11,7 @@ use std::{
     fs::{self, File},
     io,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command},
 };
 
 const PROGRAM: Program = Program {
@@ -32,12 +32,22 @@ pub fn locate(chosen: &str) -> Res<PathBuf> {
     })
 }
 
-pub fn command(claude: &Path) -> Command {
-    let mut c = Command::new(claude);
+/// A key that the person has there is of the first account, and would win over any session.
+fn signs_in(variable: &str) -> bool {
+    let all = ["ANTHROPIC_", "CLAUDE_CODE_OAUTH_", "CLAUDE_CODE_USE_"];
+    all.iter().any(|start| variable.starts_with(start))
+}
+
+pub fn command(claude: &Profile) -> Command {
+    let mut c = Command::new(&claude.path);
     no_window(&mut c);
     // Out of a session, they are how the person has set it up.
     if std::env::var_os("CLAUDECODE").is_some() {
         drop_variables(&mut c, |n| n.starts_with("CLAUDE") || n.starts_with("ANTHROPIC"));
+    }
+    if let Some(home) = &claude.home {
+        drop_variables(&mut c, signs_in);
+        c.env("CLAUDE_CONFIG_DIR", home);
     }
     c
 }
@@ -153,7 +163,7 @@ fn settings(program: &Path, l: &Launch) -> Value {
     })
 }
 
-pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
+pub fn launch(claude: &Profile, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     let failed = |e: std::io::Error| Reason::TaskNotPrepared.with(e);
     fs::create_dir_all(l.run.permissions()).map_err(failed)?;
     fs::write(l.run.settings(), settings(program, l).to_string()).map_err(failed)?;
@@ -212,33 +222,43 @@ pub fn launch(claude: &Path, program: &Path, l: &Launch) -> Res<(u32, u64)> {
     ai::open(&mut c).map_err(|e| Reason::ClaudeNotOpened.with(e))
 }
 
-pub fn version(claude: &Path) -> Res<String> {
+pub fn version(claude: &Profile) -> Res<String> {
     PROGRAM.version(&mut command(claude))
 }
 
-pub fn sign_in(claude: &Path) -> Res<Option<Child>> {
+pub fn sign_in(claude: &Profile) -> Res<Option<Child>> {
     PROGRAM.sign_in(command(claude).args(["auth", "login"]))
 }
 
+/// What it has of that account on this computer, wherever it keeps it. It is asked to forget it.
+pub fn sign_out(claude: &Profile) -> Res<()> {
+    PROGRAM.ask(command(claude).args(["auth", "logout"]), Reason::ClaudeError)
+}
+
 /// It brings its own new versions, but not when it only works for others, as it does for Lacrax.
-pub fn update(claude: &Path, folder: &Path) -> Res<()> {
-    let s = command(claude)
-        .arg("update")
-        .current_dir(folder)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Reason::ClaudeNotOpened.with(e))?;
-    if s.status.success() {
-        return Ok(());
-    }
-    let said = [&s.stderr, &s.stdout].map(|t| String::from_utf8_lossy(t).trim().to_owned());
-    let said = said.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
-    Err(Reason::ClaudeNotUpdated.with(truncate_text(&said, 400)))
+pub fn update(claude: &Profile, folder: &Path) -> Res<()> {
+    PROGRAM.ask(command(claude).arg("update").current_dir(folder), Reason::ClaudeNotUpdated)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_account_is_opened_in_its_folder_and_with_no_key_of_the_first_one() {
+        let envs = |home: Option<&str>| {
+            let c = command(&Profile { path: "claude".into(), home: home.map(Into::into) });
+            let own = c.get_envs().find(|(name, _)| *name == "CLAUDE_CONFIG_DIR");
+            own.and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(envs(Some("accounts/claude-2")).as_deref(), Some("accounts/claude-2"));
+        assert_eq!(envs(None), None, "the first one is as the person has it");
+        for name in ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK"] {
+            assert!(signs_in(name), "{name}");
+        }
+        // How it works on this computer is the same for all of them.
+        assert!(!signs_in("CLAUDE_CODE_GIT_BASH_PATH"));
+    }
 
     #[test]
     fn a_command_that_names_a_folder_is_known_with_either_bar_and_any_disk() {

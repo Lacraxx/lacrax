@@ -401,3 +401,22 @@ test('where two changes met is one more step of its work, and its answer is one'
   expect(thread().getByText(line)).toBeTruthy();
   expect(thread().getByText('Dates are there')).toBeTruthy();
 });
+
+test('with changes, it ends with what came of it, and its line does not say it twice', async () => {
+  const list_changes = [fileChange('src/pages.ts', { added: 2 })];
+  const { person } = await open('idle', FIXED, { list_changes });
+  expect(await thread().findByText('pages.ts changed')).toBeTruthy();
+  expect(thread().getByText('87 tests passed')).toBeTruthy();
+  expect(thread().queryByText(/^Edited pages\.ts/)).toBeNull();
+  await person.click(await opens(/^3 steps/));
+  expect(thread().getByText('Let me look')).toBeTruthy();
+  await person.click(thread().getByRole('button', { name: 'See the changes' }));
+  await waitFor(() => expect(beside()).toBeTruthy());
+});
+
+test('while it is at work nothing is told as its result', async () => {
+  const list_changes = [fileChange('src/pages.ts', { added: 2 })];
+  await open('running', FIXED.slice(0, -1), { list_changes });
+  expect(await thread().findByText('The filter is lost')).toBeTruthy();
+  expect(thread().queryByRole('button', { name: 'See the changes' })).toBeNull();
+});

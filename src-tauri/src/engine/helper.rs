@@ -1,7 +1,7 @@
 //! The program that asks for the permissions of the agents: a copy of this one.
 
 use crate::{
-    ai::{Ai, Run},
+    ai::{AiKind, Run},
     db::{Db, Status, Task},
 };
 use std::{
@@ -14,7 +14,7 @@ use std::{
 pub(super) fn helpers_in_use(home: &Path, db: &Db) -> Option<String> {
     let mut settings = String::new();
     // The one of Codex is open from beginning to end, and Windows does not delete what is open.
-    let of_claude = |t: &&Task| t.status != Status::Queued && t.ai == Ai::Claude;
+    let of_claude = |t: &&Task| t.status != Status::Queued && t.ai.kind == AiKind::Claude;
     let mut turns = Vec::new();
     for t in db.open_tasks().ok()?.iter().filter(of_claude) {
         turns.push(db.last_turn(&t.id).ok()??.id);

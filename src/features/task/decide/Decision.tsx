@@ -4,7 +4,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { useNow } from '@lacrax/hooks/useNow';
 import { api, type Task } from '@lacrax/lib/api';
 import { whoDoes } from '@lacrax/utils/agents';
-import { type AiInfo, aiNames, aiOf, canWork } from '@lacrax/utils/ais';
+import { type AiInfo, aiOf, canWork, kindOf, nameIn, wholeName } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { formatMoment } from '@lacrax/utils/format';
 import { choiceIn } from '@lacrax/utils/models';
@@ -121,8 +121,9 @@ function Stopped({ task, answer }: Parts) {
   const app = useApp();
   const t = useT();
   const { busy, resume } = answer;
-  const isOut = isSignedOut(task);
-  const name = aiNames[task.ai];
+  const isHere = app.ais.some((ai) => ai.id === task.ai);
+  const isOut = isSignedOut(task) && isHere;
+  const name = nameIn(app.ais, task.ai);
   return (
     <Card
       answer={answer}
@@ -162,7 +163,7 @@ function Limit({ task, answer }: Parts) {
   const t = useT();
   const now = useNow(60000);
   const { prompt, busy, wait, resume, tryAgain, stop } = answer;
-  const name = aiNames[task.ai];
+  const name = nameIn(app.ais, task.ai);
   const limit = task.decision?.limit;
   const resets_at = limit?.resets_at ?? 0;
   const [back, start] = [formatMoment(resets_at), formatMoment(task.starts_at)];
@@ -178,27 +179,42 @@ function Limit({ task, answer }: Parts) {
         </p>
       </Card>
     );
-  const canWait = resets_at > now;
+  const isHere = app.ais.some((ai) => ai.id === task.ai);
+  const canWait = resets_at > now && isHere;
   // Another one that has some left goes on now, and is told all that was said.
   const hasPlan = (ai: AiInfo) => {
     const most = tightest(ai.limits, now);
     return !most || usedOf(most, now) < 1;
   };
-  const other = app.ais.find((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai));
-  const otherName = other && aiNames[other.id];
+  const isSame = (ai: AiInfo) => kindOf(ai.id) === kindOf(task.ai);
+  const others = app.ais
+    .filter((ai) => ai.id !== task.ai && canWork(ai) && hasPlan(ai))
+    // Another account of the same AI changes the least.
+    .sort((a, b) => Number(isSame(b)) - Number(isSame(a)));
+  const other = others[0];
+  const otherName = other && wholeName(other);
   // As it is in the box, if the person has already chosen it there.
-  const goOn = () => resume(prompt.ai === other!.id ? {} : choiceIn(t, other!, task, app.settings));
+  const goOn = (ai: AiInfo) =>
+    resume(prompt.ai === ai.id ? {} : choiceIn(t, ai, task, app.settings));
   return (
     <Card
       answer={answer}
-      title={limitTitle(t, task.ai, limit)}
+      title={limitTitle(t, name, limit)}
       actions={
         <>
-          {other && (
-            <Button variant="decide" disabled={busy} onClick={goOn}>
-              {t`Go on with ${otherName}`}
-            </Button>
-          )}
+          {others.map((ai) => {
+            const name = wholeName(ai);
+            return (
+              <Button
+                key={ai.id}
+                variant={ai === other ? 'decide' : undefined}
+                disabled={busy}
+                onClick={() => goOn(ai)}
+              >
+                {t`Go on with ${name}`}
+              </Button>
+            );
+          })}
           {canWait && (
             <Button variant={other ? undefined : 'primary'} disabled={busy} onClick={wait}>
               {t`Wait until ${back}`}
@@ -215,11 +231,13 @@ function Limit({ task, answer }: Parts) {
       }
     >
       <p className={styles.reason}>
-        {other
-          ? t`What it did is saved. You can go on now with ${otherName}: first it reads the whole conversation.`
-          : canWait
-            ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
-            : t`What it did is saved. You can go on now, or try with another model.`}
+        {others.length > 1
+          ? t`What it did is saved. You can go on now with another one: first it reads the whole conversation.`
+          : other
+            ? t`What it did is saved. You can go on now with ${otherName}: first it reads the whole conversation.`
+            : canWait
+              ? t`What it did is saved. It can go on by itself when the limit is back, or you can try now with another model.`
+              : t`What it did is saved. You can go on now, or try with another model.`}
       </p>
     </Card>
   );

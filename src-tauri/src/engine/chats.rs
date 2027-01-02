@@ -10,6 +10,8 @@ use std::{fs, path::PathBuf};
 const LONGEST: usize = 90;
 /// To name a conversation, how it begins is enough.
 const ENOUGH: usize = 2000;
+/// In letters: a chat that begins with so little may have only a greeting.
+const LITTLE: usize = 30;
 
 pub(super) fn clean(title: &str) -> String {
     let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -27,14 +29,17 @@ impl Engine {
         self.guard("naming a conversation", || {
             let (t, turns) = {
                 let db = self.db();
+                if !db.wants_title(id)? {
+                    return Ok(());
+                }
                 (db.task(id)?, db.turns(id)?)
             };
-            if t.is_named {
-                return Ok(());
-            }
             let said: Vec<_> = turns.iter().map(|turn| turn.instruction.as_str()).collect();
             let said = truncate_text(&said.join("\n\n"), ENOUGH);
-            let asked = self.program(t.ai).and_then(|p| t.ai.title(&p, &self.home, &said));
+            // Its title is another one once more is said, unless the person gave it theirs.
+            let is_little = turns.len() == 1 && said.chars().count() <= LITTLE;
+            let is_early = t.is_chat() && is_little && t.ai.titles_greetings();
+            let asked = self.profile(t.ai).and_then(|p| t.ai.title(&p, &self.home, &said));
             // If it cannot, nobody has to do anything: what was asked for is a name too.
             let title = match asked {
                 Ok(None) => return Ok(()),
@@ -42,7 +47,7 @@ impl Engine {
                 Err(_) => String::new(),
             };
             let title = if title.is_empty() { &t.title } else { &title };
-            if self.db().name_task(id, title)? {
+            if self.db().name_task(id, title, is_early)? {
                 self.tasks_changed();
             }
             Ok(())

@@ -89,7 +89,7 @@ export function TaskView({ task }: { task: Task }) {
             task={task}
             messages={thread.data}
             error={thread.error}
-            changes={changes.data ?? []}
+            changes={changes.data}
             place={`${beside} ${isWide}`}
             openChanges={openChanges}
             openFile={(path) => show('files', path)}

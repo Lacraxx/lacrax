@@ -1,13 +1,3 @@
-.ring {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: conic-gradient(var(--text) var(--used), var(--edge) 0);
-  mask: radial-gradient(closest-side, transparent 64%, black 68%);
-}
-.high {
-  background: conic-gradient(var(--amber) var(--used), var(--edge) 0);
-}
 .open,
 .open:hover {
   background: var(--selected);

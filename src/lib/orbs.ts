@@ -1,5 +1,5 @@
 import type { AiState } from '@lacrax/utils/usage';
-import type { Ai } from './backend';
+import type { AiKind } from './backend';
 import fragment from './orb.frag?raw';
 
 interface Look {
@@ -14,7 +14,7 @@ interface Look {
 }
 
 // How each AI looks. Another one is five colors, and a seed that folds its films differently.
-const looks: Record<Ai, Look> = {
+const looks: Record<AiKind, Look> = {
   claude: {
     seed: 0.4,
     turn: 1,
@@ -37,7 +37,7 @@ const looks: Record<Ai, Look> = {
 
 interface Orb {
   canvas: HTMLCanvasElement;
-  ai: Ai;
+  ai: AiKind;
   state: AiState;
   size: number;
 }

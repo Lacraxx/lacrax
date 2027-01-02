@@ -2,7 +2,10 @@
 
 use super::command;
 use crate::{
-    ai::pipe::{PATIENCE, Pipe},
+    ai::{
+        Profile,
+        pipe::{PATIENCE, Pipe},
+    },
     common::{Reason, Res},
 };
 use serde_json::Value;
@@ -18,7 +21,7 @@ pub(super) struct Control {
 
 impl Control {
     /// With none of the hooks nor the servers of the person: nothing of it runs on its own.
-    pub(super) fn open(claude: &Path, folder: &Path, more: &[&str]) -> Res<Self> {
+    pub(super) fn open(claude: &Profile, folder: &Path, more: &[&str]) -> Res<Self> {
         let mut c = command(claude);
         c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json"])
             .args(["--verbose", "--no-session-persistence", "--strict-mcp-config"])
@@ -47,7 +50,7 @@ impl Control {
 
 /// Among what it said in a turn, the last that is in its own history of that session.
 pub fn last_kept(
-    claude: &Path,
+    claude: &Profile,
     folder: &Path,
     session: &str,
     turn: &[String],

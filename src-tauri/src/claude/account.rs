@@ -2,7 +2,7 @@
 
 use super::control::Control;
 use crate::{
-    ai::{Account, Limit, Model},
+    ai::{Account, Limit, Model, Profile},
     common::{Reason, Res, as_list, as_moment, as_text},
 };
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ fn read_limits(report: &Value) -> Vec<Limit> {
 }
 
 /// Opens a Claude that is asked for nothing: no turn, no history, and none of its hooks.
-pub fn account(claude: &Path, folder: &Path) -> Res<(Account, Vec<Limit>)> {
+pub fn account(claude: &Profile, folder: &Path) -> Res<(Account, Vec<Limit>)> {
     let control = Control::open(claude, folder, &[])?;
     control.say(
         &json!({"type": "control_request", "request_id": "account", "request": {"subtype": "initialize"}}),

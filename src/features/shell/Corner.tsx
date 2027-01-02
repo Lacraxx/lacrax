@@ -4,7 +4,7 @@ import { type Told, useApp } from '@lacrax/state/context';
 import { Elapsed } from '@lacrax/components/who/Elapsed';
 import { Button } from '@lacrax/components/ui/Button';
 import { type Said, Toast } from '@lacrax/components/ui/Toast';
-import { canWork, lackOf, programNames } from '@lacrax/utils/ais';
+import { canWork, lackOf, programName } from '@lacrax/utils/ais';
 import { explain, type Problem } from '@lacrax/utils/problems';
 import styles from './Corner.module.css';
 
@@ -27,7 +27,7 @@ function useInstalling(): Said | undefined {
   const problem = ai?.notInstalled ?? null;
   if (isSeen && problem && problem !== read) setRead(problem);
   if (!ai || isSeen || (problem && problem === read)) return undefined;
-  const name = programNames[ai.id];
+  const name = programName(ai.id);
   const go = page === 'ais' ? () => app.showView('ais') : app.goHome;
   const action = <Button variant="quiet" onClick={go}>{t`See it`}</Button>;
   if (problem)

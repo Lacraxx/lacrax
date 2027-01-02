@@ -22,6 +22,12 @@ use std::{
 
 /// What it keeps of each session, by its name: as the real one, out of the folder where it works.
 fn history(session: &str) -> PathBuf {
+    // Each account has its own, and knows nothing of those of another one.
+    if let Some(own) = config() {
+        let sessions = own.join("sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        return sessions.join(session);
+    }
     let here = env::current_dir().unwrap();
     // A chat works inside of the folder of Lacrax, and a task next to it.
     let near = |p: &Path| {
@@ -32,6 +38,13 @@ fn history(session: &str) -> PathBuf {
     let sessions = home.or_else(|| here.ancestors().find_map(near)).unwrap().join("sessions");
     fs::create_dir_all(&sessions).unwrap();
     sessions.join(session)
+}
+
+/// Where it keeps an account that Lacrax added. The one of whoever runs the tests does not count.
+fn config() -> Option<PathBuf> {
+    let all = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].into_iter().filter_map(env::var_os);
+    let mut all = all.map(PathBuf::from);
+    all.find(|own| own.parent().is_some_and(|p| p.ends_with("accounts")))
 }
 
 static SESSION: OnceLock<String> = OnceLock::new();
@@ -290,6 +303,12 @@ fn tell_what_fills_it(before: &[String], limit: Option<String>) {
 
 /// Asked for no turn: who it is, and what is left of its plan.
 fn tell_the_account(before: &[String], limit: Option<&str>) {
+    if Path::new("hold-it").exists() {
+        fs::write("held", "").unwrap();
+    }
+    while Path::new("hold-it").exists() {
+        sleep(Duration::from_millis(20));
+    }
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let asked: Value = serde_json::from_str(&line).unwrap();
         if asked["request"]["subtype"] == "generate_session_title" {
@@ -306,10 +325,16 @@ fn tell_the_account(before: &[String], limit: Option<&str>) {
         } else if asked["request"]["subtype"] == "get_context_usage" {
             tell_what_fills_it(before, limit.map(str::to_owned));
         } else if asked["type"] == "control_request" {
-            let account = if no_session().exists() {
+            let is_out =
+                no_session().exists() || config().is_some_and(|c| !c.join(SIGNED_IN).exists());
+            let (email, plan) = match config() {
+                Some(_) => ("work@example.com", "Claude Pro"),
+                None => ("someone@example.com", "Claude Max"),
+            };
+            let account = if is_out {
                 json!({"tokenSource": "none", "apiProvider": "firstParty"})
             } else {
-                json!({"email": "someone@example.com", "subscriptionType": "Claude Max", "apiProvider": "firstParty"})
+                json!({"email": email, "subscriptionType": plan, "apiProvider": "firstParty"})
             };
             say(
                 json!({"type": "control_response", "response": {"subtype": "success", "response": {
@@ -326,13 +351,16 @@ fn tell_the_account(before: &[String], limit: Option<&str>) {
         } else {
             say(
                 json!({"type": "assistant", "message": {"content": []}, "usage_report": {"rate_limits": {"limits": [
-                {"kind": "session", "percent": 20, "resets_at": "2027-01-01T00:00:00+00:00"},
+                {"kind": "session", "percent": if config().is_some() { 8 } else { 20 }, "resets_at": "2027-01-01T00:00:00+00:00"},
                 {"kind": "weekly_scoped", "percent": 5, "resets_at": null, "scope": {"model": {"display_name": "Opus"}}}]}}}),
             );
             say(json!({"type": "result", "subtype": "success", "is_error": false, "result": ""}));
         }
     }
 }
+
+/// In the folder of an account: the person signed in to it.
+const SIGNED_IN: &str = "signed-in-account";
 
 /// Next to it, whether it is without a session: only one that the fake winget brought.
 fn no_session() -> PathBuf {
@@ -362,10 +390,29 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "api") || args.iter().any(|a| a == "--hostname") {
         return fake_gh::run(&args);
     }
-    if args.get(1).is_some_and(|a| a == "auth") {
+    // Claude Code says "auth logout", and Codex, "logout".
+    let asks = |what: &str| args[1..].iter().take(2).any(|a| a == what);
+    if asks("logout") {
+        let own = config().expect("only an account that Lacrax added is ever closed");
+        if own.join("stuck").exists() {
+            eprintln!("Could not sign out");
+            exit(1);
+        }
+        fs::remove_file(own.join(SIGNED_IN)).unwrap();
+        // Its folder goes next, and the test looks at this.
+        return fs::write(own.with_extension("closed"), "").unwrap();
+    }
+    if asks("login") {
         // The person signs in, and its window closes by itself.
+        if let Some(own) = config() {
+            fs::write(own.join("signing-in"), "").unwrap();
+        }
         sleep(Duration::from_secs(2));
-        let _ = fs::remove_file(no_session());
+        let _ = match config() {
+            // As the real ones, which make their folder again if it is not there.
+            Some(own) => fs::create_dir_all(&own).and_then(|()| fs::write(own.join(SIGNED_IN), "")),
+            None => fs::remove_file(no_session()),
+        };
         return;
     }
     // The one that hears is Lacrax itself, and here this takes its place.

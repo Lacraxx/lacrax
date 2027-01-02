@@ -5,7 +5,7 @@ import styles from './parting.module.css';
 const LASTS = 420;
 const LEAVES = 110;
 // Where its conversation will put both. What differs is corrected on landing.
-const PLACES = { top: 69, bottom: 16, side: 24, widest: 720, share: 0.78, line: 22.4, lines: 8 };
+const PLACES = { top: 73, bottom: 16, side: 24, widest: 720, share: 0.78, line: 22.5, lines: 8 };
 
 interface Flight {
   over: HTMLElement;
@@ -72,14 +72,14 @@ export function part(panel: HTMLElement, text: string) {
   over.append(rest);
   const message = put(over, styles.message!);
   const written = put(message, styles.written!, text);
-  written.style.width = `${from.width - 36}px`;
+  written.style.width = `${from.width - 40}px`;
   const read = put(message, styles.read!, text);
   const widest = Math.min(PLACES.widest, all.width - 2 * PLACES.side);
-  read.style.maxWidth = `${widest * PLACES.share - 32}px`;
+  read.style.maxWidth = `${widest * PLACES.share - 36}px`;
   const size = read.getBoundingClientRect();
-  const wide = Math.ceil(size.width) + 32;
-  const tall = Math.min(size.height, PLACES.lines * PLACES.line) + 20;
-  read.style.width = `${wide - 32}px`;
+  const wide = Math.ceil(size.width) + 36;
+  const tall = Math.min(size.height, PLACES.lines * PLACES.line) + 22;
+  read.style.width = `${wide - 36}px`;
 
   const how: KeyframeAnimationOptions = {
     duration: LASTS,
@@ -99,16 +99,16 @@ export function part(panel: HTMLElement, text: string) {
       [
         {
           ...box(left, top, from.width, foot.getBoundingClientRect().top - from.top),
-          padding: '13px 18px',
-          borderRadius: '12px 12px 0 0',
+          padding: '14px 20px',
+          borderRadius: '20px 20px 0 0',
           background: 'var(--panel)',
           boxShadow: '0 0 0 1px var(--edge)',
         },
-        { offset: 0.18, borderRadius: '12px 6px 12px 12px' },
+        { offset: 0.18, borderRadius: '20px' },
         {
           ...box(edge + widest - wide, PLACES.top, wide, tall),
-          padding: '10px 16px',
-          borderRadius: '14px 3px 14px 14px',
+          padding: '11px 18px',
+          borderRadius: '20px',
           background: 'var(--yours)',
           boxShadow: '0 0 0 1px transparent',
         },

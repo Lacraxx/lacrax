@@ -6,7 +6,7 @@ use super::*;
 fn the_account_is_known_before_any_task_and_each_answer_brings_it_up_to_date() {
     let m = bench();
     assert!(m.engine.load_state().unwrap().accounts[0].account.is_none());
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     let mut s = m.engine.load_state().unwrap();
     let account = s.accounts.remove(0).account.unwrap();
     assert_eq!((account.email.as_str(), account.plan.as_str()), ("someone@example.com", "Max"));
@@ -16,23 +16,43 @@ fn the_account_is_known_before_any_task_and_each_answer_brings_it_up_to_date() {
         limits.into_iter().map(|l| (l.kind, l.used.round() as i64)).collect()
     };
     assert_eq!(used(&m), [("session".into(), 20), ("weekly_scoped".into(), 5)]);
-    let t = m.wait_for(&m.create("fix it").id, Status::Idle);
+    m.wait_for(&m.create("fix it").id, Status::Idle);
     let known = [("session".into(), 55), ("weekly_all".into(), 29), ("weekly_scoped".into(), 5)];
     assert_eq!(used(&m), known);
-    // It needed one instruction.
-    let record = ModelRecord { model: "fake-claude-1".into(), tasks: 1, first_try: 1 };
-    assert_eq!(m.engine.db().model_records().unwrap(), [record]);
-    m.engine.send(&t.id, Prompt { text: "and more".into(), ..Default::default() }).unwrap();
-    m.wait_for(&t.id, Status::Idle);
-    assert_eq!(m.engine.db().model_records().unwrap()[0].first_try, 0);
+}
+
+#[test]
+fn what_the_program_of_before_says_late_is_of_nobody() {
+    let m = bench();
+    let (hold, held) = (m.dir.join("home/hold-it"), m.dir.join("home/held"));
+    fs::write(&hold, "").unwrap();
+    std::thread::scope(|s| {
+        let late = s.spawn(|| m.engine.refresh_account(Ai::CLAUDE));
+        while !held.exists() {
+            sleep(Duration::from_millis(20));
+        }
+        let another = m.dir.join(format!("another{}", std::env::consts::EXE_SUFFIX));
+        fs::copy(env!("CARGO_BIN_EXE_fake-claude"), &another).unwrap();
+        {
+            let db = m.engine.db();
+            let claude = another.to_string_lossy().into_owned();
+            db.set_data(Key::Settings, &Settings { claude, ..db.settings() }).unwrap();
+        }
+        fs::remove_file(&hold).unwrap();
+        late.join().unwrap().unwrap();
+    });
+    let account = || m.engine.load_state().unwrap().accounts.remove(0).account;
+    assert!(account().is_none());
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
+    assert_eq!(account().unwrap().email, "someone@example.com");
 }
 
 #[test]
 fn claude_code_brings_its_own_new_version_or_says_why_not() {
     let m = bench();
-    m.engine.update_program(Ai::Claude).unwrap();
+    m.engine.update_program(Ai::CLAUDE).unwrap();
     fs::write(m.dir.join("home/offline"), "").unwrap();
-    let problem = m.engine.update_program(Ai::Claude).unwrap_err();
+    let problem = m.engine.update_program(Ai::CLAUDE).unwrap_err();
     assert_eq!(problem.reason, Reason::ClaudeNotUpdated);
     assert_eq!(problem.detail, "Unable to fetch latest version");
 }
@@ -49,7 +69,7 @@ fn winget(m: &Bench, does: &str) -> PathBuf {
 #[test]
 fn the_program_of_an_ai_is_brought_and_what_counts_is_that_it_is_there() {
     let m = bench();
-    let install = |does: &str| m.engine.install_with(&winget(&m, does), Ai::Codex);
+    let install = |does: &str| m.engine.install_with(&winget(&m, does), Ai::CODEX);
     assert_eq!(install("exit 0"), Ok(true), "it had a session already");
     assert_eq!(install("exit 1"), Ok(true), "it was here, whatever winget said");
     let db = m.engine.db();
@@ -61,7 +81,7 @@ fn the_program_of_an_ai_is_brought_and_what_counts_is_that_it_is_there() {
         Err(Reason::NotInstalled.with("No connection"))
     );
     assert_eq!(install("exit 0"), Err(Reason::CodexMoved.into()), "winget said yes, and it is not");
-    let gone = m.engine.install_with(&m.dir.join("gone.exe"), Ai::Codex).unwrap_err();
+    let gone = m.engine.install_with(&m.dir.join("gone.exe"), Ai::CODEX).unwrap_err();
     assert_eq!(gone.reason, Reason::NotInstalled, "nobody stopped it");
 }
 
@@ -71,13 +91,13 @@ fn bringing_a_program_can_be_stopped_with_all_it_opened() {
     let slow = winget(&m, LONG);
     let t0 = Instant::now();
     let said = std::thread::scope(|s| {
-        let coming = s.spawn(|| m.engine.install_with(&slow, Ai::Codex));
+        let coming = s.spawn(|| m.engine.install_with(&slow, Ai::CODEX));
         while !coming.is_finished() {
             // Only its own: the other one goes on.
-            m.engine.stop_installing(Ai::Claude);
+            m.engine.stop_installing(Ai::CLAUDE);
             sleep(Duration::from_millis(300));
             assert!(t0.elapsed() < Duration::from_secs(20), "it did not stop");
-            m.engine.stop_installing(Ai::Codex);
+            m.engine.stop_installing(Ai::CODEX);
         }
         coming.join().unwrap()
     });
@@ -93,12 +113,12 @@ fn a_stop_counts_also_when_winget_had_already_ended() {
     let said = std::thread::scope(|s| {
         // Once winget ends it has to read the history: here it waits for it until the stop.
         let history = m.engine.db();
-        let coming = s.spawn(|| m.engine.install_with(&quick, Ai::Claude));
+        let coming = s.spawn(|| m.engine.install_with(&quick, Ai::CLAUDE));
         while !ended.exists() {
             sleep(Duration::from_millis(1));
         }
         sleep(Duration::from_millis(200));
-        m.engine.stop_installing(Ai::Claude);
+        m.engine.stop_installing(Ai::CLAUDE);
         drop(history);
         coming.join().unwrap()
     });
@@ -127,7 +147,7 @@ fn signed_in(m: &Bench) -> bool {
 #[test]
 fn without_a_session_it_says_so_and_nothing_of_that_stays_in_the_conversation() {
     let m = bench();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     let t = m.create("expired one");
     let session = t.session.clone();
     let stopped = m.wait_for(&t.id, Status::Stopped);
@@ -170,38 +190,38 @@ fn a_message_that_failed_after_others_goes_again_as_it_was() {
 #[test]
 fn signing_in_sends_again_what_was_left_waiting_and_only_that() {
     let m = bench();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     let (waits, other) = (m.create("expired one"), m.create("error"));
     let waits = m.wait_for(&waits.id, Status::Stopped);
     m.wait_for(&other.id, Status::Stopped);
     // It still says whose account it is: that proves nothing.
     let expired = m.dir.join("home/expired");
     fs::write(&expired, "").unwrap();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     assert!(!signed_in(&m));
     assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Stopped);
     fs::remove_file(&expired).unwrap();
     fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     assert!(signed_in(&m));
     m.wait_for(&waits.id, Status::Idle);
     assert_eq!(said(&m, &waits.id).len(), 2);
     assert_eq!(m.engine.db().task(&other.id).unwrap().status, Status::Stopped);
     // Once: what is opened later finds nothing left to send.
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     assert_eq!(m.engine.db().task(&waits.id).unwrap().status, Status::Idle);
 }
 
 #[test]
 fn what_is_sent_again_goes_as_the_person_chose_for_it() {
     let m = bench();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     let t = m.wait_for(&m.create("expired one").id, Status::Stopped);
     let plan =
         Prompt { text: "only a plan".into(), permissions: "plan".into(), ..Prompt::default() };
     m.engine.send_at_work(&t.id, plan).unwrap();
     fs::write(Path::new(&t.folder).join("signed-in"), "").unwrap();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     assert_eq!(m.wait_for(&t.id, Status::Idle).permissions, "plan");
 }
 
@@ -224,11 +244,11 @@ fn a_message_changes_its_turn_whole_or_not_at_all() {
 #[test]
 fn one_that_was_halfway_does_not_keep_the_others_from_being_sent_again() {
     let m = bench();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     let all = ["expires one", "expired one", "expires two"].map(|text| m.create(text));
     let [half, waits, _] = all.map(|t| m.wait_for(&t.id, Status::Stopped));
     fs::write(Path::new(&waits.folder).join("signed-in"), "").unwrap();
-    m.engine.refresh_account(Ai::Claude).unwrap();
+    m.engine.refresh_account(Ai::CLAUDE).unwrap();
     m.wait_for(&waits.id, Status::Idle);
     // What to do with it is up to the person: its AI did read it.
     assert_eq!(m.engine.db().task(&half.id).unwrap().status, Status::Stopped);

@@ -2,10 +2,8 @@ import { useT } from '@verbaly/react';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useApp } from '@lacrax/state/context';
 import { Button } from '@lacrax/components/ui/Button';
-import { Option } from '@lacrax/components/ui/Option';
-import { AiList } from '@lacrax/features/ais/AiList';
-import { ownAis } from '@lacrax/utils/ais';
-import { classes } from '@lacrax/utils/classes';
+import { IconButton } from '@lacrax/components/ui/IconButton';
+import { AiMenu } from '@lacrax/features/ais/AiMenu';
 import { AgentSection } from './AgentSection';
 import { ChatSection } from './ChatSection';
 import { ProjectSection } from './ProjectSection';
@@ -39,14 +37,17 @@ export function Sidebar({ width }: { width: number }) {
       <ProjectSection />
       <ChatSection />
       <div className={styles.space} />
-      <section aria-labelledby="sidebar-ais">
-        <h2 id="sidebar-ais" className={classes(styles.aisTitle, 'label')}>{t`Your AIs`}</h2>
-        <AiList ais={ownAis(app.ais)} />
-      </section>
-      <Option tip={`${settings} (Ctrl ,)`} onClick={() => app.openDialog('settings')}>
-        <SlidersHorizontal size={16} aria-hidden />
-        <span className="label">{settings}</span>
-      </Option>
+      <div className={styles.foot}>
+        <AiMenu />
+        <IconButton
+          className={styles.settings}
+          name={settings}
+          tip={`${settings} (Ctrl ,)`}
+          onClick={() => app.openDialog('settings')}
+        >
+          <SlidersHorizontal size={16} />
+        </IconButton>
+      </div>
     </aside>
   );
 }

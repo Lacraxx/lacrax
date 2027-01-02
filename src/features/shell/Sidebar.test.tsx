@@ -12,7 +12,7 @@ test('the sidebar is agents, projects with their tasks, and chats', async () => 
   const tasks = [permission(), task('idle', { is_seen: true }), chat];
   const { person, saved } = await openKeeping({ tasks, projects });
   const parts = sidebar().getAllByRole('heading', { level: 2 });
-  expect(parts.map((x) => x.textContent)).toEqual(['Agents', 'Projects', 'Chats', 'Your AIs']);
+  expect(parts.map((x) => x.textContent)).toEqual(['Agents', 'Projects', 'Chats']);
   // One that waits is told in words too, on its row and on the one of its project
   expect(sidebar().getByRole('button', { name: /^shop, Needs you/ })).toBeTruthy();
   await person.click(

@@ -6,6 +6,10 @@ const kept = new Map<string, unknown>();
 export const addToDraft = <T>(key: string, value: T, join: (before: T, after: T) => T) =>
   void kept.set(key, kept.has(key) ? join(kept.get(key) as T, value) : value);
 
+// The same in one that somebody has already touched. In any other there is nothing to change.
+export const changeDraft = <T>(key: string, change: (before: T) => T) =>
+  void (kept.has(key) && kept.set(key, change(kept.get(key) as T)));
+
 // What was written and not sent is there again on coming back.
 export function useDraft<T>(
   key: string,

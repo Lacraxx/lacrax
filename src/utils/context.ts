@@ -1,8 +1,8 @@
-import type { Ai, ContextKind, ContextPart, Message } from '@lacrax/lib/api';
+import type { AiKind, ContextKind, ContextPart, Message } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
 
 // Codex says how much there is, and not what of.
-export const TELLS_PARTS: Record<Ai, boolean> = { claude: true, codex: false };
+export const TELLS_PARTS: Record<AiKind, boolean> = { claude: true, codex: false };
 
 export const partName = (t: T, kind: ContextKind) =>
   ({ talk: t`What was said`, tools: t`Tools`, rules: t`Instructions` })[kind];

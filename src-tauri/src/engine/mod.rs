@@ -177,6 +177,8 @@ pub struct Engine {
     writing: words::Writing,
     /// What winget is bringing, by its name there, each with its pid and when it began.
     installing: Mutex<Vec<(&'static str, u32, u64)>>,
+    /// The windows where the person signs in to an account, each with its pid and when it began.
+    signing: Mutex<Vec<(Ai, u32, u64)>>,
     /// Lacrax is closing for good: nothing else starts, and nobody is told.
     leaving: AtomicBool,
     notify: Box<dyn Fn(Event) + Send + Sync>,
@@ -211,6 +213,7 @@ impl Engine {
             copying: Mutex::default(),
             writing: Mutex::default(),
             installing: Mutex::default(),
+            signing: Mutex::default(),
             leaving: AtomicBool::default(),
             notify: Box::new(notify),
         };
@@ -230,14 +233,6 @@ impl Engine {
 
     fn run(&self, turn: &str) -> Run {
         Run::of(&self.home, turn)
-    }
-
-    pub fn program(&self, ai: Ai) -> Res<PathBuf> {
-        let settings = self.db().settings();
-        ai.locate(match ai {
-            Ai::Claude => &settings.claude,
-            Ai::Codex => &settings.codex,
-        })
     }
 
     pub fn load_state(&self) -> Res<AppState> {
@@ -271,13 +266,16 @@ impl Engine {
             saved,
             settings: db.settings(),
             allowed: db.allowed()?,
-            accounts: Ai::ALL
-                .map(|ai| AiAccount {
+            accounts: db
+                .everyone()
+                .into_iter()
+                .map(|(ai, name)| AiAccount {
                     ai,
+                    name,
                     account: db.data(Key::Account(ai)),
                     limits: db.data(Key::Limits(ai)).unwrap_or_default(),
                 })
-                .into(),
+                .collect(),
             news: db.data::<News>(Key::News).and_then(|n| n.of(env!("CARGO_PKG_VERSION"))),
             reopen: self.reopen.clone(),
             version: env!("CARGO_PKG_VERSION"),

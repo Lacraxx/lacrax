@@ -8,6 +8,7 @@ import {
   lastLine,
   marksOf,
   onlyLooked,
+  outcomeOf,
   partsOf,
   resultsOf,
   summaryOf,
@@ -240,4 +241,36 @@ test('the last line of a command is told only if its end is here', () => {
 test('a table that was pasted is told from a text', () => {
   expect(hasColumns('File      | Lines\ncart.ts   |    12')).toBe(true);
   expect(hasColumns('One thing.  Another one, with two spaces after a period.')).toBe(false);
+});
+
+test('what came of a turn is each file once, and how the tests came out the last time', () => {
+  const lines = (added: number, removed: number) => ({ lines: { added, removed } });
+  const of = (...work: Message[]) => outcomeOf(turnsOf(work, 'running')[0]!.work);
+  const test = (result: string, change: Partial<Message> = {}) =>
+    did('run', 'npm test', { chore: 'test', result, ...change });
+  const edited = [did('edit', 'src/cart.ts', lines(4, 1)), did('edit', 'src/cart.ts', lines(2, 0))];
+  expect(of(...edited, did('write', 'src/tax.ts', lines(9, 0)), did('read', 'a.ts'))).toEqual({
+    files: ['cart.ts', 'tax.ts'],
+    added: 15,
+    removed: 1,
+    tests: undefined,
+  });
+  const failed = test('Tests  1 failed | 5 passed (6)', { error: true });
+  expect(of(failed).tests?.hasFailed).toBe(true);
+  expect(of(failed, test('Files 3\n  Tests  87 passed (87)')).tests).toEqual({
+    hasFailed: false,
+    passed: 87,
+  });
+  for (const [result, passed] of [
+    ['Test Suites: 3 passed, 3 total\nTests:       18 passed, 18 total', 18],
+    ['===== 2 skipped, 7 passed in 0.52s =====', 7],
+    ['ℹ tests 4\nℹ pass 4\nℹ fail 0', 4],
+    // Several programs, each with its own: the sum of them is not said anywhere
+    ['test result: ok. 12 passed; 0 failed\ntest result: ok. 3 passed; 0 failed', 0],
+    ['All good', 0],
+  ] as const)
+    expect(of(test(result)).tests?.passed).toBe(passed);
+  // Stopped halfway, or not allowed, nobody knows
+  expect(of(test('', { unfinished: true })).tests).toBeUndefined();
+  expect(of(test('', { denied: 'person' })).tests).toBeUndefined();
 });

@@ -1,17 +1,18 @@
-import type { Ai, Made, Piece, PieceKind, Stage } from '@lacrax/lib/api';
+import type { Ai, AiKind, Made, Piece, PieceKind, Stage } from '@lacrax/lib/api';
 import type { T } from '@lacrax/lib/i18n';
-import { aiNames } from './ais';
+import { aiName, kindOf } from './ais';
 
 // They are plugins of Claude Code: another AI does not run everything that is in them.
-const LEFT_OUT: Record<Ai, PieceKind[]> = { claude: [], codex: ['hook', 'helper'] };
+const LEFT_OUT: Record<AiKind, PieceKind[]> = { claude: [], codex: ['hook', 'helper'] };
 
 // One that the person turned off does not run with anybody.
-export const isLeftOut = (ai: Ai, { kind, is_on }: Piece) => is_on && LEFT_OUT[ai].includes(kind);
+export const isLeftOut = (ai: Ai, { kind, is_on }: Piece) =>
+  is_on && LEFT_OUT[kindOf(ai)].includes(kind);
 
 // The same in words: short to choose, and whole where there is room for it.
 export function leftOut(t: T, ai: Ai, pieces: Piece[]) {
   const kinds = new Set(pieces.filter((piece) => isLeftOut(ai, piece)).map((piece) => piece.kind));
-  const name = aiNames[ai];
+  const name = aiName(ai);
   if (kinds.has('hook') && kinds.has('helper'))
     return {
       short: t`Without its hooks or its helpers`,

@@ -22,10 +22,18 @@ export interface Around {
 export function Work({
   steps,
   todos,
+  brief,
   isOpen,
   toggle,
   ...around
-}: { steps: Step[]; todos: Todo[]; isOpen: boolean; toggle: () => void } & Around) {
+}: {
+  steps: Step[];
+  todos: Todo[];
+  // Instead of what it did, where that is told somewhere else.
+  brief?: string;
+  isOpen: boolean;
+  toggle: () => void;
+} & Around) {
   const t = useT();
   const [many, done] = [todos.length, todos.filter((x) => x.state === 'done').length];
   const counted =
@@ -33,7 +41,7 @@ export function Work({
     (done === many
       ? t`{${many} | one: # task done | other: # tasks done}`
       : t`{${many} | one: ${done} of # task | other: ${done} of # tasks}`);
-  const summary = summaryOf(t, steps);
+  const summary = brief ?? summaryOf(t, steps);
   const { before, parts } = listedOf(steps, todos);
   return (
     <div className={styles.work}>

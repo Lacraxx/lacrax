@@ -76,7 +76,7 @@ impl Db {
                 json!(t.comments).to_string(),
                 t.copy,
                 json!(t.clash).to_string(),
-                t.ai.as_str(),
+                t.ai,
                 t.model,
                 t.effort
             ],

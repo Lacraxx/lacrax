@@ -4,7 +4,10 @@ use super::{
     server::{Server, check_guard, guarded, words},
     servers,
 };
-use crate::common::{Reason, Res, as_text};
+use crate::{
+    ai::Profile,
+    common::{Reason, Res, as_text},
+};
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio};
 
@@ -16,7 +19,7 @@ times 6\" is \"7 times 6\", \"write me a mail for the bank\" is \"Mail for the b
 there?\" is NONE.";
 
 /// In the language it is written in. Nothing while there is no subject yet, as in a greeting.
-pub fn title(codex: &Path, folder: &Path, said: &str) -> Res<Option<String>> {
+pub fn title(codex: &Profile, folder: &Path, said: &str) -> Res<Option<String>> {
     let mut server = Server::open(codex, folder, Stdio::null())?;
     let servers = servers::none(&mut server, folder)?;
     let mut how = guarded(folder, NAMING, &servers);

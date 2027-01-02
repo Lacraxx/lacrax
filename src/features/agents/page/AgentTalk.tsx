@@ -7,7 +7,7 @@ import { Asked } from '@lacrax/components/talk/Asked';
 import { Working } from '@lacrax/components/talk/Working';
 import { Puzzle } from '@lacrax/components/who/Puzzle';
 import type { Talk } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { madeWords, stageWords } from '@lacrax/utils/pieces';
 import styles from './AgentTalk.module.css';
 
@@ -19,7 +19,7 @@ export function AgentTalk({ talk, isDraft }: { talk: Talk[]; isDraft: boolean })
       <Asked text={asked} images={images} kept_in={kept_in} attached={attached} />
       {(answer || stage || made.length > 0) && (
         <div className={styles.said}>
-          <h2 className="visually-hidden">{aiNames[by]}</h2>
+          <h2 className="visually-hidden">{aiName(by)}</h2>
           {stage && (
             <div className={styles.line}>
               <Puzzle does="work" />

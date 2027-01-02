@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  margin: 26px 0 18px;
+  margin: 36px 0 24px;
 }
 .asked:first-child {
   margin-top: 0;
@@ -28,12 +28,12 @@
     opacity: 1;
   }
 }
-/* The corner that the logo is missing is the one of the person. */
 .bubble {
   max-width: 78%;
-  padding: 10px 16px;
-  border-radius: 14px 3px 14px 14px;
+  padding: 11px 18px;
+  border-radius: var(--radius-xl);
   background: var(--yours);
+  line-height: 1.5;
 }
 .bubble[data-waits] {
   background: none;

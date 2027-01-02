@@ -36,8 +36,8 @@ pub(super) fn write(engine: Option<&Engine>, trouble: Option<&Problem>) -> Strin
     }
     lines.push(program("Git", git::version()));
     if let Some(engine) = engine {
-        for (name, ai) in [("Claude Code", Ai::Claude), ("Codex", Ai::Codex)] {
-            lines.push(program(name, engine.program(ai).and_then(|p| ai.version(&p))));
+        for (name, ai) in [("Claude Code", Ai::CLAUDE), ("Codex", Ai::CODEX)] {
+            lines.push(program(name, engine.profile(ai).and_then(|p| ai.version(&p))));
         }
         let settings = engine.db().settings();
         lines.push(program(

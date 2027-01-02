@@ -8,7 +8,7 @@ import { BuiltBy, nothingAsked, type useBuilder } from '@lacrax/features/agents/
 import { useDraft } from '@lacrax/hooks/useDraft';
 import { type Agent, api, type Prompt } from '@lacrax/lib/api';
 import { agentName } from '@lacrax/utils/agents';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import styles from './AgentBox.module.css';
 
 // Where the person says how an agent should be. It is always there, whatever happens above.
@@ -28,7 +28,7 @@ export function AgentBox({
   const prompt = asked(kept);
   const canSend = !builder && !!prompt.text.trim();
   const name = agentName(t, agent);
-  const now = builder && aiNames[builder];
+  const now = builder && aiName(builder);
   const send = () => {
     if (canSend) void app.run(() => api.tellAgent(id, prompt)).then((ok) => ok && clear());
   };

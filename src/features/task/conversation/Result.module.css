@@ -1,0 +1,38 @@
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: var(--shadow-s);
+  font-size: var(--text-m);
+  line-height: 1.45;
+}
+.files {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.result small {
+  font-size: var(--text-s);
+}
+.sign {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--muted);
+}
+.sign[data-tests='passed'] {
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: var(--green);
+}
+.sign[data-tests='failed'] {
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+  color: var(--red);
+}

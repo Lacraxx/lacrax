@@ -45,6 +45,7 @@
 /* As the rest of its steps, and with the words of the person on their side. */
 .heard {
   padding: 4px 8px;
+  font-size: var(--text-m);
 }
 .read {
   display: flex;
@@ -57,7 +58,7 @@
   max-width: 78%;
   margin: 2px 0 6px auto;
   padding: 7px 12px;
-  border-radius: 10px 2px 10px 10px;
+  border-radius: var(--radius-l);
   background: var(--yours);
   color: var(--text);
   white-space: pre-wrap;

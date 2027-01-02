@@ -1,47 +1,28 @@
+/* What scrolls is the whole sheet, and not the column that is read in it. */
 .ais {
-  width: 100%;
-  max-width: 860px;
-  padding: 22px 28px 32px;
-  overflow: auto;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
-.ais h1 {
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+}
+.page > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+.page h1 {
   font-size: 18px;
-  font-weight: 600;
-}
-.ais h2 {
-  margin-top: 28px;
-  font-size: 15px;
   font-weight: 600;
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 14px;
-  margin-top: 16px;
-}
-.table {
-  margin-top: 8px;
-  overflow-x: auto;
-}
-.table table {
-  width: 100%;
-  min-width: 520px;
-  border-collapse: collapse;
-  text-align: left;
-}
-.table th,
-.table td {
-  padding: 10px 14px 10px 0;
-  border-top: 1px solid var(--border);
-}
-.table thead th {
-  padding-block: 8px;
-  border: 0;
-  font-size: var(--text-s);
-  font-weight: 500;
-  color: var(--muted);
-}
-.table tbody th {
-  font-weight: 600;
-  white-space: nowrap;
 }

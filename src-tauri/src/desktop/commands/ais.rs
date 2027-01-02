@@ -2,9 +2,8 @@
 
 use super::Backend;
 use crate::{
-    ai::Ai,
+    ai::{Ai, AiKind},
     common::{Problem, Reason, Res, winget},
-    db::ModelRecord,
 };
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
@@ -23,13 +22,13 @@ pub(crate) struct ProgramInfo {
 
 #[tauri::command(async)]
 pub(crate) fn program_info(engine: Backend, ai: Ai) -> ProgramInfo {
-    let found = engine.program(ai).and_then(|p| Ok((ai.version(&p)?, p)));
+    let found = engine.profile(ai).and_then(|p| Ok((ai.version(&p)?, p)));
     let installs = winget::locate().map(|_| winget::line(ai.package()));
     match found {
         Ok((version, p)) => ProgramInfo {
-            path: p.display().to_string(),
+            path: p.path.display().to_string(),
             version,
-            days: ai.age(&p),
+            days: ai.age(&p.path),
             error: None,
             installs,
         },
@@ -75,6 +74,16 @@ pub(crate) async fn sign_in(engine: Backend<'_>, ai: Ai) -> Res<bool> {
 }
 
 #[tauri::command(async)]
-pub(crate) fn model_records(engine: Backend) -> Res<Vec<ModelRecord>> {
-    engine.db().model_records()
+pub(crate) fn add_account(engine: Backend, kind: AiKind) -> Res<Ai> {
+    engine.add_account(kind)
+}
+
+#[tauri::command(async)]
+pub(crate) fn rename_account(engine: Backend, ai: Ai, name: String) -> Res<()> {
+    engine.rename_account(ai, &name)
+}
+
+#[tauri::command(async)]
+pub(crate) fn remove_account(engine: Backend, ai: Ai) -> Res<()> {
+    engine.remove_account(ai)
 }

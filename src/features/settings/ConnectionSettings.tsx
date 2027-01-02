@@ -6,7 +6,7 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Bone } from '@lacrax/components/ui/Skeleton';
 import { useLoad } from '@lacrax/hooks/useLoad';
 import { api } from '@lacrax/lib/api';
-import { type AiInfo, aiNames, canWork, isHere } from '@lacrax/utils/ais';
+import { type AiInfo, canWork, isHere, wholeName } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { GITHUB_CLI, GITHUB_SIGN_IN } from '@lacrax/utils/links';
 import { explain } from '@lacrax/utils/problems';
@@ -82,7 +82,7 @@ export function ConnectionSettings() {
 function AiConnection({ ai }: { ai: AiInfo }) {
   const app = useApp();
   const t = useT();
-  const name = aiNames[ai.id];
+  const name = wholeName(ai);
   const note = canWork(ai)
     ? ai.account?.email || t`Connected`
     : isHere(ai)

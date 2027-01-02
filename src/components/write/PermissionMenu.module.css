@@ -1,5 +1,8 @@
+.button {
+  flex-shrink: 0;
+}
 /* In a narrow box its icon is enough: its name is in its tip. */
-@container box (max-width: 560px) {
+@container box (max-width: 590px) {
   .wide {
     display: none;
   }

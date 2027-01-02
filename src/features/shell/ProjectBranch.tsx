@@ -5,7 +5,7 @@ import { Fold } from '@lacrax/components/ui/Fold';
 import { IconButton } from '@lacrax/components/ui/IconButton';
 import { Option } from '@lacrax/components/ui/Option';
 import type { Project, Task } from '@lacrax/lib/api';
-import { aiNames } from '@lacrax/utils/ais';
+import { aiName } from '@lacrax/utils/ais';
 import { classes } from '@lacrax/utils/classes';
 import { leavesOf } from '@lacrax/utils/lists';
 import { needsYou, statusOf, titleOf } from '@lacrax/utils/tasks';
@@ -94,7 +94,7 @@ function Leaf({ task }: { task: Task }) {
   const title = titleOf(t, task);
   const status = statusOf(t, task);
   const agent = app.agent(task.agent)?.name;
-  const who = agent ? t`${agent}, agent` : aiNames[task.ai];
+  const who = agent ? t`${agent}, agent` : aiName(task.ai);
   return (
     <Row
       kind="task"

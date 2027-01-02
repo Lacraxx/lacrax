@@ -5,14 +5,16 @@ import { Button } from '@lacrax/components/ui/Button';
 import { Choice } from '@lacrax/components/ui/Choice';
 import { Option } from '@lacrax/components/ui/Option';
 import { Popover } from '@lacrax/components/ui/Popover';
+import { AiName } from '@lacrax/components/who/AiName';
 import { Face } from '@lacrax/components/who/Face';
 import { useLeftOut } from '@lacrax/hooks/useLeftOut';
 import type { Prompt } from '@lacrax/lib/api';
 import { askedOf, crewOf } from '@lacrax/utils/agents';
-import { aiNames, aiOf, canWork, offeredAis } from '@lacrax/utils/ais';
+import { aiOf, canWork, offeredAis, wholeName } from '@lacrax/utils/ais';
 import { moveFocus } from '@lacrax/utils/focus';
 import { choiceFor } from '@lacrax/utils/models';
 import { AiLine } from './AiLine';
+import { AnotherAccount } from './AnotherAccount';
 import styles from './WhoMenu.module.css';
 
 // Who does it: an AI as it comes, or an agent of the person, with its model and what it can do.
@@ -31,7 +33,7 @@ export function WhoMenu({
   const leavesOut = useLeftOut(prompt.agent)(own.id);
   // An agent waits for the AI that does its tasks.
   const crew = ais.some(canWork) ? crewOf(app.agents) : [];
-  const name = agent?.name ?? aiNames[own.id];
+  const name = agent?.name ?? wholeName(own);
   return (
     <Popover
       name={t`Who does it`}
@@ -42,7 +44,7 @@ export function WhoMenu({
       button={(opens) => (
         <Button variant="quiet" aria-label={t`Who does it: ${name}`} {...opens}>
           <Face ai={prompt.ai} seed={agent?.face} size={18} />
-          <span className="truncate">{name}</span>
+          <span className="truncate">{agent?.name ?? <AiName ai={own} />}</span>
           <ChevronDown size={14} aria-hidden />
         </Button>
       )}
@@ -67,6 +69,7 @@ export function WhoMenu({
                 }}
               />
             ))}
+            <AnotherAccount close={close} />
             {crew.length > 0 && <hr className={styles.line} />}
             {crew.map((one) => (
               <Choice

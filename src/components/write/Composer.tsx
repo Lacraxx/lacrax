@@ -204,23 +204,14 @@ export function Composer({
       )}
       {strip}
       <div className={styles.toolbar}>
-        {(!instead || isSpeaking) && !onlyText && (
-          <AttachMenu folder={folder} onName={files && begin} onChoose={attach} />
-        )}
-        {isSpeaking ? (
-          <DictationBar dictation={dictation} />
-        ) : (
-          <>
-            {instead || (
-              <>
-                {tools}
-                <span className="grow" />
-              </>
-            )}
-            {gauge}
-            {canSpeak && <DictateButton dictation={{ ...dictation, begin: speak }} />}
-          </>
-        )}
+        <div className={styles.menus}>
+          {(!instead || isSpeaking) && !onlyText && (
+            <AttachMenu folder={folder} onName={files && begin} onChoose={attach} />
+          )}
+          {isSpeaking ? <DictationBar dictation={dictation} /> : instead || tools}
+        </div>
+        {!isSpeaking && gauge}
+        {!isSpeaking && canSpeak && <DictateButton dictation={{ ...dictation, begin: speak }} />}
         {after?.(sendIt, isSpeaking)}
       </div>
     </div>

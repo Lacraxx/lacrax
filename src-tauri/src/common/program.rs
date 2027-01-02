@@ -1,6 +1,6 @@
 //! The programs of others that Lacrax opens: where each one is, its version and its sign-in.
 
-use super::{Reason, Res};
+use super::{Reason, Res, truncate_text};
 use std::{
     env, io,
     path::PathBuf,
@@ -43,6 +43,17 @@ impl Program {
     /// In a window of its own, between the person and it. Nothing: nobody can tell when it closes.
     pub(crate) fn sign_in(&self, c: &mut Command) -> Res<Option<Child>> {
         open_console(c).map_err(|e| self.not_opened.with(e))
+    }
+
+    /// Something that is not work, until it is done. `failed`: it says that it could not.
+    pub(crate) fn ask(&self, c: &mut Command, failed: Reason) -> Res<()> {
+        let done = c.stdin(Stdio::null()).output().map_err(|e| self.not_opened.with(e))?;
+        if done.status.success() {
+            return Ok(());
+        }
+        let said = [&done.stderr, &done.stdout].map(|t| String::from_utf8_lossy(t).into_owned());
+        let said = said.iter().map(|t| t.trim()).find(|t| !t.is_empty()).unwrap_or_default();
+        Err(failed.with(truncate_text(said, 400)))
     }
 }
 

@@ -1,8 +1,11 @@
 //! Finds the Codex installed on this machine, and says how an agent uses its skills with it.
 
-use crate::common::{Program, Reason, Res, drop_variables, find, no_window, winget};
+use crate::{
+    ai::Profile,
+    common::{Program, Reason, Res, drop_variables, find, no_window, winget},
+};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Child, Command},
 };
 
@@ -74,19 +77,28 @@ fn of_its_app() -> Option<PathBuf> {
     None
 }
 
-pub(super) fn command(codex: &Path) -> Command {
-    let mut c = Command::new(codex);
+/// Its other variables are of a session, or a key of the first account that would win over any.
+pub(super) fn command(codex: &Profile) -> Command {
+    let mut c = Command::new(&codex.path);
     no_window(&mut c);
     drop_variables(&mut c, |n| n.starts_with("CODEX_") && n != "CODEX_HOME");
+    if let Some(home) = &codex.home {
+        c.env("CODEX_HOME", home);
+    }
     c
 }
 
-pub fn version(codex: &Path) -> Res<String> {
+pub fn version(codex: &Profile) -> Res<String> {
     PROGRAM.version(&mut command(codex))
 }
 
-pub fn sign_in(codex: &Path) -> Res<Option<Child>> {
+pub fn sign_in(codex: &Profile) -> Res<Option<Child>> {
     PROGRAM.sign_in(command(codex).arg("login"))
+}
+
+/// What it has of that account on this computer, wherever it keeps it. It is asked to forget it.
+pub fn sign_out(codex: &Profile) -> Res<()> {
+    PROGRAM.ask(command(codex).arg("logout"), Reason::CodexError)
 }
 
 /// How an agent is told what it knows to do: here a skill is a file to open.
@@ -98,4 +110,20 @@ pub fn about_skills(_plugin: &str, own: &[&str], place: &str) -> String {
          below without saying where, is in the folder of that skill and not in the project.",
         files.join(", ")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_account_is_opened_in_its_folder() {
+        let home = |home: Option<&str>| {
+            let c = command(&Profile { path: "codex".into(), home: home.map(Into::into) });
+            let own = c.get_envs().find(|(name, _)| *name == "CODEX_HOME");
+            own.and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(home(Some("accounts/codex-2")).as_deref(), Some("accounts/codex-2"));
+        assert_eq!(home(None), None, "the first one is as the person has it");
+    }
 }

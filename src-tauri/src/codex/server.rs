@@ -2,11 +2,19 @@
 
 use super::cli::command;
 use crate::{
-    ai::pipe::{Input, PATIENCE, Pipe},
+    ai::{
+        Profile,
+        pipe::{Input, PATIENCE, Pipe},
+    },
     common::{Reason, Res, as_text},
 };
 use serde_json::{Value, json};
-use std::{collections::VecDeque, path::Path, process::Stdio, time::Instant};
+use std::{
+    collections::VecDeque,
+    path::Path,
+    process::{Command, Stdio},
+    time::Instant,
+};
 
 /// How a conversation opens so that everything in it is asked for.
 pub(super) fn guarded(folder: &Path, rules: &str, servers: &Value) -> Value {
@@ -35,6 +43,16 @@ pub(super) fn words(text: &str) -> Value {
     json!({"type": "text", "text": text, "text_elements": []})
 }
 
+/// No turn uses the plugins of Codex, and bringing them holds the folder of a new account.
+fn app_server(codex: &Profile) -> Command {
+    let mut c = command(codex);
+    c.arg("app-server");
+    if codex.home.is_some() {
+        c.args(["-c", "features.plugins=false"]);
+    }
+    c
+}
+
 pub(super) struct Server {
     pipe: Pipe,
     /// What it said while something else was expected.
@@ -43,18 +61,18 @@ pub(super) struct Server {
 }
 
 impl Server {
-    pub(super) fn open(codex: &Path, folder: &Path, errors: Stdio) -> Res<Self> {
+    pub(super) fn open(codex: &Profile, folder: &Path, errors: Stdio) -> Res<Self> {
         Self::open_with(codex, folder, errors, json!({}))
     }
 
     /// With what Codex still calls experimental, which each program has to ask for.
-    pub(super) fn open_with_more(codex: &Path, folder: &Path) -> Res<Self> {
+    pub(super) fn open_with_more(codex: &Profile, folder: &Path) -> Res<Self> {
         let more = json!({"experimentalApi": true, "requestAttestation": false});
         Self::open_with(codex, folder, Stdio::null(), json!({"capabilities": more}))
     }
 
-    fn open_with(codex: &Path, folder: &Path, errors: Stdio, mut hello: Value) -> Res<Self> {
-        let pipe = Pipe::open(command(codex).arg("app-server").current_dir(folder), errors);
+    fn open_with(codex: &Profile, folder: &Path, errors: Stdio, mut hello: Value) -> Res<Self> {
+        let pipe = Pipe::open(app_server(codex).current_dir(folder), errors);
         let pipe = pipe.map_err(|e| Reason::CodexNotOpened.with(e))?;
         let mut server = Self { pipe, earlier: VecDeque::new(), asked: 0 };
         hello["clientInfo"] =
@@ -98,5 +116,20 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.pipe.let_go();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_account_that_was_added_here_is_opened_without_its_plugins() {
+        let args = |home: Option<&str>| {
+            let c = app_server(&Profile { path: "codex".into(), home: home.map(Into::into) });
+            c.get_args().map(|x| x.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(args(None), "app-server", "the one of the person is as they have it");
+        assert_eq!(args(Some("accounts/codex-2")), "app-server -c features.plugins=false");
     }
 }

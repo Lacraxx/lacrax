@@ -2,14 +2,14 @@
 
 use super::server::Server;
 use crate::{
-    ai::{Account, Limit, Model},
+    ai::{Account, Limit, Model, Profile},
     common::{Res, as_list, as_text},
 };
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio};
 
 /// Opens a Codex that is asked for nothing: no conversation and no turn.
-pub fn account(codex: &Path, folder: &Path) -> Res<(Account, Vec<Limit>)> {
+pub fn account(codex: &Profile, folder: &Path) -> Res<(Account, Vec<Limit>)> {
     let mut server = Server::open(codex, folder, Stdio::null())?;
     let who = server.ask("account/read", json!({"refreshToken": false}));
     // Without a session there are neither limits nor models, and that is no failure.

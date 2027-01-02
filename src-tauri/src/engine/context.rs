@@ -2,7 +2,7 @@
 
 use super::{Engine, compact::runs_of};
 use crate::{
-    ai::{Ai, Context, Kept},
+    ai::{AiKind, Context, Kept},
     common::Res,
     db::Task,
 };
@@ -45,8 +45,8 @@ impl Engine {
         let limit = if limit == 0 || most > 0 && limit > most { most } else { limit };
         let known = Context { used, limit, most, parts: Vec::new() };
         // At work, how much there is left after summing it up is said in a moment.
-        let is_missing =
-            used == 0 && !is_at_work || compact_at == 0 && t.ai == Ai::Claude && own.is_none();
+        let is_missing = used == 0 && !is_at_work
+            || compact_at == 0 && t.ai.kind == AiKind::Claude && own.is_none();
         if !whole && !is_missing {
             return Ok(Some(known));
         }
@@ -68,7 +68,7 @@ impl Engine {
     fn ask_context(&self, t: &Task, last: &str, compact_at: u64) -> Res<Option<Context>> {
         let rules = self.run(last).rules();
         t.ai.context(
-            &self.program(t.ai)?,
+            &self.profile(t.ai)?,
             &Kept {
                 folder: Path::new(&t.folder),
                 session: if t.session_started { &t.session } else { "" },

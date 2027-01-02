@@ -284,7 +284,7 @@ fn an_agent_knows_from_the_start_how_its_work_will_be_checked() {
 
 fn propose(m: &Bench, asked: &str) {
     let (haiku, spanish) = ("haiku", "Spanish");
-    m.engine.propose_checks(&m.project, Ai::Claude, haiku, asked, spanish).unwrap();
+    m.engine.propose_checks(&m.project, Ai::CLAUDE, haiku, asked, spanish).unwrap();
 }
 
 fn proposed(m: &Bench) -> lacrax_lib::engine::ProjectChecks {
@@ -300,7 +300,7 @@ fn an_ai_proposes_and_nothing_is_kept_until_the_person_applies_it() {
     propose(&m, "tell");
     propose(&m, "pressed twice");
     let looking = m.engine.project_checks(&m.project).unwrap().looking.unwrap();
-    assert_eq!((looking.asked.as_str(), looking.by), ("tell", Ai::Claude));
+    assert_eq!((looking.asked.as_str(), looking.by), ("tell", Ai::CLAUDE));
     assert_eq!(looking.read, ["package.json", "README.md"]);
     let p = proposed(&m);
     assert_eq!((p.list.len(), p.problem), (0, None));

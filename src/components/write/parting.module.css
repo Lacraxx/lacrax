@@ -28,5 +28,5 @@
 }
 .read {
   width: max-content;
-  line-height: 1.6;
+  font-size: var(--text-read);
 }

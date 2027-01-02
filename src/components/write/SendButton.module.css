@@ -2,4 +2,5 @@
   width: var(--control);
   margin-left: 4px;
   padding: 0;
+  border-radius: 50%;
 }

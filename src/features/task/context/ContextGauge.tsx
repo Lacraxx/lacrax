@@ -1,7 +1,7 @@
 import { useT } from '@verbaly/react';
-import type { CSSProperties, Ref } from 'react';
+import type { Ref } from 'react';
 import { IconButton } from '@lacrax/components/ui/IconButton';
-import { isNearEnd } from '@lacrax/components/ui/Meter';
+import { Ring } from '@lacrax/components/ui/Ring';
 import type { Context, Task } from '@lacrax/lib/api';
 import { classes } from '@lacrax/utils/classes';
 import { shareOf } from '@lacrax/utils/context';
@@ -32,14 +32,7 @@ export function ContextGauge({
       aria-expanded={isOpen}
       onClick={onTurn}
     >
-      <i
-        className={classes(
-          styles.ring,
-          isNearEnd(share) && styles.high,
-          task.is_compacting && 'spin',
-        )}
-        style={{ '--used': `${share * 100}%` } as CSSProperties}
-      />
+      <Ring used={share} size={17} className={classes(task.is_compacting && 'spin')} />
     </IconButton>
   );
 }
